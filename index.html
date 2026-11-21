@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LIFETIME: 100 YEARS</title>
+</head>
+<body>
+  <main id="world" aria-label="3D neighborhood"></main>
+  <header>
+    <div class="brand">LIFETIME <span>/ 100 YEARS</span></div>
+    <div class="location">Juniper Lane</div>
+  </header>
+  <section class="wallet" aria-label="Time Wallet">
+    <div class="label">TIME WALLET</div>
+    <div id="balance">100.00</div>
+    <div class="label">TIME YEARS</div>
+    <progress id="meter" max="100" value="100" aria-label="Time Years remaining"></progress>
+    <div class="details"><strong id="state">Awake</strong><span id="clock">Day 1 · 08:00</span></div>
+    <div id="save" class="save">Local autosave</div>
+  </section>
+  <div id="sleep-shade" hidden></div>
+  <div id="prompt" role="status">Follow the amber marker to your bed.</div>
+  <div id="reticle" aria-hidden="true" hidden></div>
+  <footer><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Move</span><span><kbd>E</kbd> Sleep / wake</span>
+    <label>Camera <select id="view"><option value="third">Third-person</option><option value="first">First-person</option><option value="drone">Drone</option></select></label>
+    <span id="camera-help"><kbd>V</kbd> Cycle views</span>
+    <label>Dev clock <select id="speed"><option value="1">1×</option><option value="3600">3,600×</option><option value="432000" selected>432,000×</option></select></label>
+  </footer>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
