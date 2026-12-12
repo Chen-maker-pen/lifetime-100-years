@@ -6,11 +6,12 @@ import {
   PATH_HALF, STAIRS, WATER_Y, yardDirt,
 } from './terrain';
 import type { Textures } from './textures';
+import { RIVER, riverCenter } from './farm/layout';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Collects static pieces per material and merges them into a few meshes. */
-class Batch {
+export class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   add(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4) {
@@ -48,7 +49,7 @@ const vec = new THREE.Vector3();
 const one = new THREE.Vector3(1, 1, 1);
 
 /** Box with UVs in metres / tile, so textures keep their real-world size. */
-function boxGeometry(w: number, h: number, d: number, tile = 1) {
+export function boxGeometry(w: number, h: number, d: number, tile = 1) {
   const g = new THREE.BoxGeometry(w, h, d);
   const uv = g.attributes.uv as THREE.BufferAttribute;
   const faces: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
@@ -61,7 +62,7 @@ function boxGeometry(w: number, h: number, d: number, tile = 1) {
   return g;
 }
 
-function cylinderGeometry(rTop: number, rBottom: number, h: number, tile = 1, sides = 10) {
+export function cylinderGeometry(rTop: number, rBottom: number, h: number, tile = 1, sides = 10) {
   const g = new THREE.CylinderGeometry(rTop, rBottom, h, sides, 1);
   const uv = g.attributes.uv as THREE.BufferAttribute;
   const around = Math.max(1, Math.round(Math.PI * 2 * Math.max(rTop, rBottom) / tile));
@@ -69,7 +70,7 @@ function cylinderGeometry(rTop: number, rBottom: number, h: number, tile = 1, si
   return g;
 }
 
-function addBox(batch: Batch, material: THREE.Material, x: number, y: number, z: number,
+export function addBox(batch: Batch, material: THREE.Material, x: number, y: number, z: number,
   w: number, h: number, d: number, tile = 1, rotation?: THREE.Euler) {
   quat.setFromEuler(rotation ?? euler.set(0, 0, 0));
   matrix.compose(vec.set(x, y, z), quat, one);
@@ -77,7 +78,7 @@ function addBox(batch: Batch, material: THREE.Material, x: number, y: number, z:
 }
 
 /** Cylinder from a to b (centre line), tapering from rA to rB. */
-function addRod(batch: Batch, material: THREE.Material, a: THREE.Vector3, b: THREE.Vector3,
+export function addRod(batch: Batch, material: THREE.Material, a: THREE.Vector3, b: THREE.Vector3,
   rA: number, rB: number, tile = 1, sides = 8) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const length = dir.length();
@@ -87,7 +88,7 @@ function addRod(batch: Batch, material: THREE.Material, a: THREE.Vector3, b: THR
 }
 
 /** Lowest ground under a round footprint, so nothing hovers on slopes. */
-function lowestGround(x: number, z: number, radius: number) {
+export function lowestGround(x: number, z: number, radius: number) {
   let low = groundHeight(x, z);
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2;
@@ -95,7 +96,7 @@ function lowestGround(x: number, z: number, radius: number) {
   }
   return low;
 }
-function highestGround(x: number, z: number, radius: number) {
+export function highestGround(x: number, z: number, radius: number) {
   let high = groundHeight(x, z);
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2;
@@ -104,7 +105,7 @@ function highestGround(x: number, z: number, radius: number) {
   return high;
 }
 
-function random(seed: number) {
+export function random(seed: number) {
   let s = seed >>> 0 || 1;
   return () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -112,12 +113,12 @@ function random(seed: number) {
   };
 }
 
-function textured(texture: { map: THREE.Texture; bump: THREE.Texture }, options: THREE.MeshStandardMaterialParameters & { bumpScale?: number }) {
+export function textured(texture: { map: THREE.Texture; bump: THREE.Texture }, options: THREE.MeshStandardMaterialParameters & { bumpScale?: number }) {
   return new THREE.MeshStandardMaterial({ map: texture.map, bumpMap: texture.bump, ...options });
 }
 
 /** Thin blade clumps (rice, grass) with vertex colours from base to tip. */
-function clumpGeometry(blades: number, height: number, lean: number, base: string, tip: string, seed: number) {
+export function clumpGeometry(blades: number, height: number, lean: number, base: string, tip: string, seed: number) {
   const r = random(seed);
   const positions: number[] = [];
   const normals: number[] = [];
@@ -161,7 +162,7 @@ function clumpGeometry(blades: number, height: number, lean: number, base: strin
 }
 
 export const wind = { value: 0 };
-function swaying(material: THREE.MeshStandardMaterial, strength: number) {
+export function swaying(material: THREE.MeshStandardMaterial, strength: number) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind;
     shader.vertexShader = shader.vertexShader
@@ -180,7 +181,7 @@ function swaying(material: THREE.MeshStandardMaterial, strength: number) {
 
 export interface Spot { position: THREE.Vector3; group: THREE.Group; taken: boolean; }
 
-export function createWorld(tex: Textures) {
+export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}) {
   const scene = new THREE.Scene();
   const occluders: THREE.Object3D[] = [];
 
@@ -250,6 +251,36 @@ export function createWorld(tex: Textures) {
   water.receiveShadow = true;
   scene.add(water);
 
+  // River west of the village: a meandering strip of the same water, with the
+  // ripple texture kept at the paddy's scale.
+  {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const width = RIVER.half + RIVER.bank;
+    const steps = 140;
+    for (let i = 0; i <= steps; i++) {
+      const z = -90 + i / steps * 160;
+      const c = riverCenter(z);
+      for (const x of [c - width, c + width]) {
+        positions.push(x, RIVER.water, z);
+        uvs.push(x / 60.5, -z / 160);
+      }
+      if (i < steps) {
+        const k = i * 2;
+        indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const river = new THREE.Mesh(g, waterMaterial);
+    river.receiveShadow = true;
+    scene.add(river);
+  }
+
   // Young rice in rows; dense near the bund, sparser further out.
   const riceMaterial = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 1);
   function plantRice(x0: number, x1: number, spacing: number, geometry: THREE.BufferGeometry, scaleBase: number, seed: number) {
@@ -275,6 +306,30 @@ export function createWorld(tex: Textures) {
   }
   plantRice(7, 30, 0.36, clumpGeometry(5, 0.62, 0.35, '#2f5a16', '#8cc43c', 5), 1, 21);
   plantRice(30, 64, 0.7, clumpGeometry(6, 0.62, 0.45, '#335e18', '#86bd3a', 6), 1.35, 22);
+
+  // Reeds and tall grass along both river banks, thick at the water line.
+  {
+    const r = random(77);
+    const cells: THREE.Matrix4[] = [];
+    for (let z = -64; z < 44; z += 0.35) {
+      for (const side of [-1, 1]) {
+        if (side === 1 && Math.abs(z - 18) < 2.4) continue; // keep the bathing steps clear
+        const c = riverCenter(z);
+        const x = c + side * (RIVER.half + 0.9 + r() * 1.6);
+        const zz = z + (r() - 0.5) * 0.3;
+        if (r() < 0.25) continue;
+        const s = 0.8 + r() * 0.9;
+        quat.setFromEuler(euler.set(0, r() * Math.PI * 2, 0));
+        cells.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(x, zz) - 0.05, zz), quat, new THREE.Vector3(s, s, s)));
+      }
+    }
+    const reedMaterial = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), 0.8);
+    const reeds = new THREE.InstancedMesh(clumpGeometry(9, 1.25, 0.25, '#3c4f1d', '#a4a258', 13), reedMaterial, cells.length);
+    cells.forEach((m, i) => reeds.setMatrixAt(i, m));
+    reeds.receiveShadow = true;
+    reeds.computeBoundingSphere();
+    scene.add(reeds);
+  }
 
   // Grass tufts, denser along the path verge and the bund.
   {
@@ -720,7 +775,7 @@ export function createWorld(tex: Textures) {
     [1.4, 14, 0], [2.4, 3.2, 0], [-4.3, -1.6, 0], [-6.9, -2.7, 0], [-10.6, -6.4, 2],
     [-14.5, -2.4, 2], [bundX(-8), -8, 0], [bundX(-23), -23, 0], [3.6, 16.6, 0], [-0.6, -31, 0],
   ];
-  const spots: Spot[] = spotPlaces.map(([x, z, y]) => {
+  const spots: Spot[] = (options.soloSpots === false ? [] : spotPlaces).map(([x, z, y]) => {
     const h = surfaceAt(x, z, y).h;
     const group = new THREE.Group();
     group.position.set(x, h, z);
@@ -736,6 +791,9 @@ export function createWorld(tex: Textures) {
   });
 
   void yardDirt;
-  return { scene, occluders, gatePivot, lanterns, lanternGlow, waterMaterial, spots, ground };
+  return {
+    scene, occluders, gatePivot, lanterns, lanternGlow, waterMaterial, spots, ground,
+    materials: { wood, darkWood, weave, bamboo, thatch, stone, bark, rattan, clay },
+  };
 }
 export type World = ReturnType<typeof createWorld>;

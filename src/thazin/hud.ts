@@ -1,5 +1,6 @@
 import { BOUNDS, bundX, FENCE, GATE, HOUSE, pathPoints, PATH_HALF, STAIRS } from './terrain';
 import type { Spot } from './world';
+import { HUT, LOT, MARKET, MILL, PLOT, RIVER, riverCenter } from './farm/layout';
 
 const PX = 4; // minimap pixels per metre in the prebaked map
 
@@ -36,6 +37,20 @@ function bakeMap() {
     c.lineTo(width, Z(z));
     c.stroke();
   }
+  // river
+  c.fillStyle = '#3f5f63';
+  c.beginPath();
+  for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(riverCenter(z) + RIVER.half + 0.8), Z(z));
+  for (let z = oz + depth / PX; z >= oz; z -= 1) c.lineTo(X(riverCenter(z) - RIVER.half - 0.8), Z(z));
+  c.fill();
+  // tutorial plot, field hut, mill, market and house lot
+  c.fillStyle = '#4c5a3a';
+  c.fillRect(X(PLOT.x0), Z(PLOT.z0), (PLOT.x1 - PLOT.x0) * PX, (PLOT.z1 - PLOT.z0) * PX);
+  c.strokeStyle = '#8d7d58';
+  c.lineWidth = 0.5 * PX;
+  c.strokeRect(X(PLOT.x0), Z(PLOT.z0), (PLOT.x1 - PLOT.x0) * PX, (PLOT.z1 - PLOT.z0) * PX);
+  c.fillStyle = '#7b6a4c';
+  for (const r of [HUT, MILL, MARKET, LOT]) c.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * PX, (r.z1 - r.z0) * PX);
   // path
   c.strokeStyle = '#c2a27a';
   c.lineWidth = PATH_HALF * 2 * PX;
@@ -68,8 +83,8 @@ export class Hud {
   private dot = document.querySelector<HTMLElement>('#fp-dot')!;
   private aimReticle = document.querySelector<HTMLElement>('#aim-reticle')!;
   private minimap = document.querySelector<HTMLCanvasElement>('#minimap')!;
-  private timer = document.querySelector<HTMLElement>('#timer')!;
-  private score = document.querySelector<HTMLElement>('#score')!;
+  private timer = document.querySelector<HTMLElement>('#timer');
+  private score = document.querySelector<HTMLElement>('#score');
   private prompt = document.querySelector<HTMLElement>('#prompt')!;
   private stats = document.querySelector<HTMLElement>('#stats')!;
   private modeLabel = document.querySelector<HTMLElement>('#mode-label')!;
@@ -78,8 +93,10 @@ export class Hud {
   remaining = TIMER_SECONDS;
   found = 0;
   finished = false;
+  /** Extra minimap dots, such as the next activity's place. */
+  markers: { x: number; z: number; color: string; size?: number }[] = [];
 
-  constructor(private spots: Spot[]) {
+  constructor(private spots: Spot[], private solo = true) {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     this.minimap.width = this.minimap.height = 168 * ratio;
   }
@@ -108,11 +125,13 @@ export class Hud {
   }
 
   render(x: number, z: number, yaw: number) {
-    const minutes = Math.floor(this.remaining / 60);
-    const seconds = Math.floor(this.remaining % 60);
-    this.timer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-    this.timer.classList.toggle('low', this.remaining < 30 && !this.finished);
-    this.score.textContent = `${this.found} / ${this.spots.length}`;
+    if (this.solo && this.timer && this.score) {
+      const minutes = Math.floor(this.remaining / 60);
+      const seconds = Math.floor(this.remaining % 60);
+      this.timer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      this.timer.classList.toggle('low', this.remaining < 30 && !this.finished);
+      this.score.textContent = `${this.found} / ${this.spots.length}`;
+    }
     if (this.minimap.classList.contains('hidden')) return;
 
     const c = this.context;
@@ -134,6 +153,20 @@ export class Hud {
       c.beginPath();
       c.arc(this.map.X(s.position.x) - this.map.X(x), this.map.Z(s.position.z) - this.map.Z(z), 5, 0, Math.PI * 2);
       c.fill();
+    }
+    for (const m of this.markers) {
+      const mx = this.map.X(m.x) - this.map.X(x);
+      const mz = this.map.Z(m.z) - this.map.Z(z);
+      const far = Math.hypot(mx, mz);
+      const limit = (radius - 10) / zoom;
+      const k = far > limit ? limit / far : 1;
+      c.fillStyle = m.color;
+      c.strokeStyle = '#1a2018';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(mx * k, mz * k, (m.size ?? 7), 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
     }
     c.restore();
     // player arrow (always points up: the map turns instead)
