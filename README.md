@@ -100,6 +100,34 @@ gate, and the paddy-field edge. Click the scene to look with the mouse.
 Add `?light=day`, `?light=night`, `?view=first` or `?stats` to the URL to start
 in that state.
 
+### Thazin Village farming loop
+
+Open [localhost:5173/farm.html](http://localhost:5173/farm.html) for the first
+playable farming loop: plant a row of rice seedlings in the tutorial plot, carry
+water from the river in two pots on a carrying pole, water the row, cut it two
+game days later, mill the paddy, sell the rice at the village market, then buy a
+post and the coconut-and-banana offering and raise the main house post
+(ဦးသျှောင်တိုင်) on your house lot. More posts and the floor follow.
+
+| Key | Action |
+| --- | --- |
+| **E** | Use what is in front of you (pick up, plant, fill, water, cut, mill, sell, buy, raise a post) |
+| **B** | Show or hide the Bag |
+| **1**–**4** | Buy at the market stall |
+
+One game day lasts 24 real minutes. Sleep on the mat in the family house after
+19:00 to pass the night. The game saves to browser storage every 10 seconds and
+after every job; **Save**, **Load** and **New game** are in the footer.
+
+Add `?dev` to the URL for a developer time skip: **T** adds 6 game hours and
+**Shift+T** adds one day.
+
+Code lives in `src/thazin/farm/`. `logic.ts` holds every rule as a command
+(`apply(command, player, village)`) with no three.js or DOM, so a multiplayer
+server can run the same code later. Each player's Bag, Kyat and Time Wallet are
+saved apart from the shared village (fields, house, cart and game time).
+Prices and timings are in `rules.ts`.
+
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
 

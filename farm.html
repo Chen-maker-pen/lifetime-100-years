@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LIFETIME · Thazin Village farm</title>
+</head>
+<body class="farm">
+  <main id="world" aria-label="Thazin Village"></main>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="hud-top">
+    <div class="pill kyat" title="Kyat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3" fill="#16241c"/></svg><span id="kyat">0 Ks</span></div>
+    <div class="pill clock" id="clock" title="Game time">Day 1 · 06:30</div>
+    <div class="pill wallet" title="Time Wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3l-4 6 4 6v3H7v-3l4-6-4-6z"/></svg><span class="label">Time Wallet</span><span id="wallet">80 နှစ်</span></div>
+  </div>
+  <div class="place">
+    <div class="brand">LIFETIME <span>/ 100 YEARS</span></div>
+    <div class="name">Thazin Village</div>
+    <div class="sub">သဇင်ရွာ</div>
+  </div>
+  <aside class="side">
+    <section class="activities" aria-live="polite">
+      <h2>Activities · လုပ်ရန်</h2>
+      <p id="step-my"></p>
+      <p id="step-en"></p>
+    </section>
+    <section id="bag">
+      <h2><button id="bag-toggle" type="button">Bag · အိတ် <kbd>B</kbd></button></h2>
+      <ul id="bag-list"></ul>
+    </section>
+  </aside>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="work" hidden><span></span><b><i></i></b></div>
+  <div id="shop" hidden>
+    <h2>ဈေးဆိုင် · Market stall</h2>
+    <p class="have"></p>
+    <ol></ol>
+    <p class="hint"><kbd>1</kbd>–<kbd>4</kbd> ဝယ်ရန် · <kbd>Esc</kbd> ပိတ်ရန်</p>
+  </div>
+  <div id="fade" aria-hidden="true"></div>
+  <div id="fp-dot" aria-hidden="true"></div>
+  <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+  <canvas id="minimap" aria-label="Minimap"></canvas>
+  <div class="mode"><span id="mode-label">Third Person</span></div>
+  <div id="prompt" role="status" hidden></div>
+  <div id="stats" hidden></div>
+  <div id="dev" hidden>Dev <kbd>T</kbd> <button type="button" data-skip="360">+6 h</button> <kbd>⇧T</kbd> <button type="button" data-skip="1440">+1 day</button></div>
+  <footer>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk · <kbd>Shift</kbd> Jog</span>
+    <span><kbd>E</kbd> Use · <kbd>B</kbd> Bag</span>
+    <button id="aim" type="button">Aim</button>
+    <label>View <kbd>V</kbd> <select id="view"><option value="third">Third Person</option><option value="first">First Person</option></select></label>
+    <label>Light <kbd>L</kbd> <select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></label>
+    <button id="mute" type="button">Sound on</button>
+    <button id="save" type="button">Save</button>
+    <button id="load" type="button">Load</button>
+    <button id="new" type="button">New game</button>
+    <span id="saved"></span>
+  </footer>
+  <script type="module" src="/src/thazin/farm/main.ts"></script>
+</body>
+</html>

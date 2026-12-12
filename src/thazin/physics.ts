@@ -1,4 +1,4 @@
-import { BOUNDS, GATE, groundHeight, groundKind, HOUSE, STAIRS, type Surface } from './terrain';
+import { BOUNDS, deepWater, GATE, groundHeight, groundKind, HOUSE, STAIRS, type Surface } from './terrain';
 
 /** Highest step a walker climbs without help (stair rise is ~0.2 m). */
 export const STEP_UP = 0.42;
@@ -32,6 +32,7 @@ export function setObstacle(id: string, enabled: boolean) {
 
 export function blocked(x: number, z: number, y: number) {
   if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1) return true;
+  if (deepWater(x, z)) return true;
   for (const o of obstacles) {
     if (o.enabled && y >= o.minY && y <= o.maxY && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return true;
   }

@@ -125,6 +125,75 @@ export class Sound {
     this.tone(t + 0.09, 1320, 1320, 0.7, 0.06, 'sine');
   }
 
+  /** Seedlings pushed into wet mud. */
+  squelch() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(t, 0.12, 'lowpass', 900, 2, 0.2, 260);
+    this.tone(t + 0.02, 180, 90, 0.08, 0.05, 'sine');
+  }
+
+  /** Water poured from a pot: a long hiss that drops in pitch. */
+  pour(duration: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < Math.round(duration / 0.25); i++) {
+      this.burst(t + i * 0.25, 0.3, 'bandpass', 1400 - i * 60, 1.2, 0.16, 700);
+    }
+  }
+
+  /** Filling a pot under the water: a hollow gulp. */
+  gulp() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 4; i++) this.tone(t + i * 0.22, 240 + i * 50, 420 + i * 60, 0.12, 0.06, 'sine');
+    this.burst(t, 0.6, 'lowpass', 700, 1, 0.12, 300);
+  }
+
+  /** A sickle cutting through a handful of stalks. */
+  swish() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(t, 0.14, 'highpass', 3200, 0.8, 0.16);
+    this.burst(t + 0.05, 0.06, 'bandpass', 1800, 3, 0.1);
+  }
+
+  /** Single-cylinder diesel and huller running for a few seconds. */
+  engine(duration: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const beats = Math.round(duration * 7);
+    for (let i = 0; i < beats; i++) {
+      const fade = Math.max(0.1, Math.min(1, i / 6, (beats - i) / 6));
+      this.tone(t + i / 7, 70, 48, 0.11, 0.28 * fade, 'triangle');
+      this.burst(t + i / 7, 0.08, 'lowpass', 500, 1, 0.12 * fade);
+    }
+    this.burst(t + 0.3, duration - 0.5, 'bandpass', 2600, 2, 0.05);
+  }
+
+  /** Kyat notes counted out. */
+  coins() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 5; i++) this.burst(t + i * 0.09, 0.05, 'highpass', 3800, 0.7, 0.07);
+    this.tone(t + 0.5, 988, 988, 0.4, 0.05, 'sine');
+  }
+
+  /** A heavy timber knock: a post set into its hole, or a board laid. */
+  thud(weight = 1) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(t, 110, 60, 0.25, 0.45 * weight, 'sine');
+    this.burst(t, 0.12, 'lowpass', 700, 1, 0.25 * weight);
+  }
+
   private knock(t: number, weight: number) {
     this.tone(t, 780, 640, 0.07, 0.22 * weight, 'triangle');
     this.tone(t + 0.055, 820, 700, 0.06, 0.15 * weight, 'triangle');
