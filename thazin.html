@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LIFETIME · Thazin Village street</title>
+</head>
+<body>
+  <main id="world" aria-label="Thazin Village street"></main>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="hud-top">
+    <div class="pill score" title="Solo score"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 5 6.5 5 9.5A5 5 0 0 1 7 12.5C7 9.5 9 7 12 3z"/></svg><span id="score">0 / 10</span></div>
+    <div class="pill timer" id="timer" title="Solo timer">03:00</div>
+  </div>
+  <div class="place">
+    <div class="brand">LIFETIME <span>/ 100 YEARS</span></div>
+    <div class="name">Thazin Village</div>
+    <div class="sub">သဇင်ရွာ · ရွာလမ်း</div>
+  </div>
+  <div id="fp-dot" aria-hidden="true"></div>
+  <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+  <canvas id="minimap" aria-label="Minimap"></canvas>
+  <div class="mode"><span id="mode-label">Third Person</span></div>
+  <div id="prompt" role="status" hidden></div>
+  <div id="stats" hidden></div>
+  <footer>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk · <kbd>Shift</kbd> Jog</span>
+    <span>Click + mouse · Look</span>
+    <span><kbd>F</kbd> / right-click hold · Aim</span>
+    <button id="aim" type="button">Aim</button>
+    <span><kbd>E</kbd> Gate</span>
+    <label>View <kbd>V</kbd> <select id="view"><option value="third">Third Person</option><option value="first">First Person</option></select></label>
+    <label>Light <kbd>L</kbd> <select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></label>
+    <button id="mute" type="button">Sound on</button>
+    <span><kbd>P</kbd> FPS</span>
+  </footer>
+  <script type="module" src="/src/thazin/main.ts"></script>
+</body>
+</html>

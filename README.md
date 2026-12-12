@@ -82,6 +82,24 @@ move, **E** to interact, and **V** to cycle camera views.
 Run `npm run build` to type-check and create the production site in `dist/`.
 Run `npm run preview` to preview that build locally.
 
+### Thazin Village street slice
+
+Open [localhost:5173/thazin.html](http://localhost:5173/thazin.html) for the
+walkable street slice: village path, stilt house with stairs, bamboo fence and
+gate, and the paddy-field edge. Click the scene to look with the mouse.
+
+| Key | Action |
+| --- | --- |
+| **WASD**, **Shift** | Walk, jog |
+| **V** | First Person / Third Person |
+| **F** or hold right-click | Aim (closer camera, thin reticle, minimap hidden) |
+| **E** | Open or close the bamboo gate |
+| **L** | Day, sunset, night |
+| **M**, **P**, **R** | Sound, FPS overlay, restart the Solo timer |
+
+Add `?light=day`, `?light=night`, `?view=first` or `?stats` to the URL to start
+in that state.
+
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
 
