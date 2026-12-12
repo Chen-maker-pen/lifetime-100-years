@@ -12,6 +12,28 @@ reach the public demo in a later release.
 
 ## Screenshots
 
+**Single Player home screen**
+
+![Single Player home screen](single-player.jpg)
+
+**Multiplayer home screen**
+
+![Multiplayer home screen](multiplayer.jpg)
+
+**Exploring Nyaung Grove**
+
+![Exploring Nyaung Grove](nyaung-grove.jpg)
+
+**Farming in the Activities Journal**
+
+![Farming in the Activities Journal](farming-activities.jpg)
+
+**Third-person view of Thazin Village**
+
+![Third-person view of Thazin Village](thazin-village.jpg)
+
+### Mountain Rest House artwork
+
 ![Mountain Rest House exterior with a timber veranda and broadleaf trees](mountain-rest-house.jpg)
 
 ![Lantern lighting inside the Mountain Rest House at night](mountain-rest-house-night.jpg)
