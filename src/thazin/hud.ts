@@ -1,0 +1,167 @@
+import { BOUNDS, bundX, FENCE, GATE, HOUSE, pathPoints, PATH_HALF, STAIRS } from './terrain';
+import type { Spot } from './world';
+
+const PX = 4; // minimap pixels per metre in the prebaked map
+
+function bakeMap() {
+  const width = (BOUNDS.x1 - BOUNDS.x0 + 40) * PX;
+  const depth = (BOUNDS.z1 - BOUNDS.z0 + 40) * PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = depth;
+  const c = canvas.getContext('2d')!;
+  const ox = BOUNDS.x0 - 20;
+  const oz = BOUNDS.z0 - 20;
+  const X = (x: number) => (x - ox) * PX;
+  const Z = (z: number) => (z - oz) * PX;
+  c.fillStyle = '#304626';
+  c.fillRect(0, 0, width, depth);
+  // paddies
+  c.fillStyle = '#3d5d55';
+  c.beginPath();
+  c.moveTo(X(bundX(oz)), 0);
+  for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(bundX(z) + 0.5), Z(z));
+  c.lineTo(width, depth);
+  c.lineTo(width, 0);
+  c.fill();
+  c.strokeStyle = '#8d7d58';
+  c.lineWidth = 0.9 * PX;
+  c.beginPath();
+  for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(bundX(z)), Z(z));
+  c.stroke();
+  c.lineWidth = 0.5 * PX;
+  for (let z = -76; z < 80; z += 16) {
+    c.beginPath();
+    c.moveTo(X(bundX(z)), Z(z));
+    c.lineTo(width, Z(z));
+    c.stroke();
+  }
+  // path
+  c.strokeStyle = '#c2a27a';
+  c.lineWidth = PATH_HALF * 2 * PX;
+  c.lineCap = 'round';
+  c.beginPath();
+  pathPoints.forEach((p, i) => (i ? c.lineTo(X(p.x), Z(p.y)) : c.moveTo(X(p.x), Z(p.y))));
+  c.stroke();
+  // house and stairs
+  c.fillStyle = '#7b5a3c';
+  c.fillRect(X(HOUSE.x0 - 0.9), Z(HOUSE.z0 - 0.9), (HOUSE.x1 - HOUSE.x0 + 1.8) * PX, (HOUSE.z1 - HOUSE.z0 + 1.8) * PX);
+  c.fillStyle = '#a07a50';
+  c.fillRect(X(STAIRS.xTop), Z(STAIRS.z0), (STAIRS.xFoot - STAIRS.xTop) * PX, (STAIRS.z1 - STAIRS.z0) * PX);
+  // fence
+  c.strokeStyle = '#d8c48f';
+  c.lineWidth = 0.25 * PX;
+  c.beginPath();
+  c.moveTo(X(FENCE.westX), Z(FENCE.z1));
+  c.lineTo(X(FENCE.x), Z(FENCE.z1));
+  c.lineTo(X(FENCE.x), Z(GATE.z1));
+  c.moveTo(X(FENCE.x), Z(GATE.z0));
+  c.lineTo(X(FENCE.x), Z(FENCE.z0));
+  c.lineTo(X(FENCE.westX), Z(FENCE.z0));
+  c.stroke();
+  return { canvas, X, Z };
+}
+
+const TIMER_SECONDS = 180;
+
+export class Hud {
+  private dot = document.querySelector<HTMLElement>('#fp-dot')!;
+  private aimReticle = document.querySelector<HTMLElement>('#aim-reticle')!;
+  private minimap = document.querySelector<HTMLCanvasElement>('#minimap')!;
+  private timer = document.querySelector<HTMLElement>('#timer')!;
+  private score = document.querySelector<HTMLElement>('#score')!;
+  private prompt = document.querySelector<HTMLElement>('#prompt')!;
+  private stats = document.querySelector<HTMLElement>('#stats')!;
+  private modeLabel = document.querySelector<HTMLElement>('#mode-label')!;
+  private map = bakeMap();
+  private context = this.minimap.getContext('2d')!;
+  remaining = TIMER_SECONDS;
+  found = 0;
+  finished = false;
+
+  constructor(private spots: Spot[]) {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    this.minimap.width = this.minimap.height = 168 * ratio;
+  }
+
+  restart() {
+    this.remaining = TIMER_SECONDS;
+    this.found = 0;
+    this.finished = false;
+    for (const s of this.spots) {
+      s.taken = false;
+      s.group.visible = true;
+    }
+  }
+
+  tick(dt: number) {
+    if (this.finished) return;
+    this.remaining = Math.max(0, this.remaining - dt);
+    if (this.remaining === 0 || this.found === this.spots.length) this.finished = true;
+  }
+
+  setMode(view: 'first' | 'third', aiming: boolean) {
+    this.dot.hidden = view !== 'first' || aiming;
+    this.aimReticle.hidden = !aiming;
+    this.minimap.classList.toggle('hidden', aiming);
+    this.modeLabel.textContent = aiming ? 'Aim' : view === 'first' ? 'First Person' : 'Third Person';
+  }
+
+  render(x: number, z: number, yaw: number) {
+    const minutes = Math.floor(this.remaining / 60);
+    const seconds = Math.floor(this.remaining % 60);
+    this.timer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    this.timer.classList.toggle('low', this.remaining < 30 && !this.finished);
+    this.score.textContent = `${this.found} / ${this.spots.length}`;
+    if (this.minimap.classList.contains('hidden')) return;
+
+    const c = this.context;
+    const size = this.minimap.width;
+    const radius = size / 2;
+    const zoom = size / 168 * 0.62; // screen pixels per map pixel
+    c.clearRect(0, 0, size, size);
+    c.save();
+    c.beginPath();
+    c.arc(radius, radius, radius - 2, 0, Math.PI * 2);
+    c.clip();
+    c.translate(radius, radius);
+    c.rotate(yaw);
+    c.scale(zoom, zoom);
+    c.drawImage(this.map.canvas, -this.map.X(x), -this.map.Z(z));
+    for (const s of this.spots) {
+      if (s.taken) continue;
+      c.fillStyle = '#ffd27a';
+      c.beginPath();
+      c.arc(this.map.X(s.position.x) - this.map.X(x), this.map.Z(s.position.z) - this.map.Z(z), 5, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+    // player arrow (always points up: the map turns instead)
+    c.fillStyle = '#fff6df';
+    c.beginPath();
+    c.moveTo(radius, radius - 9 * size / 168);
+    c.lineTo(radius + 6 * size / 168, radius + 7 * size / 168);
+    c.lineTo(radius, radius + 3 * size / 168);
+    c.lineTo(radius - 6 * size / 168, radius + 7 * size / 168);
+    c.closePath();
+    c.fill();
+    // north marker on the rim
+    const nx = radius + Math.sin(-yaw) * (radius - 12 * size / 168) * -1;
+    const ny = radius - Math.cos(-yaw) * (radius - 12 * size / 168);
+    c.fillStyle = '#e9d39a';
+    c.font = `${Math.round(12 * size / 168)}px Georgia, serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('N', nx, ny);
+  }
+
+  setPrompt(text: string) {
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    this.prompt.hidden = !text;
+  }
+
+  setStats(text: string | null) {
+    this.stats.hidden = text === null;
+    if (text !== null) this.stats.textContent = text;
+  }
+}

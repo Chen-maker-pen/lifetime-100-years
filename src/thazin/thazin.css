@@ -1,0 +1,76 @@
+:root {
+  --ink: #f6ecd2;
+  --gold: #d9b96a;
+  --panel: #16241ce6;
+  --edge: #c9a75a99;
+  font-family: system-ui, -apple-system, 'Myanmar Sangam MN', 'Myanmar MN', 'Noto Sans Myanmar', 'Myanmar Text', sans-serif;
+  color: var(--ink);
+  background: #1b2219;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#world { position: fixed; inset: 0; }
+canvas { display: block; }
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, #0b0f0a66 100%); }
+
+.hud-top { position: fixed; top: 14px; left: 16px; right: 16px; display: flex; justify-content: center; pointer-events: none; }
+.pill {
+  display: flex; align-items: center; gap: 8px; padding: 6px 18px;
+  background: var(--panel); border: 1px solid var(--edge);
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+  font: 600 1.15rem/1.2 Georgia, 'Times New Roman', serif; letter-spacing: .03em;
+  font-variant-numeric: tabular-nums;
+}
+.score { position: absolute; left: 0; top: 0; }
+.score svg { width: 18px; height: 18px; fill: var(--gold); }
+.timer { font-size: 1.3rem; }
+.timer.low { color: #ffb08a; }
+
+.place { position: fixed; top: 58px; left: 18px; text-shadow: 0 1px 6px #0d1a12; pointer-events: none; }
+.brand { font-weight: 800; font-size: .72rem; letter-spacing: .16em; }
+.brand span { color: #f0cf86; }
+.name { font: 600 1.5rem Georgia, serif; }
+.sub { font-size: .8rem; opacity: .85; }
+
+#fp-dot { position: fixed; top: 50%; left: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px #0008; pointer-events: none; }
+#fp-dot[hidden], #aim-reticle[hidden] { display: none; }
+#aim-reticle { position: fixed; top: 50%; left: 50%; width: 0; height: 0; pointer-events: none; }
+#aim-reticle i { position: absolute; background: #fffdf4e6; box-shadow: 0 0 1px #000a; }
+#aim-reticle i:nth-child(1) { left: -1px; top: -24px; width: 1.5px; height: 14px; }
+#aim-reticle i:nth-child(2) { left: -1px; top: 10px; width: 1.5px; height: 14px; }
+#aim-reticle i:nth-child(3) { top: -1px; left: -24px; height: 1.5px; width: 14px; }
+#aim-reticle i:nth-child(4) { top: -1px; left: 10px; height: 1.5px; width: 14px; }
+
+#minimap {
+  position: fixed; left: 18px; bottom: 76px; width: 168px; height: 168px; border-radius: 50%;
+  border: 2px solid var(--gold); box-shadow: 0 0 0 4px #16241c99, 0 6px 20px #0006;
+  transition: opacity .18s ease, transform .18s ease; pointer-events: none;
+}
+#minimap.hidden { opacity: 0; transform: scale(.94); }
+
+.mode { position: fixed; left: 50%; bottom: 66px; transform: translateX(-50%); pointer-events: none; }
+.mode span {
+  display: block; padding: 5px 26px; background: var(--panel); border: 1px solid var(--edge);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  font: 500 1.05rem Georgia, serif;
+}
+#prompt { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: var(--panel); border: 1px solid #ffffff2a; max-width: calc(100% - 24px); text-align: center; }
+#prompt[hidden] { display: none; }
+#stats { position: fixed; top: 14px; right: 16px; padding: 6px 10px; border-radius: 8px; background: #000a; font: 12px ui-monospace, Menlo, monospace; }
+#stats[hidden] { display: none; }
+
+footer {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 16px;
+  padding: 8px 12px; width: max-content; max-width: calc(100% - 24px);
+  background: var(--panel); border: 1px solid #ffffff22; border-radius: 12px; font-size: .76rem;
+}
+kbd, select, button { border: 1px solid #ffffff45; background: #2c3a30; color: inherit; padding: 2px 6px; border-radius: 4px; font: inherit; }
+kbd + kbd { margin-left: 2px; }
+button { cursor: pointer; }
+#aim { touch-action: none; }
+@media (max-width: 700px) {
+  footer > span { display: none; }
+  #minimap { width: 120px; height: 120px; bottom: 96px; }
+  .place { top: 54px; }
+}
