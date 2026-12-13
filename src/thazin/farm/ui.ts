@@ -1,6 +1,6 @@
 import { clockText, count, dayOf, kyatText, myNum, type Step } from './logic';
 import { ITEMS, type ItemId, type ShopItem } from './rules';
-import type { PlayerState, VillageState } from './state';
+import type { PlayerState, Tool, VillageState } from './state';
 
 // The farming HUD: Kyat, clock and Time Wallet along the top, the current
 // Activities step, the Bag, short notices and the market stall menu.
@@ -8,7 +8,10 @@ import type { PlayerState, VillageState } from './state';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
-const BAG_ORDER: ItemId[] = ['seedlings', 'yoke', 'pot_empty', 'pot_full', 'sickle', 'paddy', 'rice', 'post', 'offering', 'floor_boards'];
+const BAG_ORDER: ItemId[] = ['seedlings', 'yoke', 'pot_empty', 'pot_full', 'sickle', 'hammer', 'plough', 'paddy', 'rice', 'plank', 'post', 'offering', 'floor_boards'];
+
+export interface DialogChoice { my: string; en: string; disabled?: boolean; }
+export interface DialogView { who: string; my: string; en: string; choices: DialogChoice[]; story?: boolean; }
 
 export class FarmUI {
   private kyat = $('#kyat');
@@ -32,6 +35,18 @@ export class FarmUI {
   onNew = () => {};
   onBuy = (_index: number) => {};
   onSkip = (_minutes: number) => {};
+  onChoice = (_index: number) => {};
+  onTool = (_tool: Tool) => {};
+  onDropPots = () => {};
+  onChapter2 = () => {};
+  private dialogPanel = $('#dialog');
+  private toolbar = $('#toolbar');
+  private dropPots = $<HTMLButtonElement>('#drop-pots');
+  private cargoPill = $('#cargo');
+  private landPill = $('#land');
+  private buildBanner = $('#build');
+  private floats = $('#float-ks');
+  private dialogKey = '';
 
   constructor(dev: boolean) {
     $('#save').addEventListener('click', (e) => { this.onSave(); (e.target as HTMLElement).blur(); });
@@ -51,6 +66,11 @@ export class FarmUI {
       }
     });
     $('#bag-toggle').addEventListener('click', (e) => { this.toggleBag(); (e.target as HTMLElement).blur(); });
+    this.toolbar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      b.addEventListener('click', () => { this.onTool(b.dataset.tool as Tool); b.blur(); });
+    });
+    this.dropPots.addEventListener('click', () => { this.onDropPots(); this.dropPots.blur(); });
+    $('#chapter2').addEventListener('click', (e) => { this.onChapter2(); (e.target as HTMLElement).blur(); });
     const devPanel = $('#dev');
     devPanel.hidden = !dev;
     if (dev) {
@@ -151,5 +171,67 @@ export class FarmUI {
       return li;
     }));
     this.shopPanel.querySelector('.have')!.textContent = `လက်ကျန် ${kyatText(kyat)}`;
+  }
+
+  dialog(view: DialogView | null) {
+    const key = view ? JSON.stringify(view) : '';
+    if (key === this.dialogKey) return;
+    this.dialogKey = key;
+    this.dialogPanel.hidden = !view;
+    if (!view) return;
+    this.dialogPanel.classList.toggle('story', !!view.story);
+    this.dialogPanel.querySelector('.who')!.textContent = view.who;
+    this.dialogPanel.querySelector('.say')!.textContent = view.my;
+    this.dialogPanel.querySelector('.say-en')!.textContent = view.en;
+    this.dialogPanel.querySelector('ol')!.replaceChildren(...view.choices.map((c, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.disabled = !!c.disabled;
+      b.innerHTML = '<kbd></kbd><span></span><small></small>';
+      b.querySelector('kbd')!.textContent = String(i + 1);
+      b.querySelector('span')!.textContent = c.my;
+      b.querySelector('small')!.textContent = c.en;
+      b.addEventListener('click', () => { b.blur(); this.onChoice(i); });
+      li.append(b);
+      return li;
+    }));
+  }
+
+  get dialogOpen() { return !this.dialogPanel.hidden; }
+
+  chapter(p: PlayerState, v: VillageState, view: { toolbar: boolean; pole: boolean; land: { ok: boolean; text: string } | null; build: boolean }) {
+    this.toolbar.hidden = !view.toolbar;
+    if (view.toolbar) {
+      this.toolbar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+        const t = b.dataset.tool as Tool;
+        b.classList.toggle('on', p.tool === t);
+        b.disabled = t !== 'hand' && !count(p.bag, t === 'seedlings' ? 'seedlings' : t);
+      });
+    }
+    this.dropPots.hidden = !view.pole;
+    const load = v.cart.load;
+    const parts: string[] = [];
+    const paddy = count(load, 'paddy');
+    const rice = count(load, 'rice');
+    if (paddy) parts.push(`စပါးအိတ် ${myNum(Math.ceil(paddy / 3))} အိတ်`);
+    if (rice) parts.push(`ဆန်အိတ် ${myNum(Math.ceil(rice / 18))} အိတ်`);
+    if (count(load, 'plough')) parts.push('ထွန်တုံး');
+    this.cargoPill.hidden = parts.length === 0;
+    const text = `လှည်းပေါ်မှာ · ${parts.join(' · ')}`;
+    if (this.cargoPill.textContent !== text) this.cargoPill.textContent = text;
+    this.landPill.hidden = !view.land;
+    if (view.land) {
+      this.landPill.className = view.land.ok ? 'ok' : 'no';
+      if (this.landPill.textContent !== view.land.text) this.landPill.textContent = view.land.text;
+    }
+    this.buildBanner.hidden = !view.build;
+  }
+
+  floatKs(text: string) {
+    const el = document.createElement('div');
+    el.textContent = text;
+    this.floats.append(el);
+    setTimeout(() => el.remove(), 2700);
   }
 }

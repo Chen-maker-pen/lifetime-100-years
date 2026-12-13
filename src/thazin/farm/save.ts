@@ -32,7 +32,11 @@ export function loadPlayer(id: string, fallbackPose: PlayerState['pose']): Playe
   const saved = read<PlayerState>(playerKey(id));
   if (!saved) return null;
   const fresh = newPlayer(id, fallbackPose);
-  return { ...fresh, ...saved, bag: { ...saved.bag }, pose: { ...fresh.pose, ...saved.pose } };
+  const player = { ...fresh, ...saved, bag: { ...saved.bag }, pose: { ...fresh.pose, ...saved.pose } };
+  player.story = { ...fresh.story, ...saved.story, flags: { ...saved.story?.flags } };
+  // saves from before chapter 2: a sale already happened if Kyat grew or a post went up
+  if (!saved.story && (saved.kyat > fresh.kyat || (saved.bag.post ?? 0) > 0)) player.story.tutorialDone = true;
+  return player;
 }
 
 export function loadVillage(id: string): VillageState | null {
@@ -46,6 +50,13 @@ export function loadVillage(id: string): VillageState | null {
       const old = saved.fields?.find((o) => o.id === f.id);
       return old ? { ...f, ...old, rows: f.rows.map((r, i) => ({ ...r, ...old.rows?.[i] })) } : f;
     }),
+    cart: { ...fresh.cart, ...saved.cart },
+    own: saved.own ?? [],
+    oxen: saved.oxen ?? fresh.oxen,
+    plough: saved.plough ?? fresh.plough,
+    drops: saved.drops ?? [],
+    millOutput: saved.millOutput ?? {},
+    familyFloor: saved.familyFloor ?? null,
     houses: fresh.houses.map((h) => {
       const old = saved.houses?.find((o) => o.id === h.id);
       return old ? { ...h, ...old, posts: h.posts.map((p, i) => old.posts?.[i] ?? p) } : h;

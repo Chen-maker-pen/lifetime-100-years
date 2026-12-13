@@ -35,8 +35,25 @@
     <h2>ဈေးဆိုင် · Market stall</h2>
     <p class="have"></p>
     <ol></ol>
-    <p class="hint"><kbd>1</kbd>–<kbd>4</kbd> ဝယ်ရန် · <kbd>Esc</kbd> ပိတ်ရန်</p>
+    <p class="hint"><kbd>1</kbd>–<kbd>5</kbd> ဝယ်ရန် · <kbd>Esc</kbd> ပိတ်ရန်</p>
   </div>
+  <div id="dialog" hidden>
+    <p class="who"></p>
+    <p class="say"></p>
+    <p class="say-en"></p>
+    <ol></ol>
+  </div>
+  <div id="toolbar" hidden aria-label="Tools">
+    <button type="button" data-tool="hand"><kbd>1</kbd><span>လက်</span><small>Hand</small></button>
+    <button type="button" data-tool="seedlings"><kbd>2</kbd><span>ပျိုး</span><small>Seedlings</small></button>
+    <button type="button" data-tool="sickle"><kbd>3</kbd><span>တံစဉ်</span><small>Sickle</small></button>
+    <button type="button" data-tool="hammer"><kbd>4</kbd><span>တူ</span><small>Hammer</small></button>
+  </div>
+  <button id="drop-pots" type="button" hidden>ရေအိုးချ <small>Put pots down</small> <kbd>G</kbd></button>
+  <div id="cargo" class="pill" hidden></div>
+  <div id="land" hidden></div>
+  <div id="build" hidden>Build Mode · <span>ပြင်မယ့်နေရာကို ရွေးပြီး E နှိပ်ပါ</span> <kbd>Q</kbd> ထွက်ရန်</div>
+  <div id="float-ks" aria-live="polite"></div>
   <div id="fade" aria-hidden="true"></div>
   <div id="fp-dot" aria-hidden="true"></div>
   <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
@@ -44,10 +61,10 @@
   <div class="mode"><span id="mode-label">Third Person</span></div>
   <div id="prompt" role="status" hidden></div>
   <div id="stats" hidden></div>
-  <div id="dev" hidden>Dev <kbd>T</kbd> <button type="button" data-skip="360">+6 h</button> <kbd>⇧T</kbd> <button type="button" data-skip="1440">+1 day</button></div>
+  <div id="dev" hidden>Dev <kbd>T</kbd> <button type="button" data-skip="360">+6 h</button> <kbd>⇧T</kbd> <button type="button" data-skip="1440">+1 day</button> <button type="button" id="chapter2">Chapter 2 start</button></div>
   <footer>
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk · <kbd>Shift</kbd> Jog</span>
-    <span><kbd>E</kbd> Use · <kbd>B</kbd> Bag</span>
+    <span><kbd>E</kbd> Use · <kbd>B</kbd> Bag · <kbd>G</kbd> Put down</span>
     <button id="aim" type="button">Aim</button>
     <label>View <kbd>V</kbd> <select id="view"><option value="third">Third Person</option><option value="first">First Person</option></select></label>
     <label>Light <kbd>L</kbd> <select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></label>

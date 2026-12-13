@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="UTF-8"><title>Avatar preview</title>
+<style>body{margin:0;background:#7a6a55;overflow:hidden}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { Avatar } from '/src/thazin/avatar.ts';
+const params = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8a7660');
+scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4632', 1.4));
+const sun = new THREE.DirectionalLight('#ffe8cc', 2.6);
+sun.position.set(-2, 4, -3);
+sun.castShadow = true;
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6d5a44' }));
+floor.receiveShadow = true;
+scene.add(floor);
+const looks = [{}, { outfit: 'longyi', shirt: '#e8e0cc', longyi: '#5a3b2a', old: true }, { outfit: 'longyi', shirt: '#8a4b3a', longyi: '#2d3b52' }];
+const avatars = looks.map((look, i) => { const a = new Avatar(look); a.root.position.x = (i - 0) * 0.9 - (i ? 0 : 0); a.root.position.x = [0, 0.9, -0.9][i]; scene.add(a.root); return a; });
+const work = params.get('work');
+for (const a of avatars) { if (work) a.work = work; if (params.get('hold')) a.hold = params.get('hold'); }
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50);
+const angle = Number(params.get('angle') ?? 0.35);
+const dist = Number(params.get('dist') ?? 4.2);
+const focusY = Number(params.get('y') ?? 1.0);
+camera.position.set(Math.sin(angle) * dist, focusY + 0.2, -Math.cos(angle) * dist);
+camera.lookAt(0, focusY, 0);
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (const a of avatars) a.update(dt, 0, 0, false);
+  renderer.render(scene, camera);
+});
+</script></body></html>

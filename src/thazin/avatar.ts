@@ -1,19 +1,192 @@
 import * as THREE from 'three';
 
+// A villager built from shaped parts: tapered, muscled limbs with elbows,
+// knees and ankles, a lean torso, a face, hands and bare feet. The player is
+// a working farmer (bare chest, knee-length shorts, a cloth tied at the waist
+// and a conical bamboo hat); other villagers wear a shirt and a longyi.
+//
+// The walk is driven by distance: during stance the planted foot moves back
+// exactly as far as the body moves forward, so feet do not slide.
+
 const LEG = 0.86; // hip to sole
 const THIGH = 0.43;
+const SHIN = LEG - THIGH;
+const HIP_Y = 0.9;
+const UPPER_ARM = 0.29;
+const FOREARM = 0.25;
 
-interface Leg { hip: THREE.Group; knee: THREE.Group; phase: number; }
+export type Hold = 'none' | 'pole' | 'shoulder' | 'both';
+export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill';
+
+export interface Look {
+  outfit?: 'farmer' | 'longyi';
+  skin?: string;
+  shirt?: string;
+  longyi?: string;
+  hat?: boolean;
+  /** Grey hair and a slight stoop. */
+  old?: boolean;
+  build?: number;
+}
+
+interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; phase: number; }
+interface Arm { shoulder: THREE.Group; elbow: THREE.Group; side: number; }
+
+/** Smooth limb along -y: radii are sampled from top to bottom. */
+function limb(length: number, radii: number[], segments = 12) {
+  const pts: THREE.Vector2[] = [new THREE.Vector2(0.0001, 0)];
+  radii.forEach((r, i) => pts.push(new THREE.Vector2(r, -length * i / (radii.length - 1))));
+  pts.push(new THREE.Vector2(0.0001, -length));
+  const g = new THREE.LatheGeometry(pts, segments);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Soft, blotchy skin so it does not read as plastic. */
+function skinTexture(base: string) {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = base;
+  c.fillRect(0, 0, size, size);
+  let s = 7;
+  const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 900; i++) {
+    const shade = r() < 0.5 ? 'rgba(60,30,15,' : 'rgba(255,220,190,';
+    c.fillStyle = `${shade}${(0.01 + r() * 0.025).toFixed(3)})`;
+    c.beginPath();
+    c.arc(r() * size, r() * size, 0.5 + r() * 3, 0, Math.PI * 2);
+    c.fill();
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Woven bamboo for the conical hat (ခမောက်). */
+function weaveTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#b8955a';
+  c.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 8) {
+    for (let x = 0; x < size; x += 8) {
+      const over = ((x + y) / 8) % 2 === 0;
+      c.fillStyle = over ? '#c9a868' : '#9c7a44';
+      c.fillRect(x + 1, y + 1, over ? 7 : 6, over ? 6 : 7);
+    }
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(10, 2);
+  return t;
+}
+
+const shared: { hat?: THREE.Texture } = {};
+
+const TORSO: [number, number][] = [
+  [0.0001, 0.86], [0.125, 0.88], [0.13, 0.95], [0.122, 1.03], [0.13, 1.12], [0.15, 1.22], [0.163, 1.3],
+  [0.165, 1.38], [0.14, 1.44], [0.085, 1.48], [0.0001, 1.49],
+];
 
 /**
- * A simple villager with a distance-driven walk cycle. During stance the
- * planted foot moves backwards exactly as far as the body moves forwards,
- * so feet do not slide on the ground. Each foot plant reports a step.
+ * Bare torso skin with the lean muscle painted in as soft shading (chest,
+ * breastbone, abdominals, ribs), so the body stays one smooth surface.
  */
-export type Hold = 'none' | 'pole' | 'shoulder';
-export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand';
-
-const HIP_Y = 0.9;
+function torsoTexture(base: string) {
+  const W = 256;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = base;
+  c.fillRect(0, 0, W, H);
+  // v runs along the lathe profile by point index; find v for a height
+  const vAt = (y: number) => {
+    for (let i = 1; i < TORSO.length; i++) {
+      const [, y0] = TORSO[i - 1];
+      const [, y1] = TORSO[i];
+      if (y <= y1) return (i - 1 + (y - y0) / (y1 - y0)) / (TORSO.length - 1);
+    }
+    return 1;
+  };
+  const Y = (y: number) => H - vAt(y) * H;
+  const X = (u: number) => u * W; // front of the body is u = 0.5
+  c.filter = 'blur(3px)';
+  c.strokeStyle = 'rgba(40,18,8,0.32)';
+  c.lineWidth = 5;
+  // lower edge of each pectoral
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(X(0.5 + side * 0.012), Y(1.36));
+    c.quadraticCurveTo(X(0.5 + side * 0.06), Y(1.22), X(0.5 + side * 0.15), Y(1.33));
+    c.stroke();
+  }
+  // breastbone and the line down the belly
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(X(0.5), Y(1.42));
+  c.lineTo(X(0.5), Y(0.95));
+  c.stroke();
+  // abdominal rows
+  c.lineWidth = 3;
+  for (const y of [1.17, 1.1, 1.03]) {
+    c.beginPath();
+    c.moveTo(X(0.455), Y(y));
+    c.quadraticCurveTo(X(0.5), Y(y - 0.012), X(0.545), Y(y));
+    c.stroke();
+  }
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(X(0.5 + side * 0.06), Y(1.2));
+    c.quadraticCurveTo(X(0.5 + side * 0.075), Y(1.05), X(0.5 + side * 0.055), Y(0.92));
+    c.stroke();
+    // ribs along the side
+    c.lineWidth = 2.5;
+    for (let k = 0; k < 4; k++) {
+      c.beginPath();
+      c.moveTo(X(0.5 + side * 0.1), Y(1.25 - k * 0.04));
+      c.quadraticCurveTo(X(0.5 + side * 0.14), Y(1.24 - k * 0.04 - 0.02), X(0.5 + side * 0.19), Y(1.24 - k * 0.045));
+      c.stroke();
+    }
+    // hip lines toward the waist
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(X(0.5 + side * 0.13), Y(1.0));
+    c.quadraticCurveTo(X(0.5 + side * 0.09), Y(0.92), X(0.5 + side * 0.04), Y(0.88));
+    c.stroke();
+  }
+  // highlights on the chest and shoulders
+  c.fillStyle = 'rgba(255,215,180,0.08)';
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(X(0.5 + side * 0.065), Y(1.31), 16, 12, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = 'rgba(30,12,6,0.4)';
+  c.beginPath();
+  c.ellipse(X(0.5), Y(0.98), 2.5, 3.5, 0, 0, Math.PI * 2); // navel
+  c.fill();
+  // spine groove on the back
+  c.strokeStyle = 'rgba(40,18,8,0.25)';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(X(0.0), Y(1.44));
+  c.lineTo(X(0.0), Y(0.9));
+  c.moveTo(X(1.0), Y(1.44));
+  c.lineTo(X(1.0), Y(0.9));
+  c.stroke();
+  c.filter = 'none';
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -22,64 +195,172 @@ export class Avatar {
   readonly upper = new THREE.Group();
   /** Empty group at the right hand, for tools. */
   readonly hand = new THREE.Group();
+  /** Empty group at the left hand. */
+  readonly leftHand = new THREE.Group();
+  readonly head = new THREE.Group();
   /** What the character is carrying, which changes the arm pose. */
   hold: Hold = 'none';
   /** The job being done, if any. */
   work: Work = 'none';
   private workTime = 0;
   private bend = 0;
+  private sit = 0;
   private holdBlend = 0;
   private legs: Leg[] = [];
-  private arms: THREE.Group[] = [];
+  private arms: Arm[] = [];
   private blend = 0;
   private cycle = 0;
+  private stoop: number;
   bob = 0;
 
-  constructor(colors: { shirt?: string; longyi?: string; skin?: string } = {}) {
-    const skin = new THREE.MeshStandardMaterial({ color: colors.skin ?? '#9a6a4b', roughness: 0.7 });
-    const shirt = new THREE.MeshStandardMaterial({ color: colors.shirt ?? '#e7dcc4', roughness: 0.85 });
-    const longyi = new THREE.MeshStandardMaterial({ color: colors.longyi ?? '#41513f', roughness: 0.9 });
-    const hair = new THREE.MeshStandardMaterial({ color: '#1d1916', roughness: 0.6 });
-    const sandal = new THREE.MeshStandardMaterial({ color: '#3a2a1f', roughness: 0.8 });
-    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) => {
+  constructor(look: Look = {}) {
+    const outfit = look.outfit ?? 'farmer';
+    const skinColor = look.skin ?? '#8a5636';
+    const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', map: skinTexture(skinColor), roughness: 0.52 });
+    const shorts = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.92 });
+    const cloth = new THREE.MeshStandardMaterial({ color: '#8b98ab', roughness: 0.95 });
+    const shirt = new THREE.MeshStandardMaterial({ color: look.shirt ?? '#e7dcc4', roughness: 0.88 });
+    const longyi = new THREE.MeshStandardMaterial({ color: look.longyi ?? '#41513f', roughness: 0.9 });
+    const hair = new THREE.MeshStandardMaterial({ color: look.old ? '#8d8a84' : '#141210', roughness: 0.75 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 0.4 });
+    const lip = new THREE.MeshStandardMaterial({ color: '#6b3a2c', roughness: 0.6 });
+    const torsoMat = outfit === 'longyi' ? shirt : skin;
+    const armMat = outfit === 'longyi' ? shirt : skin;
+    const build = look.build ?? 1;
+    this.stoop = look.old ? 0.12 : 0;
+
+    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D,
+      x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z);
+      mesh.scale.set(sx, sy, sz);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       parent.add(mesh);
       return mesh;
     };
+    const ball = (r: number, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
+
     this.root.add(this.body);
     this.upper.position.y = HIP_Y;
     this.body.add(this.upper);
     const u = this.upper;
-    part(new THREE.CapsuleGeometry(0.17, 0.42, 4, 10), shirt, u, 0, 1.2 - HIP_Y, 0).scale.set(1.05, 1, 0.72);
-    part(new THREE.CylinderGeometry(0.17, 0.19, 0.22, 12), longyi, this.body, 0, 0.9, 0).scale.set(1, 1, 0.75);
-    part(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 8), skin, u, 0, 1.52 - HIP_Y, 0);
-    part(new THREE.SphereGeometry(0.115, 16, 12), skin, u, 0, 1.63 - HIP_Y, 0).scale.set(0.92, 1.08, 1);
-    part(new THREE.SphereGeometry(0.12, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), hair, u, 0, 1.655 - HIP_Y, 0.01);
+    const y0 = -HIP_Y; // upper-local offset: world height h is at h + y0
+
+    // Torso: a lathe from the waist up to the shoulders, flattened front to back.
+    const torso = new THREE.LatheGeometry(TORSO.map(([r, y]) => new THREE.Vector2(r * build, y + y0)), 28);
+    torso.computeVertexNormals();
+    const bareTorso = new THREE.MeshStandardMaterial({ map: torsoTexture(skinColor), roughness: 0.5 });
+    part(torso, outfit === 'farmer' ? bareTorso : torsoMat, u, 0, 0, 0, 1.08, 1, 0.68);
+    if (outfit === 'farmer') {
+      // trapezius slope and collarbones
+      for (const side of [-1, 1]) {
+        part(ball(0.06, 12, 8), skin, u, 0.075 * side, 1.445 + y0, 0.012, 1.25, 0.45, 0.75);
+      }
+    } else {
+      // collar and front placket of the shirt
+      part(new THREE.TorusGeometry(0.06, 0.012, 5, 16), shirt, u, 0, 1.465 + y0, -0.005, 1, 1, 0.9).rotation.x = Math.PI / 2;
+      for (let k = 0; k < 4; k++) part(ball(0.007, 6, 4), dark, u, 0, 1.38 - k * 0.09 + y0, -0.118);
+    }
+    // Neck and head
+    part(limb(0.1, [0.054, 0.056, 0.064]), skin, u, 0, 1.585 + y0, 0.01);
+    this.head.position.set(0, 1.6 + y0, 0.005);
+    u.add(this.head);
+    const h = this.head;
+    part(ball(0.104, 20, 16), skin, h, 0, 0.065, 0.01, 0.9, 1.1, 1.0);
+    part(ball(0.07, 16, 12), skin, h, 0, 0.012, -0.022, 0.92, 0.85, 0.9); // jaw
+    part(ball(0.022, 10, 8), skin, h, 0, -0.02, -0.066, 1.25, 0.75, 0.55); // chin
+    for (const side of [-1, 1]) {
+      part(ball(0.024, 10, 8), skin, h, 0.048 * side, 0.05, -0.066, 1, 0.6, 0.55); // cheekbone
+      part(ball(0.022, 8, 6), skin, h, 0.092 * side, 0.06, 0.005, 0.45, 1.25, 0.9); // ear
+      part(ball(0.0085, 8, 6), dark, h, 0.033 * side, 0.08, -0.083); // eye
+      const brow = part(new THREE.BoxGeometry(0.036, 0.008, 0.012), hair, h, 0.036 * side, 0.103, -0.086);
+      brow.rotation.z = -side * 0.12;
+    }
+    const nose = part(new THREE.ConeGeometry(0.014, 0.045, 8), skin, h, 0, 0.055, -0.094);
+    nose.rotation.x = -Math.PI / 2 + 0.35;
+    part(ball(0.012, 8, 6), skin, h, 0, 0.036, -0.097, 1.4, 0.75, 0.9);
+    part(new THREE.BoxGeometry(0.034, 0.006, 0.01), lip, h, 0, 0.004, -0.093);
+    // short hair
+    part(new THREE.SphereGeometry(0.104, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, h, 0, 0.075, 0.018, 0.92, 1.05, 1.0);
+    if (look.hat ?? outfit === 'farmer') {
+      // conical woven bamboo hat, tied under the chin
+      shared.hat ??= weaveTexture();
+      const straw = new THREE.MeshStandardMaterial({ map: shared.hat, roughness: 0.85, side: THREE.DoubleSide });
+      const cone = part(new THREE.ConeGeometry(0.31, 0.17, 36, 1, true), straw, h, 0, 0.215, 0.01);
+      cone.rotation.x = 0.04;
+      part(new THREE.TorusGeometry(0.308, 0.008, 5, 36), straw, h, 0, 0.13, 0.016).rotation.x = Math.PI / 2;
+      part(ball(0.028, 10, 6), straw, h, 0, 0.305, 0.01);
+      part(new THREE.CylinderGeometry(0.075, 0.09, 0.06, 14, 1, true), straw, h, 0, 0.15, 0.012);
+      for (const side of [-1, 1]) {
+        const tie = part(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 4), dark, h, 0.075 * side, 0.04, -0.02);
+        tie.rotation.z = side * 0.35;
+      }
+    }
+
+    // Arms: shoulder → upper arm → elbow → forearm → hand
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(0.178 * side * build, 1.425 + y0, 0.005);
+      shoulder.rotation.z = side * 0.1;
+      u.add(shoulder);
+      part(ball(0.049 * build, 20, 16), armMat, shoulder, 0.002 * side, -0.03, 0, 0.92, 1.15, 0.95); // deltoid
+      part(limb(UPPER_ARM, [0.048, 0.046, 0.047, 0.045, 0.04, 0.036].map((r) => r * build)), armMat, shoulder, 0, -0.01, 0);
+      const elbow = new THREE.Group();
+      elbow.position.y = -UPPER_ARM;
+      shoulder.add(elbow);
+      part(ball(0.035, 14, 10), skin, elbow, 0, 0, 0);
+      part(limb(FOREARM, [0.036, 0.04, 0.035, 0.028, 0.024]), skin, elbow, 0, 0, 0);
+      if (outfit === 'longyi') part(limb(0.06, [0.052, 0.05]), shirt, shoulder, 0, -UPPER_ARM + 0.06, 0);
+      const wrist = new THREE.Group();
+      wrist.position.y = -FOREARM;
+      elbow.add(wrist);
+      part(ball(0.03, 10, 8), skin, wrist, 0, -0.045, -0.004, 0.72, 1.45, 0.42); // palm and fingers
+      const thumb = part(new THREE.CapsuleGeometry(0.009, 0.035, 3, 6), skin, wrist, -0.017 * side, -0.035, -0.016);
+      thumb.rotation.z = side * 0.5;
+      const grip = side === 1 ? this.hand : this.leftHand;
+      grip.position.set(0, -0.07, -0.005);
+      wrist.add(grip);
+      this.arms.push({ shoulder, elbow, side });
+    }
+
+    // Hips: shorts and a tied waist cloth, or a longyi to the ankles.
+    if (outfit === 'farmer') {
+      part(limb(0.2, [0.135, 0.15, 0.155, 0.16]), shorts, this.body, 0, HIP_Y + 0.04, 0, 1.08, 1, 0.74);
+      part(new THREE.TorusGeometry(0.14, 0.025, 6, 24), cloth, this.body, 0, HIP_Y + 0.025, 0, 1.08, 0.74, 1).rotation.x = Math.PI / 2;
+      part(ball(0.04, 10, 8), cloth, this.body, 0.03, HIP_Y + 0.02, -0.105, 1.2, 0.9, 0.7); // knot
+      const tail = part(new THREE.BoxGeometry(0.06, 0.2, 0.012), cloth, this.body, 0.045, HIP_Y - 0.09, -0.108);
+      tail.rotation.z = 0.12;
+      const tail2 = part(new THREE.BoxGeometry(0.05, 0.16, 0.012), cloth, this.body, 0.0, HIP_Y - 0.07, -0.106);
+      tail2.rotation.z = -0.1;
+    } else {
+      part(limb(HIP_Y - 0.06, [0.15, 0.165, 0.17, 0.175, 0.18, 0.17], 18), longyi, this.body, 0, HIP_Y + 0.05, 0, 1.05, 1, 0.8);
+      part(ball(0.035, 8, 6), longyi, this.body, 0, HIP_Y + 0.02, -0.13, 1.2, 0.8, 0.7); // the tuck
+    }
+
+    // Legs: hip → thigh → knee → shin → ankle → foot
     for (const side of [-1, 1]) {
       const hip = new THREE.Group();
-      hip.position.set(0.095 * side, LEG, 0);
+      hip.position.set(0.09 * side, LEG, 0);
       this.body.add(hip);
-      part(new THREE.CapsuleGeometry(0.075, THIGH - 0.12, 4, 8), longyi, hip, 0, -THIGH / 2, 0);
+      const thighMat = outfit === 'farmer' ? shorts : longyi;
+      if (outfit === 'farmer') part(limb(THIGH, [0.085, 0.082, 0.075, 0.066, 0.055]), skin, hip, 0, 0, 0);
+      if (outfit === 'farmer') part(limb(THIGH * 0.78, [0.092, 0.09, 0.086, 0.084]), thighMat, hip, 0, 0.02, 0);
       const knee = new THREE.Group();
       knee.position.y = -THIGH;
       hip.add(knee);
-      part(new THREE.CapsuleGeometry(0.055, LEG - THIGH - 0.14, 4, 8), skin, knee, 0, -(LEG - THIGH) / 2 + 0.02, 0);
-      part(new THREE.BoxGeometry(0.09, 0.04, 0.25), sandal, knee, 0, -(LEG - THIGH) + 0.02, -0.06);
-      this.legs.push({ hip, knee, phase: side < 0 ? 0 : 0.5 });
-      const shoulder = new THREE.Group();
-      shoulder.position.set(0.22 * side, 1.43 - HIP_Y, 0);
-      shoulder.rotation.z = side * 0.08;
-      this.upper.add(shoulder);
-      part(new THREE.CapsuleGeometry(0.05, 0.46, 4, 8), shirt, shoulder, 0, -0.27, 0);
-      part(new THREE.SphereGeometry(0.05, 8, 6), skin, shoulder, 0, -0.56, 0);
-      if (side === 1) {
-        this.hand.position.set(0, -0.6, 0);
-        shoulder.add(this.hand);
+      // under a longyi only the feet show
+      if (outfit === 'farmer') {
+        part(ball(0.05, 14, 10), skin, knee, 0, 0, 0);
+        part(limb(SHIN - 0.05, [0.05, 0.054, 0.05, 0.04, 0.031, 0.027]), skin, knee, 0, 0, 0);
       }
-      this.arms.push(shoulder);
+      const ankle = new THREE.Group();
+      ankle.position.y = -(SHIN - 0.05);
+      knee.add(ankle);
+      // bare foot: heel, sole and a row of toes
+      part(new THREE.CapsuleGeometry(0.03, 0.12, 4, 8), skin, ankle, 0, -0.025, -0.045, 1.15, 1, 0.75).rotation.x = Math.PI / 2;
+      for (let t = 0; t < 4; t++) part(ball(0.011, 6, 4), skin, ankle, (t - 1.5) * 0.015 * side, -0.035, -0.125 + Math.abs(t - 1) * 0.004);
+      this.legs.push({ hip, knee, ankle, phase: side < 0 ? 0 : 0.5 });
     }
   }
 
@@ -88,9 +369,9 @@ export class Avatar {
    * Returns the indexes of feet that were planted.
    */
   update(dt: number, distance: number, speed: number, stairs: boolean) {
-    const moving = speed > 0.15;
+    const moving = speed > 0.15 && this.work !== 'sit';
     this.blend += ((moving ? 1 : 0) - this.blend) * Math.min(1, dt * 9);
-    const stride = speed > 2.8 ? 0.92 : 0.68; // step length in metres
+    const stride = speed > 2.8 ? 0.92 : speed < 1.1 ? 0.55 : 0.68; // step length in metres
     const planted: number[] = [];
     if (moving) {
       const advance = distance / (2 * stride);
@@ -122,9 +403,12 @@ export class Avatar {
       const theta = Math.asin(THREE.MathUtils.clamp(x / LEG, -1, 1));
       leg.hip.rotation.x = (theta + raise) * this.blend;
       leg.knee.rotation.x = -knee * this.blend;
+      // keep the sole level with the ground
+      leg.ankle.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.8;
       if (p < 0.5) lowest = LEG - Math.sqrt(LEG * LEG - x * x);
       const arm = this.arms[i];
-      arm.rotation.x = -theta * 0.9 * this.blend;
+      arm.shoulder.rotation.x = -theta * 0.9 * this.blend;
+      arm.elbow.rotation.x = 0.12 + Math.max(0, -theta) * 0.5 * this.blend;
     });
     this.bob = -lowest * this.blend;
     this.body.position.y = this.bob;
@@ -139,45 +423,91 @@ export class Avatar {
    */
   private pose(dt: number) {
     const k = 1 - Math.exp(-dt * 6);
-    const bendGoal = this.work === 'bend' || this.work === 'cut' ? 1.05
-      : this.work === 'pour' ? 0.45 : this.work === 'push' ? 0.3 : this.work === 'hand' ? 0.12 : 0;
-    this.bend += (bendGoal - this.bend) * k;
+    const w = this.work;
+    const bendGoal = w === 'bend' || w === 'cut' ? 1.05 : w === 'hammer' ? 0.95 : w === 'fill' ? 0.85
+      : w === 'pour' ? 0.45 : w === 'push' ? 0.3 : w === 'plough' ? 0.28 : w === 'hand' ? 0.12 : 0;
+    this.bend += (bendGoal + this.stoop - this.bend) * k;
+    this.sit += ((w === 'sit' ? 1 : 0) - this.sit) * k;
     this.holdBlend += ((this.hold === 'none' ? 0 : 1) - this.holdBlend) * k;
-    if (this.work !== 'none') this.workTime += dt;
+    if (w !== 'none') this.workTime += dt;
     else this.workTime = 0;
     const t = this.workTime;
     this.upper.rotation.x = -this.bend;
-    // knees give a little when bending low
-    for (const leg of this.legs) leg.knee.rotation.x += -0.12 * this.bend;
-    this.body.position.y -= 0.04 * this.bend;
+    this.head.rotation.x = this.bend * 0.45; // keep looking at the work
+    for (const leg of this.legs) {
+      leg.knee.rotation.x += -0.12 * this.bend;
+      // sitting on the cart: thighs forward, shins down
+      leg.hip.rotation.x = leg.hip.rotation.x * (1 - this.sit) + this.sit * 1.45;
+      leg.knee.rotation.x = leg.knee.rotation.x * (1 - this.sit) - this.sit * 1.35;
+      leg.ankle.rotation.x *= 1 - this.sit;
+    }
+    this.body.position.y -= 0.04 * this.bend + this.sit * (LEG - 0.12);
     const [left, right] = this.arms;
+    const set = (arm: Arm, shoulder: number, elbow: number, amount = 1) => {
+      arm.shoulder.rotation.x = arm.shoulder.rotation.x * (1 - amount) + shoulder * amount;
+      arm.elbow.rotation.x = arm.elbow.rotation.x * (1 - amount) + elbow * amount;
+    };
     // arms hang toward the ground when bent, then do the job
     const hang = this.bend * 0.95;
-    left.rotation.x = left.rotation.x * (1 - this.bend) + hang;
-    right.rotation.x = right.rotation.x * (1 - this.bend) + hang;
-    if (this.work === 'bend') {
+    left.shoulder.rotation.x = left.shoulder.rotation.x * (1 - this.bend) + hang;
+    right.shoulder.rotation.x = right.shoulder.rotation.x * (1 - this.bend) + hang;
+    right.shoulder.rotation.z = 0.1;
+    left.shoulder.rotation.z = -0.1;
+    if (w === 'bend') {
       // left hand holds the seedling bunch, right hand pushes hills into the mud
-      left.rotation.x += 0.25;
-      right.rotation.x += 0.15 + Math.max(0, Math.sin(t * 5.5)) * 0.35;
-    } else if (this.work === 'cut') {
-      left.rotation.x += 0.3 + Math.sin(t * 3.2) * 0.1;
-      right.rotation.x += 0.2 + Math.sin(t * 3.2 + 1.2) * 0.4;
-      right.rotation.z = 0.08 + Math.max(0, Math.sin(t * 3.2)) * 0.35;
-    } else if (this.work === 'pour') {
-      left.rotation.x += 0.5;
-      right.rotation.x += 0.5;
-    } else if (this.work === 'push') {
-      left.rotation.x = 1.6 + Math.sin(t * 2) * 0.08;
-      right.rotation.x = 1.6 + Math.sin(t * 2 + 0.3) * 0.08;
-    } else if (this.work === 'hand') {
-      right.rotation.x = 0.9;
+      left.shoulder.rotation.x += 0.25;
+      left.elbow.rotation.x = 0.6;
+      right.shoulder.rotation.x += 0.15 + Math.max(0, Math.sin(t * 5.5)) * 0.35;
+      right.elbow.rotation.x = 0.2 + Math.max(0, Math.sin(t * 5.5 + 0.6)) * 0.5;
+    } else if (w === 'cut') {
+      left.shoulder.rotation.x += 0.3 + Math.sin(t * 3.2) * 0.1;
+      left.elbow.rotation.x = 0.5;
+      right.shoulder.rotation.x += 0.2 + Math.sin(t * 3.2 + 1.2) * 0.4;
+      right.elbow.rotation.x = 0.4 + Math.max(0, Math.sin(t * 3.2)) * 0.6;
+      right.shoulder.rotation.z = 0.1 + Math.max(0, Math.sin(t * 3.2)) * 0.35;
+    } else if (w === 'pour') {
+      // a pot held in both hands, tipped over the row
+      set(left, 0.95, 0.9);
+      set(right, 0.95, 0.9);
+      left.shoulder.rotation.z = -0.35;
+      right.shoulder.rotation.z = 0.35;
+    } else if (w === 'fill') {
+      set(left, 1.0 + this.bend * 0.5, 0.3);
+      set(right, 1.0 + this.bend * 0.5, 0.3);
+    } else if (w === 'push') {
+      set(left, 1.6 + Math.sin(t * 2) * 0.08, 0.25);
+      set(right, 1.6 + Math.sin(t * 2 + 0.3) * 0.08, 0.25);
+    } else if (w === 'hand') {
+      set(right, 0.9, 0.5);
+    } else if (w === 'hammer') {
+      set(left, 1.5, 0.4);
+      const swing = Math.max(0, Math.sin(t * 7));
+      set(right, 1.3 + swing * 0.9, 0.3 + swing * 1.2);
+    } else if (w === 'plough') {
+      // both hands on the plough handle behind the oxen
+      set(left, 0.55, 0.55);
+      set(right, 0.55, 0.55);
+      left.shoulder.rotation.z = -0.25;
+      right.shoulder.rotation.z = 0.25;
+    } else if (w === 'lead') {
+      set(right, 0.55, 0.35);
+    } else if (w === 'sit') {
+      // holding the reins
+      set(left, 0.7, 0.9);
+      set(right, 0.7 + Math.sin(t * 1.3) * 0.05, 0.9);
     }
-    if (this.work === 'none') {
-      right.rotation.z = 0.08;
-      // carrying: the right hand steadies the pole or load on the shoulder
-      if (this.hold !== 'none') {
-        right.rotation.x = right.rotation.x * (1 - this.holdBlend) + this.holdBlend * (this.hold === 'pole' ? 1.45 : 2.4);
-        right.rotation.z = 0.08 + this.holdBlend * 0.25;
+    if (w === 'none' || w === 'lead') {
+      // carrying: hands steady the pole, a load on the shoulder or one in both arms
+      const b = this.holdBlend;
+      if (this.hold === 'pole') set(right, 0.55, 1.9, b);
+      else if (this.hold === 'shoulder') {
+        set(right, 2.55, 1.0, b);
+        right.shoulder.rotation.z = 0.1 + 0.25 * b;
+      } else if (this.hold === 'both') {
+        set(left, 0.75, 0.85, b);
+        set(right, 0.75, 0.85, b);
+        left.shoulder.rotation.z = -0.3 * b;
+        right.shoulder.rotation.z = 0.3 * b;
       }
     }
   }

@@ -113,7 +113,8 @@ post and the coconut-and-banana offering and raise the main house post
 | --- | --- |
 | **E** | Use what is in front of you (pick up, plant, fill, water, cut, mill, sell, buy, raise a post) |
 | **B** | Show or hide the Bag |
-| **1**–**4** | Buy at the market stall |
+| **1**–**5** | Buy at the market stall |
+| **G** | Put the carrying pole and pots down (also the on-screen button) |
 
 One game day lasts 24 real minutes. Sleep on the mat in the family house after
 19:00 to pass the night. The game saves to browser storage every 10 seconds and
@@ -127,6 +128,37 @@ Code lives in `src/thazin/farm/`. `logic.ts` holds every rule as a command
 server can run the same code later. Each player's Bag, Kyat and Time Wallet are
 saved apart from the shared village (fields, house, cart and game time).
 Prices and timings are in `rules.ts`.
+
+#### Chapter 2: the first bag of rice from your own field
+
+Selling the tutorial rice opens the chapter. A loose board on the family house
+veranda needs a plank, and U Ba Hla lends you his two oxen and his cart.
+
+1. Talk to U Ba Hla by his gate and choose **Start Your Own Field**.
+2. Call both oxen outside the fence (**E**; one stops for another mouthful),
+   lift the plough beside the field hut with both hands, lay it on the back of
+   the cart, then yoke the oxen to the cart.
+3. Sit up front (**E**) and drive: **W**/**S**, **A**/**D** to steer, **E** to
+   stop and get down. A small sign says whether the land beside you can be
+   ploughed, and how far it is to the river and the mill.
+4. Unload the plough, unyoke the oxen from the cart and yoke them to the plough.
+   **E** lowers and raises the plough; the first furrow sets the field length.
+   Turn on the grass and plough beside it along the faint guide line; three
+   rows is the goal, more are allowed. **X** unyokes.
+5. Pick seedlings on the side toolbar (**2**), bend for the first hill, then hold
+   **E** and walk the row. Fill both pots at the riverbank, set the pole down
+   at the field (**G**) and pour pot by pot; wet rows go dark.
+6. Rows ripen two game days after their first watering. Cut them with the
+   sickle (**3**), load the sack on the cart, drive to the mill, hand it over,
+   take the rice bag back to the cart and sell it at the market.
+7. Buy a plank, open Build Mode at the house (**Q**), choose the loose board
+   and fit it (**E**).
+
+Rules for the chapter are in `chapter.ts` (pure commands, like `logic.ts`); the
+controller is `story.ts`, the oxen, cart and plough models are in `rigs.ts`, and
+the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
+**Chapter 2 start** (or `farm.html?dev&chapter=2`) jumps straight to the
+chapter as if the tutorial were finished.
 
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
