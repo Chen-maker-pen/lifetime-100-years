@@ -194,6 +194,145 @@ export class Sound {
     this.burst(t, 0.12, 'lowpass', 700, 1, 0.25 * weight);
   }
 
+  // ---------------------------------------------------------------------
+  // Chapter 2: village sounds
+
+  private loops?: { river: GainNode; mill: GainNode; market: GainNode };
+
+  /** 0..1 closeness to the river, the running mill and the market. */
+  places(river: number, mill: number, market: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.loops) this.loops = this.startPlaceLoops();
+    const now = ctx.currentTime;
+    this.loops.river.gain.setTargetAtTime(0.11 * river * river, now, 0.4);
+    this.loops.mill.gain.setTargetAtTime(0.3 * mill * mill, now, 0.3);
+    this.loops.market.gain.setTargetAtTime(0.07 * market * market, now, 0.5);
+  }
+
+  private startPlaceLoops() {
+    const ctx = this.ctx!;
+    const noise = () => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise!;
+      src.loop = true;
+      src.start(0, Math.random());
+      return src;
+    };
+    // river: broad hiss with a slow gurgle
+    const river = ctx.createGain();
+    river.gain.value = 0;
+    const rf = ctx.createBiquadFilter();
+    rf.type = 'bandpass';
+    rf.frequency.value = 650;
+    rf.Q.value = 0.6;
+    const gurgle = ctx.createOscillator();
+    gurgle.frequency.value = 0.35;
+    const gurgleDepth = ctx.createGain();
+    gurgleDepth.gain.value = 260;
+    gurgle.connect(gurgleDepth).connect(rf.frequency);
+    gurgle.start();
+    noise().connect(rf).connect(river).connect(this.master!);
+    // mill: single-cylinder thump and the huller's rattle
+    const mill = ctx.createGain();
+    mill.gain.value = 0;
+    const thump = ctx.createOscillator();
+    thump.type = 'sawtooth';
+    thump.frequency.value = 52;
+    const tl = ctx.createBiquadFilter();
+    tl.type = 'lowpass';
+    tl.frequency.value = 260;
+    const beat = ctx.createGain();
+    beat.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = 7;
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.5;
+    lfo.connect(lfoDepth).connect(beat.gain);
+    thump.connect(tl).connect(beat).connect(mill);
+    const rattle = ctx.createBiquadFilter();
+    rattle.type = 'bandpass';
+    rattle.frequency.value = 2600;
+    rattle.Q.value = 1.5;
+    const rattleGain = ctx.createGain();
+    rattleGain.gain.value = 0.35;
+    noise().connect(rattle).connect(rattleGain).connect(mill);
+    mill.connect(this.master!);
+    thump.start();
+    lfo.start();
+    // market: many voices far off, rising and falling
+    const market = ctx.createGain();
+    market.gain.value = 0;
+    const voices = ctx.createBiquadFilter();
+    voices.type = 'bandpass';
+    voices.frequency.value = 900;
+    voices.Q.value = 2.2;
+    const am = ctx.createGain();
+    am.gain.value = 0.6;
+    for (const f of [2.7, 4.3, 6.1]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const d = ctx.createGain();
+      d.gain.value = 0.18;
+      o.connect(d).connect(am.gain);
+      o.start();
+    }
+    noise().connect(voices).connect(am).connect(market).connect(this.master!);
+    return { river, mill, market };
+  }
+
+  /** Rooster at first light. */
+  rooster() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const parts: [number, number, number, number][] = [[0, 520, 700, 0.18], [0.2, 700, 880, 0.22], [0.45, 880, 620, 0.55]];
+    for (const [d, f0, f1, len] of parts) {
+      this.tone(t + d, f0, f1, len, 0.06, 'sawtooth');
+      this.tone(t + d, f0 * 2, f1 * 2, len, 0.02, 'square');
+    }
+  }
+
+  /** Brass neck bell of an ox; `level` falls off with distance. */
+  bell(level = 1) {
+    const ctx = this.ctx;
+    if (!ctx || level < 0.02) return;
+    const t = ctx.currentTime;
+    const f = 1250 + Math.random() * 120;
+    this.tone(t, f, f * 0.99, 0.5, 0.05 * level, 'sine');
+    this.tone(t, f * 2.76, f * 2.7, 0.25, 0.018 * level, 'sine');
+  }
+
+  /** Wooden wheel on its axle: a dry, uneven creak. */
+  creak(level = 1) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const f = 170 + Math.random() * 60;
+    this.tone(t, f, f * 1.35, 0.22, 0.05 * level, 'sawtooth');
+    this.burst(t, 0.18, 'bandpass', 900, 6, 0.06 * level);
+  }
+
+  /** A low ox call. */
+  moo() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(t, 120, 150, 0.35, 0.12, 'sawtooth');
+    this.tone(t + 0.3, 150, 105, 0.7, 0.1, 'sawtooth');
+  }
+
+  /** A nail driven into teak. */
+  hammer() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(t, 1400, 900, 0.06, 0.12, 'triangle');
+    this.burst(t, 0.05, 'bandpass', 2600, 3, 0.15);
+    this.tone(t, 160, 90, 0.1, 0.2, 'sine');
+  }
+
   private knock(t: number, weight: number) {
     this.tone(t, 780, 640, 0.07, 0.22 * weight, 'triangle');
     this.tone(t + 0.055, 820, 700, 0.06, 0.15 * weight, 'triangle');

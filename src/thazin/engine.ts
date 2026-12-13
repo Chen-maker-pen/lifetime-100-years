@@ -22,6 +22,8 @@ export interface EngineContext {
   player: { x: number; z: number; y: number; vy: number; heading: number; vx: number; vz: number };
   setLight(name: LightName): void;
   setPose(x: number, z: number, heading: number): void;
+  /** Turns the camera (driving keeps it behind the cart). */
+  setYaw(yaw: number): void;
   readonly yaw: number;
 }
 
@@ -38,6 +40,15 @@ export interface Extension {
   speedFactor(): number;
   /** True while the character is busy with a job and should not walk. */
   busy(): boolean;
+  /** Key released. */
+  keyUp?(code: string): void;
+  /**
+   * Moves the player itself (driving a cart, ploughing behind oxen).
+   * Return true when it did, and the normal walk is skipped this frame.
+   */
+  move?(dt: number, input: { forward: number; strafe: number; run: boolean; yaw: number }): boolean | 'ride';
+  /** 0..1: pulls the third-person camera up and back to look over the field. */
+  cameraLift?(): number;
   debug?: Record<string, unknown>;
 }
 
@@ -103,6 +114,7 @@ export function runThazin(options: EngineOptions = {}) {
   let aimTouch = false;
   let fov = 64;
   let cameraDistance = 3.6;
+  let lift = 0;
   const keys = new Set<string>();
   const gate = { value: 0, target: 0, wasMoving: false };
   let showStats = params.has('stats');
@@ -118,6 +130,7 @@ export function runThazin(options: EngineOptions = {}) {
     scene, world, avatar, camera, hud, sound, player,
     setLight(name) { if (lighting.name !== name) { lighting.set(name); lightSelect.value = name; sound.setMode(name); } },
     setPose,
+    setYaw(next) { yaw = next; },
     get yaw() { return yaw; },
   });
 
@@ -195,6 +208,7 @@ export function runThazin(options: EngineOptions = {}) {
   });
   window.addEventListener('keyup', (event) => {
     keys.delete(event.code);
+    extension?.keyUp?.(event.code);
     if (event.code === 'KeyF') aimKey = false;
   });
   window.addEventListener('blur', () => {
@@ -254,6 +268,23 @@ export function runThazin(options: EngineOptions = {}) {
     pitch = THREE.MathUtils.clamp(pitch, view === 'first' ? -1.2 : -0.75, view === 'first' ? 1.15 : 0.55);
 
     const busy = extension?.busy() ?? false;
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    {
+      const startX = player.x;
+      const startZ = player.z;
+      const moving = extension?.move?.(dt, { forward: busy ? 0 : input('KeyW', 'KeyS'), strafe: busy ? 0 : input('KeyD', 'KeyA'), run, yaw });
+      if (moving) {
+        // riding: the body moves with the cart, the legs stay still
+        const moved = moving === 'ride' ? 0 : Math.hypot(player.x - startX, player.z - startZ);
+        const actualSpeed = dt > 0 ? moved / dt : 0;
+        const under = surfaceAt(player.x, player.z, player.y + 0.3);
+        const planted = avatar.update(dt, moved, actualSpeed, false);
+        for (const _ of planted) sound.step(under.kind, false, 1);
+        avatar.root.position.set(player.x, player.y, player.z);
+        avatar.root.rotation.y = player.heading;
+        return;
+      }
+    }
     const forwardInput = busy ? 0 : input('KeyW', 'KeyS');
     const strafe = busy ? 0 : input('KeyD', 'KeyA');
     let mx = -Math.sin(yaw) * forwardInput + Math.cos(yaw) * strafe;
@@ -336,7 +367,10 @@ export function runThazin(options: EngineOptions = {}) {
 
   function updateCamera(dt: number) {
     const aim = aiming();
-    forward.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const goalLift = view === 'third' && !aim ? extension?.cameraLift?.() ?? 0 : 0;
+    lift += (goalLift - lift) * (1 - Math.exp(-dt * 1.5));
+    const p = pitch - lift * 0.6;
+    forward.set(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p));
     const goalFov = view === 'first' ? (aim ? 56 : 74) : (aim ? 50 : 64);
     fov += (goalFov - fov) * (1 - Math.exp(-dt * 12));
     if (Math.abs(camera.fov - fov) > 0.01) {
@@ -352,8 +386,8 @@ export function runThazin(options: EngineOptions = {}) {
       avatar.root.visible = false;
     } else {
       const shoulder = aim ? 0.55 : 0.32;
-      pivot.set(player.x + Math.cos(yaw) * shoulder, player.y + (aim ? 1.6 : 1.5), player.z - Math.sin(yaw) * shoulder);
-      const wanted = aim ? 1.7 : 3.6;
+      pivot.set(player.x + Math.cos(yaw) * shoulder, player.y + (aim ? 1.6 : 1.5) + lift * 2, player.z - Math.sin(yaw) * shoulder);
+      const wanted = aim ? 1.7 : 3.6 + lift * 9;
       // Pull the camera in front of walls, roof and floor so it never clips through.
       raycaster.set(pivot, target.copy(forward).negate());
       raycaster.far = wanted + 0.3;
@@ -454,6 +488,7 @@ export function runThazin(options: EngineOptions = {}) {
       yaw = nextYaw;
       pitch = nextPitch;
     },
+    setYaw(nextYaw: number, nextPitch = pitch) { yaw = nextYaw; pitch = nextPitch; },
     setView, interact,
     setLight(name: LightName) { lighting.set(name); lightSelect.value = name; },
     setAim(on: boolean) { aimKey = on; },

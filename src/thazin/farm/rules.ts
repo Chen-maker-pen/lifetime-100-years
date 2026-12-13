@@ -15,7 +15,7 @@ export const MINUTES_PER_YEAR = 365.25 * MINUTES_PER_DAY;
 
 export type ItemId =
   | 'seedlings' | 'yoke' | 'pot_empty' | 'pot_full' | 'sickle'
-  | 'paddy' | 'rice' | 'post' | 'offering' | 'floor_boards';
+  | 'paddy' | 'rice' | 'post' | 'offering' | 'floor_boards' | 'plough' | 'hammer' | 'plank';
 
 export interface ItemInfo { my: string; en: string; unit: string; tool?: boolean; }
 export const ITEMS: Record<ItemId, ItemInfo> = {
@@ -29,6 +29,9 @@ export const ITEMS: Record<ItemId, ItemInfo> = {
   post: { my: 'သစ်တိုင်', en: 'House post', unit: 'တိုင်' },
   offering: { my: 'ချိုပွဲ (အုန်း၊ ငှက်ပျော)', en: 'Post offering', unit: 'ပွဲ' },
   floor_boards: { my: 'ကြမ်းခင်းပျဉ်', en: 'Floor boards', unit: 'စုံ' },
+  plough: { my: 'ထွန်တုံး', en: 'Wooden plough', unit: 'လက်', tool: true },
+  hammer: { my: 'တူ', en: 'Hammer', unit: 'လက်', tool: true },
+  plank: { my: 'ပျဉ်ပြား', en: 'Floor plank', unit: 'ချပ်' },
 };
 
 /** What one tutorial row gives. A real 3-line row yields far less; this is the game scale. */
@@ -46,7 +49,34 @@ export const SHOP: ShopItem[] = [
   { item: 'post', price: 18000, max: 1 },
   { item: 'offering', price: 3000, max: 1 },
   { item: 'floor_boards', price: 60000, max: 1 },
+  { item: 'plank', price: 48000, max: 1 },
 ];
+
+/** Own field (chapter 2). One row is a ploughed strip of three hill lines. */
+export const OWN = {
+  rowSpacing: 1.0,
+  hillGap: 0.25,
+  minLength: 3,
+  maxLength: 18,
+  goalRows: 3,
+  /** One pot waters one row. Two pots a trip, so the player decides how to spread them. */
+  potsPerRow: 1,
+  ploughSpeed: 0.75,
+  ploughMinutesPerMetre: 1.5,
+  /** A row counts as planted when this share of its hills is in. */
+  plantedShare: 0.85,
+  /** Baskets of paddy that fill one sack (အိတ်). */
+  basketsPerSack: 3,
+  /** Pyi of milled rice in one rice bag. */
+  pyiPerBag: 18,
+  /** Where the oxen graze, the cart waits and the plough leans, at the start of the chapter. */
+  oxen: [{ x: -27, z: 4.5, heading: 2.2 }, { x: -28.8, z: 7, heading: 0.6 }],
+  cart: { x: -9, z: 25.5, heading: Math.PI / 2 },
+  plough: { x: -23.3, z: 18.2, heading: 0 },
+  bahla: { x: -4.4, z: -6.6, heading: -Math.PI / 2 },
+  /** Mandalay is shown for comparison; the road is not open in this version. */
+  mandalay: { km: 32, price: 3300 },
+};
 
 /** Game minutes each job takes. Walking time passes on the clock too. */
 export const WORK_MINUTES = {

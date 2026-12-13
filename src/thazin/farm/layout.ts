@@ -88,3 +88,6 @@ export const PLACES = [
   { name: 'အိမ်ဆောက်မယ့်ကွက်', en: 'House lot', x: -26.5, z: -10, radius: 8 },
   { name: 'အိမ်', en: 'Family house', x: -13.5, z: -4, radius: 7 },
 ];
+
+/** The loose board on the family house veranda (floor at 1.62 m), mended in chapter 2. */
+export const LOOSE = { x0: -11.3, x1: -10.25, z: -1.9, y: 1.62 };

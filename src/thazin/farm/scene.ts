@@ -19,7 +19,7 @@ function smooth(t: number) {
 }
 
 /** Painted sign board text, in Burmese with English under it. */
-function signTexture(my: string, en: string) {
+export function signTexture(my: string, en: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -54,7 +54,7 @@ function corrugated(width: number, length: number) {
 }
 
 /** A round clay water pot (ရေအိုး), open at the neck. */
-function potGeometry() {
+export function potGeometry() {
   const pts = [
     [0.0, 0], [0.09, 0.005], [0.15, 0.05], [0.175, 0.13], [0.165, 0.21], [0.12, 0.27], [0.085, 0.3], [0.095, 0.33], [0.085, 0.335],
   ].map(([r, y]) => new THREE.Vector2(r, y));
@@ -62,7 +62,7 @@ function potGeometry() {
 }
 
 /** Drooping grain heads for a ripening hill. */
-function panicleGeometry(seed: number) {
+export function panicleGeometry(seed: number) {
   const r = random(seed);
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 5; i++) {
@@ -119,6 +119,8 @@ export class FarmScene {
   raising: { index: number; t: number } | null = null;
   laying: number | null = null;
   private time = 0;
+  private lastX = 0;
+  private lastZ = 0;
   private color = new THREE.Color();
   private matrix = new THREE.Matrix4();
 
@@ -697,7 +699,7 @@ export class FarmScene {
   }
 
   private npc(colors: { shirt: string; longyi: string }, x: number, z: number, heading: number) {
-    const a = new Avatar(colors);
+    const a = new Avatar({ outfit: 'longyi', ...colors });
     a.root.position.set(x, UP_Y(x, z), z);
     a.root.rotation.y = heading;
     a.update(0.1, 0, 0, false);
@@ -712,7 +714,7 @@ export class FarmScene {
   }
 
   /** Shows the village and the player's load as the state says. */
-  sync(v: VillageState, p: PlayerState, target: TargetId | null, playerX: number, playerZ: number, dt: number) {
+  sync(v: VillageState, p: PlayerState, target: TargetId | null, playerX: number, playerZ: number, dt: number, at: { x: number; z: number; y?: number } | null = null) {
     this.time += dt;
     for (const [id, obj] of Object.entries(this.pickups)) obj.visible = !v.taken[id];
 
@@ -787,7 +789,7 @@ export class FarmScene {
     }
 
     // Marker on the next activity's place
-    const t = TARGETS.find((x) => x.id === target);
+    const t = at ? { id: 'at', x: at.x, z: at.z, radius: 1.2, halfX: 0, minY: at.y } : TARGETS.find((x) => x.id === target);
     if (t) {
       const y = t.minY ? 1.64 : groundHeight(t.x, t.z);
       const level = t.id.startsWith('row:') ? PLOT_FLOOR + 0.1 : y + 0.04;
@@ -812,6 +814,15 @@ export class FarmScene {
     this.props.rice.visible = carryingRice;
     this.props.pole.visible = poleOn && busy !== 'pour';
     this.props.pole.traverse((o) => { if (o.name === 'water') o.visible = (bag.pot_full ?? 0) > 0; });
+    // the pots swing a little on their cords as you walk
+    const stride = Math.min(1, Math.hypot(playerX - this.lastX, playerZ - this.lastZ) / Math.max(dt, 1e-3) / 1.5);
+    this.lastX = playerX;
+    this.lastZ = playerZ;
+    this.props.pole.children.forEach((hang, i) => {
+      if (i === 0) return;
+      hang.rotation.x = Math.sin(this.time * 5.2 + i * 1.7) * 0.09 * stride + Math.sin(this.time * 1.3 + i) * 0.015;
+      hang.rotation.z = Math.sin(this.time * 2.6 + i) * 0.05 * stride;
+    });
     this.props.sickle.visible = busy === 'cut';
     this.props.bunch.visible = busy === 'bend';
     this.avatar.hold = carryingPost || carryingSack || carryingRice ? 'shoulder' : poleOn ? 'pole' : 'none';

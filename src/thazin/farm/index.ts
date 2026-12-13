@@ -6,6 +6,10 @@ import { actionFor, apply, advance, check, currentStep, hourOf, type Command } f
 import { REAL_SECONDS_PER_GAME_MINUTE, SHOP, WORK_SECONDS } from './rules';
 import { clearSave, loadPlayer, loadVillage, LOCAL_PLAYER, save } from './save';
 import { FarmScene } from './scene';
+import { ChapterScene } from './fieldscene';
+import { storyController } from './story';
+import { landAt } from './land';
+import { blocked } from '../physics';
 import { newPlayer, newVillage, type PlayerState, type VillageState } from './state';
 import { FarmUI } from './ui';
 
@@ -48,6 +52,7 @@ export function farmExtension(ctx: EngineContext): Extension {
   ctx.setPose(player.pose.x, player.pose.z, player.pose.heading);
 
   const scene = new FarmScene(ctx.world, ctx.avatar);
+  const chapterScene = new ChapterScene(ctx.world, ctx.avatar);
   const ui = new FarmUI(dev);
   let task: Task | null = null;
   let shopOpen = false;
@@ -153,7 +158,11 @@ export function farmExtension(ctx: EngineContext): Extension {
       ui.toast(result.message, false);
       return;
     }
-    if (cmd.type === 'sell') ctx.sound.coins();
+    if (cmd.type === 'sell') {
+      ctx.sound.coins();
+      // the first sale from the tutorial plot opens chapter 2
+      player.story.tutorialDone = true;
+    }
     if (cmd.type === 'post') ctx.sound.thud(1.2);
     if (cmd.type === 'pickup' || cmd.type === 'buy') ctx.sound.chime();
     ui.toast(result.message, true);
@@ -208,7 +217,22 @@ export function farmExtension(ctx: EngineContext): Extension {
     ui.toast(`Dev: +${minutes >= 1440 ? `${minutes / 1440} day` : `${minutes / 60} h`}`, true);
   }
 
+  const story = storyController({
+    ctx, ui, scene: chapterScene,
+    player: () => player,
+    village: () => village,
+    persist: () => persist(),
+    runMill: (seconds) => scene.runMill(seconds),
+    openShop: () => openShop(),
+    farmBusy: () => task !== null,
+  });
+  if (dev && params.get('chapter') === '2' && !player.story.tutorialDone) story.devStart();
+
   ui.onSave = () => persist(true);
+  ui.onChoice = (i) => story.choose(i);
+  ui.onTool = (t) => story.tool(t);
+  ui.onDropPots = () => story.dropPole();
+  ui.onChapter2 = () => { story.devStart(); ui.toast('Dev: chapter 2 from a finished tutorial', true); };
   ui.onLoad = reloadFromSave;
   ui.onNew = newGame;
   ui.onBuy = buy;
@@ -218,8 +242,9 @@ export function farmExtension(ctx: EngineContext): Extension {
 
   return {
     interact() {
-      if (task) return true;
+      if (task || story.busy) return true;
       if (shopOpen) { closeShop(); return true; }
+      if (story.interact()) return true;
       const found = findTarget();
       if (!found) return false;
       const action = actionFor(found.target.id, player, village);
@@ -243,14 +268,21 @@ export function farmExtension(ctx: EngineContext): Extension {
         if (code.startsWith('Digit') && n >= 1 && n <= SHOP.length) { buy(n - 1); return true; }
         if (code === 'Escape' || code === 'KeyB') { closeShop(); return true; }
       }
+      if (story.key(code)) return true;
       if (code === 'KeyB') { ui.toggleBag(); return true; }
       if (dev && code === 'KeyT') { skip(event.shiftKey ? 1440 : 360); return true; }
       return false;
     },
 
+    keyUp(code) { story.keyUp(code); },
+    move(dt, input) { return story.move(dt, input); },
+    cameraLift() { return story.cameraLift(); },
+
     prompt() {
       if (task) return null;
-      if (shopOpen) return '1–4 · ဝယ်ရန် / Buy · Esc · ပိတ်ရန် / Close';
+      if (shopOpen) return `1–${SHOP.length} · ဝယ်ရန် / Buy · Esc · ပိတ်ရန် / Close`;
+      const own = story.prompt();
+      if (own || story.dialogOpen || story.driving || story.team) return own;
       if (!near) return null;
       return near.ok ? `E · ${near.label}` : `${near.label.split(' / ')[0]} · ${near.reason || near.label.split(' / ')[1] || ''}`;
     },
@@ -268,9 +300,12 @@ export function farmExtension(ctx: EngineContext): Extension {
         ctx.setLight(bucket);
       }
 
-      const step = currentStep(player, village);
-      scene.sync(village, player, step.target, ctx.player.x, ctx.player.z, dt);
-      const t = TARGETS.find((x) => x.id === step.target);
+      const own = story.step();
+      const step = own ?? currentStep(player, village);
+      const at = own ? own.at ?? null : null;
+      scene.sync(village, player, own ? null : step.target, ctx.player.x, ctx.player.z, dt, at);
+      story.update(dt);
+      const t = at ?? TARGETS.find((x) => x.id === step.target);
       ctx.hud.markers = t ? [{ x: t.x, z: t.z, color: '#ffd27a' }] : [];
 
       uiTimer -= dt;
@@ -286,16 +321,20 @@ export function farmExtension(ctx: EngineContext): Extension {
       }
     },
 
-    speedFactor() { return scene.speedFactor(player); },
-    busy() { return task !== null; },
+    speedFactor() { return story.speedFactor() ?? scene.speedFactor(player); },
+    busy() { return task !== null || story.busy || story.dialogOpen; },
 
     debug: {
       get player() { return player; },
       get village() { return village; },
-      get step() { return currentStep(player, village); },
+      get step() { return story.step() ?? currentStep(player, village); },
       get near() { return near?.target.id ?? null; },
-      get busy() { return task !== null; },
+      get busy() { return task !== null || story.busy; },
+      get story() { return story; },
+      get prompt() { return story.prompt(); },
       targets: TARGETS,
+      landAt,
+      blocked,
       goTo(id: TargetId) {
         const t = TARGETS.find((x) => x.id === id)!;
         ctx.setPose(t.x + (t.halfX ? 0 : 0.3), t.z + (t.halfX ? 0.15 : 0.3), ctx.player.heading);
