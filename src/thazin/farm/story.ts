@@ -208,6 +208,11 @@ export function storyController(env: StoryEnv) {
     if (v.plough.where === 'ground') {
       if (following() >= 2 && p.story.flags.ploughLoaded) {
         out.push({ label: 'နွားတွေကို ထွန်တုံးနဲ့ ချိတ်ရန် / Yoke the oxen to the plough', at: v.plough, reach: 2, run: hitchPlough });
+      } else if (p.story.flags.ploughLoaded && v.cart.hitched) {
+        // the plough is down at the field: the oxen come off the cart next, not the plough back up
+        out.push({ label: 'ထွန်တုံးနဲ့ ချိတ်ရန် / Yoke to the plough', at: v.plough, reach: 2, run: () => {}, ok: false, reason: 'နွားတွေကို လှည်းက အရင်ဖြုတ်ပါ (လှည်းရှေ့မှာ E) · First unyoke the oxen at the front of the cart (E)' });
+      } else if (p.story.flags.ploughLoaded && following() < 2) {
+        out.push({ label: 'ထွန်တုံးနဲ့ ချိတ်ရန် / Yoke to the plough', at: v.plough, reach: 2, run: () => {}, ok: false, reason: 'နွားနှစ်ကောင်လုံး ခေါ်လာပါ · Call both oxen over first' });
       } else {
         out.push({ label: 'ထွန်တုံးကို လက်နှစ်ဖက်နဲ့ မရန် / Lift the plough', at: v.plough, reach: 1.8, run: takePlough });
       }
@@ -957,7 +962,7 @@ export function storyController(env: StoryEnv) {
         if (following() < 2) return callOxen() ?? mk('နွားတွေကို ခေါ်ပါ', 'Call the oxen');
         return mk('နွားတွေကို ထွန်တုံးနဲ့ ချိတ်ပါ', 'Yoke the oxen to the plough', v.plough);
       }
-      if (v.plough.where === 'carried') return mk('ထွန်တုံးကို လှည်းပေါ် ပြန်တင်ပါ', 'Put the plough back on the cart', pts.rear);
+      if (v.plough.where === 'carried') return mk('ဒီမှာထွန်မယ်ဆို G နဲ့ ထွန်တုံးချပါ · လှည်းနဲ့သွားမယ်ဆို လှည်းနောက်ပိုင်းမှာ E', 'G sets the plough down here; E at the back of the cart loads it', pts.rear);
       if (driving()) return mk('ကြိုက်တဲ့ မြေကိုရွေးပြီး လှည်းရပ်ပါ (E)', 'Drive along and stop at land you like (E)');
       const here = stripOk(v.cart.x + dirX(v.cart.heading + Math.PI / 2) * 3, v.cart.z + dirZ(v.cart.heading + Math.PI / 2) * 3,
         v.cart.x + dirX(v.cart.heading + Math.PI / 2) * 3 + dirX(v.cart.heading) * 4, v.cart.z + dirZ(v.cart.heading + Math.PI / 2) * 3 + dirZ(v.cart.heading) * 4);
@@ -1124,6 +1129,14 @@ export function storyController(env: StoryEnv) {
       }
       const p = P();
       if (code === 'KeyG') {
+        if (V().plough.where === 'carried' && !task) {
+          // set the plough down right here, beam pointing ahead
+          const h = ctx.player.heading;
+          const x = ctx.player.x + dirX(h) * 1.1;
+          const z = ctx.player.z + dirZ(h) * 1.1;
+          start('ထွန်တုံး ချနေသည် / Setting the plough down', 'bend', 1, () => { run({ type: 'putPlough', x, z, heading: h }); sound.thud(0.6); });
+          return true;
+        }
         if (p.bag.yoke && !task && !driving() && !ploughing()) { dropPole(); return true; }
         return false;
       }
