@@ -47,6 +47,11 @@ export interface Extension {
    * Return true when it did, and the normal walk is skipped this frame.
    */
   move?(dt: number, input: { forward: number; strafe: number; run: boolean; yaw: number }): boolean | 'ride';
+  /**
+   * A click (or hover) at normalised screen point x,y in -1..1 (the centre
+   * while the mouse is captured). Return true when it hit something usable.
+   */
+  pointer?(x: number, y: number, kind: 'down' | 'move'): boolean;
   /** 0..1: pulls the third-person camera up and back to look over the field. */
   cameraLift?(): number;
   debug?: Record<string, unknown>;
@@ -164,7 +169,15 @@ export function runThazin(options: EngineOptions = {}) {
       return;
     }
     if (event.button === 0) {
-      if (document.pointerLockElement !== canvas) {
+      const locked = document.pointerLockElement === canvas;
+      const x = locked ? 0 : event.clientX / window.innerWidth * 2 - 1;
+      const y = locked ? 0 : -(event.clientY / window.innerHeight) * 2 + 1;
+      if (extension?.pointer?.(x, y, 'down')) {
+        // a menu opens: give the mouse back
+        if (locked) document.exitPointerLock();
+        return;
+      }
+      if (!locked) {
         dragging = true;
         void canvas.requestPointerLock?.();
       }
@@ -176,7 +189,13 @@ export function runThazin(options: EngineOptions = {}) {
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   window.addEventListener('mousemove', (event) => {
-    if (document.pointerLockElement !== canvas && !dragging) return;
+    if (document.pointerLockElement !== canvas && !dragging) {
+      if (event.target === canvas && extension?.pointer) {
+        const hit = extension.pointer(event.clientX / window.innerWidth * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1, 'move');
+        canvas.style.cursor = hit ? 'pointer' : '';
+      }
+      return;
+    }
     const sensitivity = aiming() ? 0.0011 : 0.0022;
     yaw -= event.movementX * sensitivity;
     pitch -= event.movementY * sensitivity;

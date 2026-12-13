@@ -115,6 +115,7 @@ post and the coconut-and-banana offering and raise the main house post
 | **B** | Show or hide the Bag |
 | **1**–**5** | Buy at the market stall |
 | **G** | Put the carrying pole and pots down (also the on-screen button) |
+| **Mouse click** | Click the pots, a row, the cart, an ox, U Ba Hla or a stall: a menu lists everything that fits right now. Pick one (click or 1–9) and the farmer walks there and does it. WASD or Esc stops it |
 
 One game day lasts 24 real minutes. Sleep on the mat in the family house after
 19:00 to pass the night. The game saves to browser storage every 10 seconds and
