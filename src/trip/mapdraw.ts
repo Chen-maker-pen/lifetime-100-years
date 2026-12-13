@@ -1,0 +1,156 @@
+import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, RIVER, SPOT, STREETS, type P2 } from './layout';
+
+// The drawn map (like the reference sketch): village left, the wide river,
+// Mandalay right, the South Bridge far below. Used for the route choice and
+// the corner map.
+
+const VIEW = { x0: -230, x1: 300, z0: -260, z1: 280 };
+
+export interface MapOptions {
+  player?: P2 & { heading: number };
+  highlight?: 'bus' | 'ferry' | null;
+  marker?: P2 | null;
+  /** Corner map: centre on the player and zoom in. */
+  zoom?: number;
+}
+
+export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
+  const c = canvas.getContext('2d')!;
+  const W = canvas.width;
+  const H = canvas.height;
+  let view = VIEW;
+  if (o.zoom && o.player) {
+    const half = (VIEW.x1 - VIEW.x0) / 2 / o.zoom;
+    view = { x0: o.player.x - half, x1: o.player.x + half, z0: o.player.z - half * H / W, z1: o.player.z + half * H / W };
+  }
+  const sx = W / (view.x1 - view.x0);
+  const sz = H / (view.z1 - view.z0);
+  const X = (x: number) => (x - view.x0) * sx;
+  const Z = (z: number) => (z - view.z0) * sz;
+  const line = (pts: P2[], color: string, width: number, dash: number[] = []) => {
+    c.beginPath();
+    pts.forEach((p, i) => (i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z))));
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.setLineDash(dash);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.stroke();
+    c.setLineDash([]);
+  };
+  // land
+  c.fillStyle = '#6f8a4a';
+  c.fillRect(0, 0, W, H);
+  // southern hills
+  for (const [x, z, r] of [[-150, 230, 80], [-95, 280, 60], [150, 240, 80], [100, 290, 60], [-210, -120, 90]] as const) {
+    const g = c.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), r * sx);
+    g.addColorStop(0, '#45612f');
+    g.addColorStop(1, '#45612f00');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+  }
+  // town and village grounds
+  c.fillStyle = '#b5a88c';
+  c.fillRect(X(62), Z(-250), X(285) - X(62), Z(100) - Z(-250));
+  c.fillStyle = '#a08a62';
+  c.beginPath();
+  c.arc(X(-115), Z(-5), 70 * sx, 0, Math.PI * 2);
+  c.fill();
+  // palace
+  const P = SPOT.palace;
+  c.fillStyle = '#3f6f7a';
+  c.fillRect(X(P.x - P.half - P.moat), Z(P.z - P.half - P.moat), (P.half + P.moat) * 2 * sx, (P.half + P.moat) * 2 * sz);
+  c.fillStyle = '#7f9a5a';
+  c.fillRect(X(P.x - P.half), Z(P.z - P.half), P.half * 2 * sx, P.half * 2 * sz);
+  c.strokeStyle = '#9c5338';
+  c.lineWidth = 3;
+  c.strokeRect(X(P.x - P.half), Z(P.z - P.half), P.half * 2 * sx, P.half * 2 * sz);
+  c.fillStyle = '#d1a640';
+  c.beginPath();
+  c.arc(X(P.x), Z(P.z - 6), 6, 0, Math.PI * 2);
+  c.fill();
+  // river
+  c.fillStyle = '#3c6f86';
+  c.fillRect(X(-RIVER.half), 0, (RIVER.half * 2) * sx, H);
+  c.fillStyle = '#c9b88d55';
+  c.fillRect(X(-RIVER.half - 6), 0, 6 * sx, H);
+  c.fillRect(X(RIVER.half), 0, 6 * sx, H);
+  // streets and lanes
+  for (const s of STREETS) line([s.a, s.b], '#e6dcc4', Math.max(1.5, s.w * sx * 0.7));
+  line(CART_TO_BUS, '#c9ab78', 2);
+  line(CART_TO_GHAT, '#c9ab78', 2);
+  // bus route
+  line(BUS_ROUTE.slice(1), o.highlight === 'bus' ? '#ffd23f' : '#d8c15f', o.highlight === 'bus' ? 5 : 3);
+  // bridge
+  c.fillStyle = '#d9dcd9';
+  c.fillRect(X(BRIDGE.x0), Z(BRIDGE.z) - 4, (BRIDGE.x1 - BRIDGE.x0) * sx, 8);
+  // ferry
+  line([{ x: SPOT.villageJetty.x1, z: 0 }, { x: SPOT.cityJetty.x0, z: 0 }], o.highlight === 'ferry' ? '#7ff0ff' : '#9fe0ea', o.highlight === 'ferry' ? 4 : 2.5, [8, 6]);
+  // places
+  const dot = (p: P2, color: string, label: string, sub: string, align: CanvasTextAlign = 'left', dy = 0) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(X(p.x), Z(p.z), 5, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#1b1b1b';
+    c.lineWidth = 1.5;
+    c.stroke();
+    if (o.zoom && o.zoom > 1.6) return;
+    c.textAlign = align;
+    const tx = X(p.x) + (align === 'left' ? 9 : align === 'right' ? -9 : 0);
+    c.font = "600 13px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
+    c.lineWidth = 3;
+    c.strokeStyle = '#1b2219cc';
+    c.strokeText(label, tx, Z(p.z) + 4 + dy);
+    c.fillStyle = '#fff6dc';
+    c.fillText(label, tx, Z(p.z) + 4 + dy);
+    c.font = '11px system-ui, sans-serif';
+    c.strokeText(sub, tx, Z(p.z) + 17 + dy);
+    c.fillStyle = '#e8e0c8';
+    c.fillText(sub, tx, Z(p.z) + 17 + dy);
+  };
+  dot(SPOT.mill, '#ffd27a', 'ဆန်စက်', 'Rice Mill', 'right');
+  dot(SPOT.busStop, '#4a8cff', 'ရွာကားဂိတ်', 'Village Bus Stop', 'right', 12);
+  dot({ x: -60, z: 0 }, '#7ff0ff', 'ကူးတို့ဆိပ်', 'Ghat', 'right', -16);
+  dot({ x: 60, z: 0 }, '#7ff0ff', 'မြို့ကူးတို့ဆိပ်', 'Town Ghat', 'left', -16);
+  dot(SPOT.brokerage, '#ff8a5a', 'ဆန်ပွဲရုံ', 'Rice Brokerage', 'left', 8);
+  dot(SPOT.busStation, '#4a8cff', 'မြို့ကားဂိတ်', 'Bus Station', 'left');
+  dot({ x: P.x, z: P.z + P.half }, '#d1a640', 'နန်းတော်', 'Palace', 'center', 16);
+  dot({ x: 0, z: BRIDGE.z }, '#d9dcd9', 'တောင်တံတား', 'South Bridge', 'center', 14);
+  if (!o.zoom || o.zoom < 1.6) {
+    c.textAlign = 'center';
+    c.font = "700 16px Georgia, serif";
+    c.fillStyle = '#fff6dc';
+    c.fillText('သဇင်ရွာ · Thazin Village', X(-130), Z(-90));
+    c.fillText('မန္တလေး · Mandalay', X(170), Z(-40));
+    c.font = "italic 15px Georgia, serif";
+    c.fillStyle = '#d6eef5';
+    c.fillText('Wide River', X(0), Z(-150));
+  }
+  if (o.marker) {
+    c.strokeStyle = '#ffd27a';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(X(o.marker.x), Z(o.marker.z), 9, 0, Math.PI * 2);
+    c.stroke();
+  }
+  if (o.player) {
+    const px = X(o.player.x);
+    const pz = Z(o.player.z);
+    c.save();
+    c.translate(px, pz);
+    c.rotate(-o.player.heading);
+    c.fillStyle = '#ff4a3a';
+    c.beginPath();
+    c.moveTo(0, -9);
+    c.lineTo(6, 6);
+    c.lineTo(0, 3);
+    c.lineTo(-6, 6);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#fff';
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.restore();
+  }
+}

@@ -161,6 +161,40 @@ the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `farm.html?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
 
+### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
+
+Open [localhost:5173/mandalay.html](http://localhost:5173/mandalay.html). The
+chapter uses the two rice bags (36 pyi) from your own field in the farm save;
+without them you can play with two test sacks, which are never saved.
+
+Thazin Village is on the west bank, Mandalay on the east bank and the South
+Bridge far downstream. U Tun weighs the two sacks at the mill, writes your name
+on them and gives you a sample cup. Load both onto the ox cart, then choose:
+
+- **Bus**: lead the cart to the village stop, wait for the bus, load the sacks
+  in the back, board, pay fare and sack fee, sit. **Sit / Stand / Get Off /
+  Music** buttons (or **1**–**4**) work while riding round by the bridge. At the
+  town bus station unload both sacks and haggle with a trishaw driver.
+- **Ferry**: lead the cart to the ghat, ask the boatman for the town crossing,
+  pay, load the sacks on the middle bench, sit. At the town ghat take a
+  trishaw or carry the sacks to the brokerage yourself, one at a time.
+
+At Daw Myint's brokerage carry the sacks to the scale, show the sample (or
+not), and accept, ask for a better price or walk away. The slip shows the rice
+sale, every fare and the net kyat, compared with the village market. Then buy a
+plank at the timber shop, walk to the palace, or go home the other way.
+
+Hover a thing to see its name and state; click it for what can be done now;
+the character walks over and does it (any walking key stops). Drag to look,
+scroll to zoom, **M** for the map. The sale, the plank and the time spent are
+written back to the farm save.
+
+With `?dev`: **Bus start**, **Ferry start** and **At the brokerage** jump
+ahead (or `mandalay.html?dev&start=bus|ferry|broker`), and **×8 time** speeds
+up waiting. Code is in `src/trip/`: `deal.ts` holds fares and haggling rules
+(no three.js), `layout.ts` the map, `world.ts` the scenery, `vehicles.ts` the
+bus, ferry and trishaw, and `chapter.ts` the story and click menus.
+
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
 

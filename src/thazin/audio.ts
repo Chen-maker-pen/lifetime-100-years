@@ -12,9 +12,9 @@ declare global {
  * latch knock plays when the swing ends.
  */
 export class Sound {
-  private ctx?: Ctx;
-  private master?: GainNode;
-  private noise?: AudioBuffer;
+  protected ctx?: Ctx;
+  protected master?: GainNode;
+  protected noise?: AudioBuffer;
   private crickets?: GainNode;
   private wind?: GainNode;
   private birdTimer = 2;
@@ -350,7 +350,7 @@ export class Sound {
     }
   }
 
-  private tone(t: number, f0: number, f1: number, duration: number, level: number, type: OscillatorType) {
+  protected tone(t: number, f0: number, f1: number, duration: number, level: number, type: OscillatorType) {
     const ctx = this.ctx!;
     const osc = ctx.createOscillator();
     osc.type = type;
@@ -365,7 +365,7 @@ export class Sound {
     osc.stop(t + duration + 0.02);
   }
 
-  private burst(t: number, duration: number, type: BiquadFilterType, frequency: number, q: number, level: number, sweepTo?: number) {
+  protected burst(t: number, duration: number, type: BiquadFilterType, frequency: number, q: number, level: number, sweepTo?: number) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise!;
