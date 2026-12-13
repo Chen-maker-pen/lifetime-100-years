@@ -404,10 +404,18 @@ export function assistController(env: AssistEnv) {
 
     pointer(x: number, y: number, kind: 'down' | 'move') {
       if (kind === 'move') {
-        if (story.dialogOpen || story.driving || story.team) return false;
+        if (story.dialogOpen || story.driving || story.team || choices) { ui.hover(null); return false; }
         const hit = pick(x, y);
-        return !!hit && choicesFor(hit).items.length > 0;
+        const found = hit ? choicesFor(hit) : null;
+        if (!found || !found.items.length) { ui.hover(null); return false; }
+        const ready = found.items.filter((c) => c.ok);
+        const state = ready.length
+          ? `Click · ${ready.slice(0, 2).map((c) => c.my).join(' / ')}${ready.length > 2 ? ' …' : ''}`
+          : (found.items[0].reason ?? found.items[0].en);
+        ui.hover({ x: (x + 1) / 2 * window.innerWidth, y: (1 - y) / 2 * window.innerHeight, title: found.title || found.items[0].my, state });
+        return true;
       }
+      ui.hover(null);
       if (choices) close();
       return open(x, y);
     },

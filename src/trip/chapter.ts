@@ -250,9 +250,23 @@ export function createChapter(env: ChapterEnv) {
   const tState = { path: null as P2[] | null, s: 0, v: 0 };
 
   // town traffic: two cars up and down Merchant Street and the station road
+  const merchant = [{ x: 70, z: 6 }, { x: 232, z: 6 }];
+  const stationRd = [{ x: 120, z: 50 }, { x: 120, z: 6 }, { x: 236, z: 2 }];
+  const palaceRd = [{ x: 150, z: 4 }, { x: 150, z: -60 }, { x: 238, z: -60 }, { x: 238, z: 4 }];
+  const highway = BUS_ROUTE.slice(2);
   const cars = [
-    { g: makeCar('#c9372c'), path: [{ x: 70, z: 6 }, { x: 232, z: 6 }], s: 0, v: 7, dir: 1 },
-    { g: makeCar('#e8e2d0'), path: [{ x: 120, z: 50 }, { x: 120, z: 6 }, { x: 236, z: 2 }], s: 40, v: 6, dir: 1 },
+    { g: makeCar('#c9372c'), path: merchant, s: 0, v: 7, dir: 1 },
+    { g: makeCar('#e8e2d0', 'van'), path: stationRd, s: 40, v: 6, dir: 1 },
+    { g: makeCar('#2f5f8a', 'pickup'), path: merchant, s: 90, v: 6, dir: -1 },
+    { g: makeCar('#b03a2e', 'bike'), path: merchant, s: 40, v: 8, dir: 1 },
+    { g: makeCar('#1f1f1f', 'bike'), path: stationRd, s: 10, v: 7.5, dir: -1 },
+    { g: makeCar('#e0c040', 'bike'), path: palaceRd, s: 30, v: 8, dir: 1 },
+    { g: makeCar('#f2f2ee', 'sedan'), path: palaceRd, s: 120, v: 7, dir: -1 },
+    { g: makeCar('#5a6a3a', 'pickup'), path: highway, s: 300, v: 13, dir: -1 },
+    { g: makeCar('#8a2a2a', 'pickup'), path: highway, s: 900, v: 12, dir: 1 },
+    { g: makeCar('#d8d2c4', 'van'), path: highway, s: 1400, v: 14, dir: -1 },
+    { g: makeCar('#3a3a8a', 'bike'), path: highway, s: 600, v: 11, dir: 1 },
+    { g: makeCar('#202020', 'bike'), path: highway, s: 1100, v: 10, dir: -1 },
   ];
   for (const c of cars) scene.add(c.g);
 
@@ -445,9 +459,9 @@ export function createChapter(env: ChapterEnv) {
       const nx = p.x + dx * len;
       const nz = p.z + dz * len;
       // standing somewhere blocked (a door step, a jetty edge): step out freely
-      const free = !world.walkable(p.x, p.z);
-      if (free || world.walkable(nx, p.z)) p.x = nx;
-      if (free || world.walkable(p.x, nz)) p.z = nz;
+      const free = !world.walkable(p.x, p.z, p.y);
+      if (free || world.walkable(nx, p.z, p.y)) p.x = nx;
+      if (free || world.walkable(p.x, nz, p.y)) p.z = nz;
       p.vx = dx * speed;
       p.vz = dz * speed;
       const want = Math.atan2(-dx, -dz);
@@ -1052,7 +1066,7 @@ export function createChapter(env: ChapterEnv) {
       },
     },
     {
-      id: 'stop', r: 1.6, pos: () => at(SPOT.busStop.x - 1.6, 2.4, SPOT.busStop.z - 2.4),
+      id: 'stop', r: 1.6, pos: () => at(SPOT.busStop.x, 2.4, SPOT.busStop.z),
       name: () => 'ရွာကားဂိတ် · Village bus stop',
       state: () => `နောက်ကား ${hhmm(phase === 'busWait' ? busState.due : nextDeparture('bus', minutes))} · next bus`,
       menu: () => (phase === 'busWait' && busState.mode === 'away' ? [{ my: 'ခုံတန်းမှာ ထိုင်စောင့်', en: `Sit on the bench and wait (bus at ${hhmm(busState.due)})`, ok: true,
@@ -1309,8 +1323,9 @@ export function createChapter(env: ChapterEnv) {
     let target = -1;
     if (b.mode === 'arriving') target = STOP_S;
     else if (b.mode === 'driving') target = b.halted ? END_S : HALT_S;
-    let vmax = 13;
-    if (b.s > BRIDGE_S0 - 30 && b.s < BRIDGE_S0 + 170) vmax = 10;
+    let vmax = 17;
+    if (b.s > BRIDGE_S0 - 30 && b.s < BRIDGE_S0 + 330) vmax = 11;
+    if (b.s < STOP_S + 60 || b.s > END_S - 160) vmax = 10;
     if (target >= 0) {
       const left = target - b.s;
       const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)));
@@ -1351,9 +1366,15 @@ export function createChapter(env: ChapterEnv) {
     if (!visible) return;
     const a = along(BUS_ROUTE, Math.max(0, b.s));
     const prev = bus.root.position.clone();
-    const y = Math.max(a.y, groundHeight(a.x, a.z));
+    const yAt = (q: { x: number; y: number; z: number }) => Math.max(q.y, groundHeight(q.x, q.z));
+    const y = yAt(a);
     bus.root.position.set(a.x, y, a.z);
+    bus.root.rotation.order = 'YXZ';
     bus.root.rotation.y = lerpAngle(bus.root.rotation.y, a.heading, b.s < 1 ? 1 : Math.min(1, dt * 3));
+    const ahead = along(BUS_ROUTE, b.s + 4);
+    const behind = along(BUS_ROUTE, Math.max(0, b.s - 4));
+    const pitch = Math.atan2(yAt(ahead) - yAt(behind), Math.max(1, dist(ahead, behind)));
+    bus.root.rotation.x += (pitch - bus.root.rotation.x) * Math.min(1, dt * 4);
     const rolled = prev.distanceTo(bus.root.position);
     bus.update(rolled < 5 ? rolled : 0, dt);
   }
@@ -1361,8 +1382,11 @@ export function createChapter(env: ChapterEnv) {
   /** Lines spoken during the ride, keyed to where the bus is. */
   function rideTalk(k: number) {
     const once = (id: string, f: () => void) => { if (!said.has(id)) { said.add(id); f(); } };
-    if (k > 0.04) once('fields', () => sub('', 'ပြတင်းပေါက်ဘေးက ရွာအိမ်တွေ၊ လယ်ကွင်းတွေ ဖြတ်သွားတယ်။', 'Village houses, then paddy fields slide past the window.', 4));
-    if (k > 0.25) once('forest', () => sub('', 'တောင်ခြေ သစ်တောကို ပတ်ပြီး တံတားဆီ တက်သွားတယ်။', 'Round the forest at the foot of the hills, climbing to the bridge.', 4));
+    if (k > 0.03) once('fields', () => sub('', 'သဇင်ရွာရဲ့ လယ်ကွင်းတွေ ပြတင်းပေါက်ဘေးကနေ ဖြတ်သွားတယ်။', 'Thazin’s own paddies slide past the window.', 4));
+    if (k > 0.11) once('nyaungpin', () => sub('', 'ညောင်ပင်ရွာ။ အိမ်ရှေ့မှာ ကလေးတွေ လက်ပြနေတယ်။ စေတီလေးက နေရောင်မှာ ဝင်းနေတယ်။', 'Nyaung Pin village. Children wave from the houses; the little stupa shines in the sun.', 4.5));
+    if (k > 0.22) once('forest', () => sub('', 'တောင်ခြေကို ကပ်ပြီး ကားလမ်းက တက်သွားတယ်။ ဘယ်ဘက်မှာ တောင်တန်းကြီး။', 'The road climbs along the foot of the hills. A long range of mountains on the left.', 4.5));
+    if (k > 0.36) once('pass', () => sub('', 'တောင်ကြားလမ်းကနေ အောက်ဘက်က လယ်ကွင်းစိမ်းစိမ်းတွေ၊ မြစ်ကို အဝေးက မြင်ရတယ်။', 'From the pass: green paddies below, and the river far off.', 4.5));
+    if (k > 0.5) once('kyauktaing', () => sub('', 'ကျောက်တိုင်ရွာ၊ ကန်ဦးရွာ။ လယ်ထဲမှာ ကောက်စိုက်သမတွေ ကုန်းကုန်းလေး။', 'Kyauk Taing, then Kan Oo. Planters bent over in the paddies.', 4.5));
     const s = busState.s;
     if (s > BRIDGE_S0 + 10) once('bridge', () => {
       sub('', 'တံတားပေါ်ကနေ မြစ်ကျယ်ကြီးကို အပေါ်က မြင်ရတယ်။ အဝေးမှာ ကူးတို့လှေလေး။', 'From the bridge the wide river opens below. Far off, the little ferry.', 4);
@@ -1370,7 +1394,8 @@ export function createChapter(env: ChapterEnv) {
       sub('ကိုယ်တိုင် · You', '“ဟုတ်တယ်။ ဒါပေမဲ့ အရင်ဆုံး ဆန်အိတ်နှစ်အိတ်ကို ဘယ်လိုသယ်ရမလဲ တွေးနေတာ။”', '“Yes. But first I’m thinking how to carry two sacks.”', 5);
       sub('ခရီးသည် · A passenger', '“ဂိတ်အပြင်မှာ ဆိုက်ကားတန်း ရှိတယ်။ အိတ်နှစ်အိတ်လို့ အရင်ပြော။ ရောက်မှ အိတ်ခ ထပ်ပြောရင် ရှုပ်တယ်။”', '“There’s a trishaw line outside the station. Say two sacks first. If he asks a bag fee on arrival, it gets messy.”', 6);
     });
-    if (k > 0.82) once('palace', () => sub('', 'မြို့အဝင်လမ်းက နန်းတော် ပြာသာဒ်ကို တစ်ချက် လှမ်းမြင်ရတယ်။', 'From the town road, a glimpse of the palace spire.', 4));
+    if (k > 0.8) once('ywathit', () => sub('', 'အရှေ့ကမ်းဘက် ရွာသစ်။ မြို့နီးလာပြီ။ ဆိုင်ကယ်တွေ၊ ကားတွေ များလာတယ်။', 'Ywa Thit on the east bank. Town is near: more motorbikes and cars.', 4));
+    if (k > 0.92) once('palace', () => sub('', 'မြို့အဝင်လမ်းက နန်းတော် ပြာသာဒ်ကို တစ်ချက် လှမ်းမြင်ရတယ်။', 'From the town road, a glimpse of the palace spire.', 4));
   }
 
   function updateFerry(dt: number, time: number) {
@@ -1380,8 +1405,8 @@ export function createChapter(env: ChapterEnv) {
     if (f.mine && !atVillage && ['ghat', 'boatLoad', 'boatBoard', 'boatWait'].includes(phase)) {
       // the ferry comes back across to fetch the player
       const left = f.x - FERRY_X.village;
-      const want = Math.min(3.4, Math.sqrt(Math.max(0, 2 * 0.5 * Math.abs(left))));
-      f.v += Math.max(-1 * dt, Math.min(0.8 * dt, want - f.v));
+      const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * Math.abs(left))));
+      f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
       f.x -= Math.min(Math.abs(left), f.v * dt);
       f.mode = 'crossing';
       f.side = 'city';
@@ -1397,8 +1422,8 @@ export function createChapter(env: ChapterEnv) {
       if (f.mode === 'crossing') {
         const target = FERRY_X.city;
         const left = target - f.x;
-        const want = Math.min(3.4, Math.sqrt(Math.max(0, 2 * 0.5 * left)));
-        f.v += Math.max(-1 * dt, Math.min(0.8 * dt, want - f.v));
+        const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * left)));
+        f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
         f.x = Math.min(target, f.x + f.v * dt);
         const k = (f.x - FERRY_X.village) / (FERRY_X.city - FERRY_X.village);
         minutes = Math.max(minutes, f.due + FARES.ferry.minutes * k);
@@ -1419,8 +1444,8 @@ export function createChapter(env: ChapterEnv) {
         const target = f.side === 'village' ? FERRY_X.city : FERRY_X.village;
         const dir = Math.sign(target - f.x);
         const left = Math.abs(target - f.x);
-        const want = Math.min(3.4, Math.sqrt(Math.max(0, 2 * 0.5 * left)));
-        f.v += Math.max(-1 * dt, Math.min(0.8 * dt, want - f.v));
+        const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * left)));
+        f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
         f.x += dir * Math.min(left, f.v * dt);
         if (left < 0.05) { f.mode = 'moored'; f.side = f.side === 'village' ? 'city' : 'village'; f.idleTimer = 14; f.v = 0; }
       }
@@ -1472,7 +1497,9 @@ export function createChapter(env: ChapterEnv) {
       const a = along(c.path, c.s);
       const side = c.dir > 0 ? 1.6 : -1.6;
       const h = a.heading + (c.dir > 0 ? 0 : Math.PI);
-      c.g.position.set(a.x + Math.cos(a.heading) * side, groundHeight(a.x, a.z), a.z - Math.sin(a.heading) * side);
+      const gx = a.x + Math.cos(a.heading) * side;
+      const gz = a.z - Math.sin(a.heading) * side;
+      c.g.position.set(gx, Math.max(groundHeight(gx, gz), (a as { y?: number }).y && a.y > 0 ? a.y : 0), gz);
       c.g.rotation.y = h;
     }
   }
@@ -1514,7 +1541,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, zoom: mapBig ? 1 : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, zoom: mapBig ? undefined : 3.2 });
   }
 
   // -----------------------------------------------------------------------
@@ -1609,7 +1636,7 @@ export function createChapter(env: ChapterEnv) {
         p.heading = root.rotation.y + ride.yaw;
         p.vx = p.vz = 0;
       } else if (phase !== 'lead') {
-        p.y = world.surface(p.x, p.z);
+        p.y = world.surface(p.x, p.z, p.y);
       }
       if (ride?.sit) me.work = 'sit';
       settle();

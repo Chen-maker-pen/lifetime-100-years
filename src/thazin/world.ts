@@ -235,9 +235,10 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const horizon = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2),
+  const horizon = new THREE.Mesh(new THREE.PlaneGeometry(940, 1800).rotateX(-Math.PI / 2).translate(RIVER.x + RIVER.half + 2.5 + 470, 0, 0),
     new THREE.MeshStandardMaterial({ color: '#4b5d33', roughness: 1 }));
   horizon.position.y = -0.6;
+  horizon.name = 'horizon';
   scene.add(horizon);
 
   // Paddy water with moving ripples that pick up the sky.
@@ -258,11 +259,11 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const uvs: number[] = [];
     const indices: number[] = [];
     const width = RIVER.half + RIVER.bank;
-    const steps = 140;
+    const steps = 280;
     for (let i = 0; i <= steps; i++) {
-      const z = -90 + i / steps * 160;
+      const z = -700 + i / steps * 1400;
       const c = riverCenter(z);
-      for (const x of [c - width, c + width]) {
+      for (const x of [c + RIVER.half - RIVER.width - 60, c + width]) {
         positions.push(x, RIVER.water, z);
         uvs.push(x / 60.5, -z / 160);
       }
@@ -278,7 +279,14 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     g.computeVertexNormals();
     const river = new THREE.Mesh(g, waterMaterial);
     river.receiveShadow = true;
+    river.name = 'river';
     scene.add(river);
+    // the river bed under the open water, beyond the ground sheet
+    const bedMesh = new THREE.Mesh(new THREE.PlaneGeometry(RIVER.width + 80, 1400).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#3a3a2c', roughness: 1 }));
+    bedMesh.position.set(RIVER.x - RIVER.width / 2 - 20, RIVER.deep - 0.1, 0);
+    bedMesh.name = 'river';
+    scene.add(bedMesh);
   }
 
   // Young rice in rows; dense near the bund, sparser further out.
@@ -312,8 +320,8 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const r = random(77);
     const cells: THREE.Matrix4[] = [];
     for (let z = -64; z < 44; z += 0.35) {
-      for (const side of [-1, 1]) {
-        if (side === 1 && Math.abs(z - 18) < 2.4) continue; // keep the bathing steps clear
+      for (const side of [1]) {
+        if (Math.abs(z - 18) < 2.4 || Math.abs(z + 36) < 3) continue; // keep the bathing steps and the ferry jetty clear // keep the bathing steps clear
         const c = riverCenter(z);
         const x = c + side * (RIVER.half + 0.9 + r() * 1.6);
         const zz = z + (r() - 0.5) * 0.3;
@@ -764,6 +772,7 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const hill = new THREE.Mesh(g, hillMaterial);
     hill.position.set(Math.cos(a) * d, -2, Math.sin(a) * d);
     hill.scale.set(70 + hr() * 70, 22 + hr() * 30, 60 + hr() * 60);
+    hill.name = 'farHill';
     scene.add(hill);
   }
 

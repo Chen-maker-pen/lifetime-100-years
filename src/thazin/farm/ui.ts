@@ -207,7 +207,26 @@ export class FarmUI {
     }));
   }
 
+  private hoverTag: HTMLDivElement | null = null;
+  /** Name and state of the thing under the mouse, next to the cursor. */
+  hover(view: { x: number; y: number; title: string; state: string } | null) {
+    if (!this.hoverTag) {
+      this.hoverTag = document.createElement('div');
+      this.hoverTag.className = 'hover-tag';
+      this.hoverTag.append(document.createElement('b'), document.createElement('span'));
+      document.body.append(this.hoverTag);
+    }
+    const tag = this.hoverTag;
+    tag.hidden = !view;
+    if (!view) return;
+    (tag.children[0] as HTMLElement).textContent = view.title;
+    (tag.children[1] as HTMLElement).textContent = view.state;
+    tag.style.left = `${Math.min(window.innerWidth - 290, view.x + 16)}px`;
+    tag.style.top = `${view.y + 18}px`;
+  }
+
   menu(view: MenuView | null) {
+    if (view) this.hover(null);
     this.ctxmenu.hidden = !view;
     if (!view) return;
     this.ctxmenu.querySelector('.title')!.textContent = view.title;

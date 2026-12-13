@@ -41,7 +41,7 @@ function bakeMap() {
   c.fillStyle = '#3f5f63';
   c.beginPath();
   for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(riverCenter(z) + RIVER.half + 0.8), Z(z));
-  for (let z = oz + depth / PX; z >= oz; z -= 1) c.lineTo(X(riverCenter(z) - RIVER.half - 0.8), Z(z));
+  for (let z = oz + depth / PX; z >= oz; z -= 1) c.lineTo(X(riverCenter(z) + RIVER.half - RIVER.width), Z(z));
   c.fill();
   // tutorial plot, field hut, mill, market and house lot
   c.fillStyle = '#4c5a3a';

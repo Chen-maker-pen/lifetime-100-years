@@ -7,6 +7,7 @@ import { blocked, GATE_CENTER, setObstacle, STEP_UP, surfaceAt } from './physics
 import { GATE, START } from './terrain';
 import { createTextures } from './textures';
 import { createWorld, wind } from './world';
+import { addMandalayView } from '../trip/backdrop';
 import './thazin.css';
 
 type View = 'first' | 'third';
@@ -96,6 +97,7 @@ export function runThazin(options: EngineOptions = {}) {
   }
   const world = createWorld(textures, { soloSpots: solo });
   const { scene } = world;
+  addMandalayView(scene);
   const params = new URLSearchParams(location.search);
   const initialLight = (LIGHTS as string[]).includes(params.get('light') ?? '') ? params.get('light') as LightName : 'sunset';
   const lighting = new Lighting(renderer, scene, world.lanterns, world.lanternGlow, world.waterMaterial, initialLight);

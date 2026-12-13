@@ -35,7 +35,7 @@ container.append(renderer.domElement);
 
 const scene = new THREE.Scene();
 const textures = createTextures();
-const world = createWorld(scene, textures.ripples);
+const world = createWorld(scene, textures);
 const lighting = new Lighting(renderer, scene, [], new THREE.MeshStandardMaterial(), world.waterMaterial, 'day');
 lighting.sun.shadow.camera.left = lighting.sun.shadow.camera.bottom = -40;
 lighting.sun.shadow.camera.right = lighting.sun.shadow.camera.top = 40;
@@ -45,7 +45,8 @@ const sound = new TripSound();
 sound.setMode('day');
 const ui = new TripUI();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1800);
-const me = new Avatar();
+// dressed for town: a clean shirt and longyi, the farm hat still on
+const me = new Avatar({ outfit: 'longyi', shirt: '#ece6d6', longyi: '#34503f', hat: true });
 scene.add(me.root);
 
 const player = { x: SPOT.cart.x - 3, z: SPOT.cart.z - 3, y: 1.2, heading: 0, vx: 0, vz: 0 };
@@ -184,8 +185,8 @@ function walk(dt: number) {
     player.vz += (mz * speed - player.vz) * k;
     const nx = player.x + player.vx * dt;
     const nz = player.z + player.vz * dt;
-    if (world.walkable(nx, player.z)) player.x = nx; else player.vx = 0;
-    if (world.walkable(player.x, nz)) player.z = nz; else player.vz = 0;
+    if (world.walkable(nx, player.z, player.y)) player.x = nx; else player.vx = 0;
+    if (world.walkable(player.x, nz, player.y)) player.z = nz; else player.vz = 0;
     const moved = Math.hypot(player.x - startX, player.z - startZ);
     if (moved / Math.max(dt, 1e-4) > 0.2) {
       const want = Math.atan2(-(player.x - startX), -(player.z - startZ));
