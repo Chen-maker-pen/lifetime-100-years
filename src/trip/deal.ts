@@ -10,7 +10,7 @@ export const PYI_TRIP = PYI_PER_SACK * SACKS;
 export const KG_PER_PYI = 2.1;
 
 export const FARES = {
-  bus: { passenger: 1500, perSack: 1000, minutes: 55, every: 30, first: 6 * 60 + 15 },
+  bus: { passenger: 1500, perSack: 1000, minutes: 75, every: 30, first: 6 * 60 + 15 },
   ferry: { passenger: 1000, perSack: 500, minutes: 20, every: 20, first: 6 * 60 },
 };
 export type Route = keyof typeof FARES;

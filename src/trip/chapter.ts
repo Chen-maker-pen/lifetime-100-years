@@ -1617,7 +1617,9 @@ export function createChapter(env: ChapterEnv) {
     get auto() { return plan.length > 0; },
 
     update(dt: number, time: number) {
-      minutes += dt * timeScale / 1;
+      // on the move, the clock follows the distance covered (see updateBus / updateFerry)
+      const riding = (phase === 'busRide' && busState.mode === 'driving') || phase === 'crossing';
+      if (!riding) minutes += dt * timeScale / 1;
       if (timeScale > 1 && phase !== 'busWait' && phase !== 'boatWait') timeScale = 1;
       updateCart(dt);
       updateBus(dt);

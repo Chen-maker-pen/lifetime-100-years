@@ -255,8 +255,14 @@ export class Ferry {
     const hull = new THREE.Mesh(hullG, hullM);
     hull.castShadow = true;
     r.add(hull);
-    const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 1.1, 0), paint);
-    r.add(rim);
+    // a painted band along the outside of the hull, just under the gunwale
+    const band = new THREE.Mesh(hullGeometry(11.66, 2.84, 1.13, 0.5, 32), paint);
+    paint.side = THREE.FrontSide;
+    band.scale.set(1.01, 1, 1.004);
+    band.position.y = 0.01;
+    const bandClip = new THREE.Mesh(hullGeometry(11.7, 2.88, 0.9, 0.5, 32), hullM);
+    bandClip.scale.set(1.012, 1, 1.005);
+    r.add(band, bandClip);
     box(plank, 2.2, 0.05, 9, 0, 0.55, 0, r); // floor boards
     // benches across the boat; the middle one carries the sacks
     for (const z of [-2.8, -0.6, 1.6, 3.4]) box(plank, 2.4, 0.08, 0.45, 0, 0.82, z, r);

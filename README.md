@@ -168,7 +168,15 @@ chapter uses the two rice bags (36 pyi) from your own field in the farm save;
 without them you can play with two test sacks, which are never saved.
 
 Thazin Village is on the west bank, Mandalay on the east bank and the South
-Bridge far downstream. U Tun weighs the two sacks at the mill, writes your name
+Bridge far downstream. There is only one Thazin Village: chapter 3 places the
+farm world itself (the same house, mill, market and plots, `src/thazin/world.ts`
+and `farm/scene.ts`) on the bank, turned half round so its river side faces
+Mandalay (`VILLAGE`, `F()` and `toFarm()` in `src/trip/layout.ts`). The river is
+the ~280 m wide Ayeyarwady in both pages; from the farm you see Mandalay,
+Mandalay Hill and the bridge across the water (`src/trip/backdrop.ts`). The bus
+road is ~2 km long: west past Nyaung Pin and its paddies, over a pass between
+the hills, past Kyauk Taing and Kan Oo, across the bridge and up the east bank
+through Ywa Thit into town. U Tun weighs the two sacks at the mill, writes your name
 on them and gives you a sample cup. Load both onto the ox cart, then choose:
 
 - **Bus**: lead the cart to the village stop, wait for the bus, load the sacks

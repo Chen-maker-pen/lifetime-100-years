@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compact, hullGeometry } from './vehicles';
 import { makePeople } from './people';
 import { blocked as farmBlocked, surfaceAt as farmSurface } from '../thazin/physics';
@@ -1126,11 +1126,23 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   {
     const max = 3800;
     const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
-    const crownG = mergeGeometries([
-      new THREE.IcosahedronGeometry(1, 1).scale(1.1, 0.85, 1.1).translate(0, 1.15, 0),
-      new THREE.IcosahedronGeometry(0.8, 1).translate(0.6, 0.7, 0.3),
-      new THREE.IcosahedronGeometry(0.75, 1).translate(-0.55, 0.75, -0.35),
-    ])!;
+    // a clumpy crown: several lumpy blobs, so it reads as leaves, not a ball
+    const blob = (r0: number, x: number, y: number, z: number, seed: number) => {
+      const g = new THREE.IcosahedronGeometry(r0, 1);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const vx = p.getX(i);
+        const vy = p.getY(i);
+        const vz = p.getZ(i);
+        const n = 1 + 0.16 * Math.sin(vx * 9 + seed) * Math.sin(vy * 8 + seed * 2) * Math.sin(vz * 10 - seed) + 0.08 * Math.sin((vx + vz) * 17 + seed);
+        p.setXYZ(i, vx * n, vy * n * 0.85, vz * n);
+      }
+      return g.translate(x, y, z);
+    };
+    const crownG = mergeVertices(mergeGeometries([
+      blob(1, 0, 1.15, 0, 1), blob(0.78, 0.62, 0.72, 0.3, 2), blob(0.74, -0.58, 0.78, -0.35, 3), blob(0.62, -0.05, 0.68, 0.62, 5),
+    ])!.deleteAttribute('normal').deleteAttribute('uv'));
+    crownG.computeVertexNormals();
     const frondG = (() => {
       const parts: THREE.BufferGeometry[] = [];
       for (let i = 0; i < 8; i++) {
