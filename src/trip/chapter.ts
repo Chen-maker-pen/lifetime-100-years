@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Avatar, type Look } from '../thazin/avatar';
+import { makePeople } from './people';
 import { Cart, CART, Ox } from '../thazin/farm/rigs';
 import { advance } from '../thazin/farm/logic';
 import { loadPlayer, loadVillage, LOCAL_PLAYER, save } from '../thazin/farm/save';
@@ -177,23 +178,11 @@ export function createChapter(env: ChapterEnv) {
   parkedBus.root.position.set(SPOT.busStation.x + 7, groundHeight(SPOT.busStation.x, SPOT.busStation.z), SPOT.busStation.z + 1.5);
   parkedBus.root.rotation.y = -Math.PI / 2;
   scene.add(parkedBus.root);
-  // seated passengers (simple figures) and the driver
-  {
-    const fig = (seat: THREE.Vector3, shirt: string) => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.45, 4, 8), new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.9 }));
-      body.position.y = 0.42;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: '#8a5a3a', roughness: 0.6 }));
-      head.position.y = 0.92;
-      g.add(body, head);
-      g.position.copy(seat).setY(seat.y - 0.05);
-      bus.root.add(g);
-    };
-    fig(bus.seats[0], '#e0b84a');
-    fig(bus.seats[3], '#b8463a');
-    fig(bus.seats[9], '#5a7a4a');
-    fig(bus.seats[10], '#f2f2f2');
-  }
+  // seated passengers (the Blender villagers' still sitting copies) and the driver
+  bus.root.add(makePeople([0, 3, 9, 10].map((n, i) => {
+    const seat = bus.seats[n];
+    return { x: seat.x, y: seat.y - 0.47, z: seat.z, heading: 0, sit: true, woman: i % 2 === 1 };
+  })));
   bus.root.add(busDriver.root);
   busDriver.root.position.copy(bus.driverSeat).setY(bus.driverSeat.y - 0.08);
   busDriver.root.rotation.y = 0;
@@ -220,14 +209,11 @@ export function createChapter(env: ChapterEnv) {
   boatman.root.rotation.y = 0;
   const ferryState = { x: SPOT.ferryVillage.x, v: 0, side: 'village' as 'village' | 'city', mode: 'moored' as 'moored' | 'crossing', due: 0, idleTimer: 8, mine: false };
   const FERRY_X = { village: SPOT.ferryVillage.x, city: SPOT.ferryCity.x };
-  // two figures riding the ferry
-  for (const [x, z, c] of [[-0.5, -2.8, '#c97aa0'], [0.5, 3.4, '#3a5a8a']] as const) {
-    const g = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 8), new THREE.MeshStandardMaterial({ color: c }));
-    g.position.set(x, 1.25, z);
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: '#8a5a3a' }));
-    h.position.set(x, 1.75, z);
-    ferry.root.add(g, h);
-  }
+  // two villagers riding the ferry, sitting on the benches
+  ferry.root.add(makePeople([
+    { x: -0.5, y: 0.43, z: -2.6, heading: 0, sit: true, woman: true },
+    { x: 0.5, y: 0.43, z: 3.6, heading: 0, sit: true, hat: true },
+  ]));
 
   interface Rickshaw { driver: Driver; t: Trishaw; who: Avatar; home: { x: number; z: number; heading: number }; refused: boolean; }
   const rickshaws: Rickshaw[] = [];

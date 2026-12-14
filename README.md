@@ -193,7 +193,8 @@ sale, every fare and the net kyat, compared with the village market. Then buy a
 plank at the timber shop, walk to the palace, or go home the other way.
 
 Hover a thing to see its name and state; click it for what can be done now;
-the character walks over and does it (any walking key stops). Drag to look,
+the character walks over and does it (any walking key stops). The farm works
+the same way, without locking the mouse pointer. Drag to look,
 scroll to zoom, **M** for the map. The sale, the plank and the time spent are
 written back to the farm save.
 
@@ -202,6 +203,24 @@ ahead (or `mandalay.html?dev&start=bus|ferry|broker`), and **×8 time** speeds
 up waiting. Code is in `src/trip/`: `deal.ts` holds fares and haggling rules
 (no three.js), `layout.ts` the map, `world.ts` the scenery, `vehicles.ts` the
 bus, ferry and trishaw, and `chapter.ts` the story and click menus.
+
+#### Blender models
+
+The villagers, crowds and roadside trees in both pages are made with Blender
+(run headless as the `bpy` Python module) and served from `public/models/`:
+
+- `tools/blender/build_villagers.py <makehuman data> public/models` builds three
+  rigged villagers (man, woman, elder) from the CC0 MakeHuman base mesh, macro
+  targets, default skeleton and weights: shirt, longyi, shorts, short hair,
+  eyes, and a bun for the woman. Every `Avatar` puts one on and drives its
+  bones from its own walk, sit, carry and work poses (`src/thazin/villager.ts`).
+  With `--crowd` the same script bakes still standing and sitting copies for the
+  instanced crowds, bus passengers and ferry riders (`src/trip/people.ts`).
+- `tools/blender/build_trees.py public/models` grows a rain tree, a tamarind
+  and a toddy palm with painted leaf cards; they line the bus road, the
+  villages and the town (`src/trip/trees.ts`).
+
+`tools/avatar.html` and `tools/models.html` (on the dev server) show them up close.
 
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
