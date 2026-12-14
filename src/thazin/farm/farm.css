@@ -84,6 +84,7 @@
 #dialog button:disabled { opacity: .5; cursor: default; }
 #ctxmenu { position: fixed; z-index: 30; width: min(340px, calc(100vw - 24px)); padding: 10px 10px 8px; border-radius: 12px; background: #16241cf5; border: 1px solid #ffd27a66; box-shadow: 0 12px 40px #000b; }
 #ctxmenu[hidden] { display: none; }
+#ctxmenu .title:empty { display: none; }
 #ctxmenu .title { margin: 0 4px 8px; font: 600 .8rem system-ui, sans-serif; color: #ffe2a0; }
 #ctxmenu ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 #ctxmenu button { width: 100%; text-align: left; padding: 7px 9px; background: #243429; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; border-radius: 8px; }
