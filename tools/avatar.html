@@ -21,6 +21,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 
 floor.receiveShadow = true;
 scene.add(floor);
 const looks = [{}, { outfit: 'longyi', shirt: '#e8e0cc', longyi: '#5a3b2a', old: true }, { outfit: 'longyi', shirt: '#8a4b3a', longyi: '#2d3b52' }];
+if (params.get('model') === '0') for (const l of looks) l.model = false;
 const avatars = looks.map((look, i) => { const a = new Avatar(look); a.root.position.x = (i - 0) * 0.9 - (i ? 0 : 0); a.root.position.x = [0, 0.9, -0.9][i]; scene.add(a.root); return a; });
 const work = params.get('work');
 for (const a of avatars) { if (work) a.work = work; if (params.get('hold')) a.hold = params.get('hold'); }
@@ -33,7 +34,7 @@ camera.lookAt(0, focusY, 0);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  for (const a of avatars) a.update(dt, 0, 0, false);
+  const v = Number(params.get('walk') ?? 0); for (const a of avatars) a.update(dt, dt * v, v, false);
   renderer.render(scene, camera);
 });
 </script></body></html>

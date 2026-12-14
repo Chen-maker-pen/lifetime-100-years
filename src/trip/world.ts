@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compact, hullGeometry } from './vehicles';
 import { makePeople } from './people';
+import { plantTrees } from './trees';
 import { blocked as farmBlocked, surfaceAt as farmSurface } from '../thazin/physics';
 import { createWorld as createFarmWorld } from '../thazin/world';
 import type { Textures } from '../thazin/textures';
@@ -126,6 +127,95 @@ function noiseTexture(seed: number, base = 200, spread = 55) {
       const v = base + (r() - 0.5) * spread;
       c.fillStyle = `rgba(${v},${v},${v},0.5)`;
       c.fillRect(r() * 256, r() * 256, 1 + r() * 4, 1 + r() * 4);
+    }
+  });
+}
+
+/**
+ * A country tarmac road, across the width (u) and along 14 m (v): grey chip
+ * seal, darker wheel tracks and oil, patches and cracks, white edge lines,
+ * a broken centre line and crumbling, dusty edges.
+ */
+function tarmacTexture() {
+  const r = rng(77);
+  return canvasTexture(256, 512, (c) => {
+    c.fillStyle = '#6a6862';
+    c.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 14000; i++) {
+      const v = 80 + r() * 60;
+      c.fillStyle = `rgba(${v},${v - 2},${v - 6},0.45)`;
+      c.fillRect(r() * 256, r() * 512, 1 + r() * 2, 1 + r() * 2);
+    }
+    // wheel tracks, two per lane, polished darker
+    for (const u of [0.2, 0.36, 0.64, 0.8]) {
+      const g = c.createLinearGradient(u * 256 - 14, 0, u * 256 + 14, 0);
+      g.addColorStop(0, 'rgba(40,38,36,0)');
+      g.addColorStop(0.5, 'rgba(40,38,36,0.28)');
+      g.addColorStop(1, 'rgba(40,38,36,0)');
+      c.fillStyle = g;
+      c.fillRect(u * 256 - 14, 0, 28, 512);
+    }
+    // oil drips down the middle of each lane
+    for (let i = 0; i < 40; i++) {
+      c.fillStyle = 'rgba(25,24,22,0.18)';
+      c.beginPath();
+      c.ellipse((r() < 0.5 ? 0.28 : 0.72) * 256 + (r() - 0.5) * 20, r() * 512, 3 + r() * 6, 5 + r() * 12, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    // patched potholes
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = r() < 0.5 ? 'rgba(48,46,44,0.8)' : 'rgba(120,116,108,0.7)';
+      const w = 20 + r() * 50;
+      c.fillRect(20 + r() * 180, r() * 480, w, 15 + r() * 40);
+    }
+    // hairline cracks
+    c.strokeStyle = 'rgba(30,28,26,0.55)';
+    c.lineWidth = 1;
+    for (let i = 0; i < 18; i++) {
+      let x = 20 + r() * 216;
+      let y = r() * 512;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 18; y += (r() - 0.3) * 16; c.lineTo(x, y); }
+      c.stroke();
+    }
+    // painted lines, worn
+    c.fillStyle = 'rgba(236,232,220,0.85)';
+    for (const u of [0.07, 0.93]) c.fillRect(u * 256 - 3, 0, 6, 512);
+    for (let y = 0; y < 512; y += 128) c.fillRect(125, y + 10, 6, 70);
+    for (let i = 0; i < 900; i++) { c.fillStyle = 'rgba(100,98,92,0.6)'; c.fillRect(r() * 256, r() * 512, 2, 2); }
+    // dusty, broken edges where the seal meets the shoulder
+    for (let i = 0; i < 700; i++) {
+      const side = r() < 0.5;
+      const d = Math.pow(r(), 2) * 22;
+      c.fillStyle = `rgba(${150 + r() * 30},${125 + r() * 25},${90 + r() * 20},${0.5 + r() * 0.4})`;
+      c.fillRect(side ? d - 2 : 256 - d - 2, r() * 512, 2 + r() * 5, 2 + r() * 6);
+    }
+  });
+}
+
+/** A cart track: two bare ruts, a grass crown between them and grassy verges. */
+function laneTexture() {
+  const r = rng(91);
+  return canvasTexture(128, 256, (c) => {
+    c.fillStyle = '#a58a62';
+    c.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 4000; i++) {
+      const v = r();
+      c.fillStyle = `rgba(${130 + v * 60},${105 + v * 50},${70 + v * 40},0.5)`;
+      c.fillRect(r() * 128, r() * 256, 1 + r() * 3, 1 + r() * 3);
+    }
+    // tufts on the crown and at the verges
+    for (let i = 0; i < 1600; i++) {
+      const u = r();
+      const where = u < 0.4 ? 64 + (r() - 0.5) * 22 : (u < 0.7 ? r() * 16 : 128 - r() * 16);
+      c.fillStyle = `rgba(${70 + r() * 40},${100 + r() * 40},${40 + r() * 20},0.7)`;
+      c.fillRect(where, r() * 256, 1 + r() * 2, 2 + r() * 4);
+    }
+    // the ruts, darker and smooth
+    for (const u of [0.3, 0.7]) {
+      c.fillStyle = 'rgba(110,88,60,0.35)';
+      c.fillRect(u * 128 - 9, 0, 18, 256);
     }
   });
 }
@@ -461,12 +551,22 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
 
   // -------------------------------------------------------------------
   // Roads
-  const tarmac = new THREE.MeshStandardMaterial({ color: '#5c5a55', roughness: 0.95, map: noiseTexture(9, 190, 40) });
-  const dirtRoad = new THREE.MeshStandardMaterial({ color: '#a2865d', roughness: 1, map: noiseTexture(11, 200, 60) });
+  const tarmacMap = tarmacTexture();
+  tarmacMap.wrapS = tarmacMap.wrapT = THREE.RepeatWrapping;
+  tarmacMap.repeat.set(1, 0.5);
+  const tarmac = new THREE.MeshStandardMaterial({ roughness: 0.92, map: tarmacMap });
+  const laneMap = laneTexture();
+  laneMap.wrapS = laneMap.wrapT = THREE.RepeatWrapping;
+  laneMap.repeat.set(1, 0.5);
+  const dirtRoad = new THREE.MeshStandardMaterial({ roughness: 1, map: laneMap });
+  const shoulder = new THREE.MeshStandardMaterial({ color: '#b39a72', roughness: 1, map: noiseTexture(12, 200, 70) });
   const paving = new THREE.MeshStandardMaterial({ color: '#8f8778', roughness: 0.95, map: noiseTexture(13, 200, 50) });
   const bridgeAt = BUS_ROUTE.findIndex((q) => q.y === BRIDGE.y);
   scene.add(ribbon(BUS_ROUTE.slice(0, bridgeAt + 1), 7, tarmac, 0.06));
   scene.add(ribbon(BUS_ROUTE.slice(bridgeAt + 1), 7, tarmac, 0.06));
+  // dusty gravel shoulders either side of the seal
+  scene.add(ribbon(BUS_ROUTE.slice(0, bridgeAt), 10.5, shoulder, 0.035));
+  scene.add(ribbon(BUS_ROUTE.slice(bridgeAt + 2), 10.5, shoulder, 0.035));
   scene.add(ribbon(VILLAGE_LANE, 3.2, dirtRoad, 0.07));
   scene.add(ribbon(CART_TO_GHAT.slice(1), 2.8, dirtRoad, 0.06));
   // white edge lines and kilometre posts on the main road
@@ -1017,6 +1117,22 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       shopSign('ကုန်စုံဆိုင်', 'General Store', '#3a2a1a', '#ffd27a'), shopSign('ထမင်းဆိုင်', 'Rice Shop', '#8a5a1a', '#fff4d8'),
       shopSign('စက်ဘီးပြင်', 'Bicycle Repair', '#30505a', '#f0f0e0'), shopSign('လက်ဖက်ရည်', 'Tea', '#5a2a3a', '#ffe0b0'),
     ].map((t) => new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), fronts.length));
+    // balconies on the upper storeys of street fronts: a slab and a grille
+    const balconyMax = fronts.length * 2;
+    const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#ece4d4', 0.9), balconyMax);
+    const grilleTex = canvasTexture(128, 64, (c) => {
+      c.clearRect(0, 0, 128, 64);
+      c.fillStyle = '#2b2b2b';
+      c.fillRect(0, 0, 128, 5);
+      c.fillRect(0, 60, 128, 4);
+      for (let x = 2; x < 128; x += 8) c.fillRect(x, 0, 2, 64);
+      c.strokeStyle = '#2b2b2b';
+      c.lineWidth = 2;
+      for (let x = 0; x < 128; x += 16) { c.beginPath(); c.arc(x + 8, 32, 6, 0, Math.PI * 2); c.stroke(); }
+    });
+    grilleTex.wrapS = THREE.RepeatWrapping;
+    const grilleG = new THREE.PlaneGeometry(1, 1);
+    const rails = new THREE.InstancedMesh(grilleG, new THREE.MeshStandardMaterial({ map: grilleTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 }), balconyMax);
     const awningColors = ['#2f6aa8', '#c4462f', '#3d8a5a', '#d9a23a', '#8c8c8c', '#7a3f8c', '#e0e0d8'];
     const counts = new Map<THREE.InstancedMesh, number>();
     const put = (m: THREE.InstancedMesh, m4: THREE.Matrix4, color?: THREE.Color | string) => {
@@ -1069,13 +1185,21 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.28);
       m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 1.1), BANK_Y + 3.0, cz + nz * (halfDepth + 1.1)), q.clone().multiply(tilt), new THREE.Vector3(span, 1, 2.2));
       put(awnings, m4, awningColors[Math.floor(r() * awningColors.length)]);
+      for (let j = 1; j < k; j++) {
+        if (r() < 0.25) continue;
+        const fy = BANK_Y + ground + (j - 1) * storeyH + (j === 1 ? 0.15 : 0);
+        m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 0.45), fy, cz + nz * (halfDepth + 0.45)), q, new THREE.Vector3(span, 0.14, 0.9));
+        put(slabs, m4);
+        m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 0.88), fy + 0.5, cz + nz * (halfDepth + 0.88)), q, new THREE.Vector3(span, 0.9, 1));
+        put(rails, m4);
+      }
       if (r() < 0.8) {
         m4.compose(new THREE.Vector3(fx + nx * 0.03, BANK_Y + ground + 0.55 + (k > 1 ? 0 : -0.05), fz + nz * 0.03), q, new THREE.Vector3(Math.min(span - 0.4, 4.6), 1.1, 1));
         put(signs[Math.floor(r() * signs.length)], m4);
       }
     }
     const flat = new Set<THREE.InstancedMesh>([awnings, ...shopMeshes, ...signs]);
-    for (const m of [...bodies, plinth, roofs, parapets, tanks, ...shopMeshes, awnings, ...signs] as THREE.InstancedMesh[]) {
+    for (const m of [...bodies, plinth, roofs, parapets, tanks, ...shopMeshes, awnings, ...signs, slabs, rails] as THREE.InstancedMesh[]) {
       m.count = counts.get(m) ?? 0;
       m.castShadow = !flat.has(m);
       m.receiveShadow = true;
@@ -1160,6 +1284,25 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const greens = ['#4f7a35', '#5d8a3c', '#3f6a2e', '#6b9442', '#476f33'];
+    const rain: THREE.Matrix4[] = [];
+    const tamarind: THREE.Matrix4[] = [];
+    const toddy: THREE.Matrix4[] = [];
+    const rainTint: THREE.Color[] = [];
+    const tamarindTint: THREE.Color[] = [];
+    const leafTints = ['#ffffff', '#e8f2d8', '#f4ffe0', '#d8e6c4', '#fff6dc'];
+    /** Close enough to where the player goes to deserve a detailed tree. */
+    const seen = (x: number, z: number) => {
+      if (x > 40 && x < 300 && z > -270 && z < 120) return true; // town
+      if (ROADSIDE.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 40)) return true;
+      if (farmOutside(x, z) < 70) return true;
+      for (let i = 1; i < BUS_ROUTE.length; i++) {
+        const a = BUS_ROUTE[i - 1];
+        const b = BUS_ROUTE[i];
+        if (x < Math.min(a.x, b.x) - 60 || x > Math.max(a.x, b.x) + 60 || z < Math.min(a.z, b.z) - 60 || z > Math.max(a.z, b.z) + 60) continue;
+        if (segDistance({ x, z }, a, b).d < 60) return true;
+      }
+      return false;
+    };
     const bad = (x: number, z: number) => {
       if (Math.abs(x - RIVER.cx) < RIVER.half + 4) return true;
       if (farmOutside(x, z) < 3) return true; // the village has its own trees
@@ -1190,6 +1333,20 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       const palm = !dense && r() < 0.55 && np < 900;
       const s = 0.8 + r() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
+      if (seen(x, z)) {
+        // near the road, the villages and the town: the Blender-made trees
+        if (palm) {
+          const H = 9 + r() * 6;
+          toddy.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h, z), q, new THREE.Vector3(H, H, H)));
+        } else {
+          const H = 6 + r() * 5;
+          const wide = 0.9 + r() * 0.35;
+          const list = r() < 0.5 ? rain : tamarind;
+          list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - 0.1, z), q, new THREE.Vector3(H * wide, H, H * wide)));
+          (list === rain ? rainTint : tamarindTint).push(new THREE.Color(leafTints[Math.floor(r() * leafTints.length)]));
+        }
+        continue;
+      }
       if (palm) {
         const th = 7 + r() * 5;
         m4.compose(new THREE.Vector3(x, h, z), q, new THREE.Vector3(1, th, 1));
@@ -1209,6 +1366,9 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     }
     trunks.count = crowns.count = n;
     palms.count = palmTrunks.count = np;
+    plantTrees(scene, 'rain', rain, rainTint);
+    plantTrees(scene, 'tamarind', tamarind, tamarindTint);
+    plantTrees(scene, 'toddy', toddy);
     for (const m of [trunks, crowns, palms, palmTrunks]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
   }
 

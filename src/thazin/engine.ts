@@ -163,42 +163,48 @@ export function runThazin(options: EngineOptions = {}) {
   // ---------------------------------------------------------------------
   // Input
   const canvas = renderer.domElement;
+  // Mouse and trackpad, as in chapter 3: press and drag to look around; a
+  // press without a drag is a click on whatever is under the pointer (the
+  // menu of what can be done there). The pointer is never captured or hidden.
   let dragging = false;
+  let press: { x: number; y: number; moved: number } | null = null;
   canvas.addEventListener('mousedown', (event) => {
     sound.unlock();
+    if (document.pointerLockElement) document.exitPointerLock();
     if (event.button === 2) {
       aimMouse = true;
       return;
     }
-    if (event.button === 0) {
-      const locked = document.pointerLockElement === canvas;
-      const x = locked ? 0 : event.clientX / window.innerWidth * 2 - 1;
-      const y = locked ? 0 : -(event.clientY / window.innerHeight) * 2 + 1;
-      if (extension?.pointer?.(x, y, 'down')) {
-        // a menu opens: give the mouse back
-        if (locked) document.exitPointerLock();
-        return;
-      }
-      if (!locked) {
-        dragging = true;
-        void canvas.requestPointerLock?.();
-      }
-    }
+    if (event.button === 0) press = { x: event.clientX, y: event.clientY, moved: 0 };
   });
   window.addEventListener('mouseup', (event) => {
     if (event.button === 2) aimMouse = false;
-    if (event.button === 0) dragging = false;
+    if (event.button !== 0) return;
+    const p = press;
+    press = null;
+    const wasDrag = dragging;
+    dragging = false;
+    canvas.style.cursor = '';
+    if (!p || wasDrag || event.target !== canvas) return;
+    extension?.pointer?.(event.clientX / window.innerWidth * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1, 'down');
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   window.addEventListener('mousemove', (event) => {
-    if (document.pointerLockElement !== canvas && !dragging) {
+    if (press) {
+      press.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (!dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) {
+        dragging = true;
+        canvas.style.cursor = 'grabbing';
+      }
+    }
+    if (!dragging) {
       if (event.target === canvas && extension?.pointer) {
         const hit = extension.pointer(event.clientX / window.innerWidth * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1, 'move');
         canvas.style.cursor = hit ? 'pointer' : '';
       }
-      return;
+      if (!aimMouse) return;
     }
-    const sensitivity = aiming() ? 0.0011 : 0.0022;
+    const sensitivity = aiming() ? 0.0011 : 0.0035;
     yaw -= event.movementX * sensitivity;
     pitch -= event.movementY * sensitivity;
   });

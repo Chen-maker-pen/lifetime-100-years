@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Still townsfolk and villagers, instanced: one posed figure (longyi, shirt
 // with sleeves, bare forearms, sandals, a head with hair) in a standing and
@@ -72,6 +73,43 @@ const LONGYIS = ['#3e4f3a', '#4a3a5a', '#5a4632', '#2f3f5a', '#6a2a3a', '#7a2a4a
 const SKINS = ['#9a6440', '#8a5634', '#b07a50', '#7a4a2c', '#a36d45', '#c08a5e'];
 const HAIRS = ['#14110e', '#1d1712', '#2a2420', '#8c8a84'];
 
+/** The Blender-made still figures (tools/blender/build_villagers.py --crowd), merged by colour slot. */
+interface Baked { shirt: THREE.BufferGeometry; cloth: THREE.BufferGeometry; skin: THREE.BufferGeometry; hair: THREE.BufferGeometry; top: number }
+const baked = new Map<string, Promise<Baked | null>>();
+function loadBaked(sit: boolean, woman: boolean) {
+  const key = `${sit ? 'sit' : 'stand'}-${woman ? 'woman' : 'man'}`;
+  let p = baked.get(key);
+  if (!p) {
+    const base = (import.meta.env.BASE_URL ?? '/').replace(/\/?$/, '/');
+    p = new GLTFLoader().loadAsync(`${base}models/crowd-${key}.glb`).then((gltf) => {
+      const slots: Record<'shirt' | 'cloth' | 'skin' | 'hair', THREE.BufferGeometry[]> = { shirt: [], cloth: [], skin: [], hair: [] };
+      gltf.scene.rotation.y = Math.PI; // modelled facing +z; a figure faces -z
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', m.geometry.getAttribute('position'));
+        g.setAttribute('normal', m.geometry.getAttribute('normal'));
+        g.setIndex(m.geometry.getIndex());
+        g.applyMatrix4(m.matrixWorld);
+        const n = m.name;
+        (n.startsWith('Body') ? slots.skin : n.startsWith('Shirt') ? slots.shirt : n.startsWith('Longyi') ? slots.cloth : slots.hair).push(g);
+      });
+      const merged = {
+        shirt: mergeGeometries(slots.shirt)!, cloth: mergeGeometries(slots.cloth)!,
+        skin: mergeGeometries(slots.skin)!, hair: mergeGeometries(slots.hair)!,
+      };
+      const box = new THREE.Box3();
+      for (const g of Object.values(merged)) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+      for (const g of Object.values(merged)) g.translate(0, -box.min.y, 0);
+      return { ...merged, top: box.max.y - box.min.y };
+    }).catch((e) => { console.warn('crowd model', key, e); return null; });
+    baked.set(key, p);
+  }
+  return p;
+}
+
 export function makePeople(figures: Figure[]) {
   const group = new THREE.Group();
   const shirtM = new THREE.MeshStandardMaterial({ roughness: 0.85 });
@@ -88,33 +126,54 @@ export function makePeople(figures: Figure[]) {
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
-  const c = new THREE.Color();
-  const hats: THREE.Matrix4[] = [];
+  const hatGeo = new THREE.ConeGeometry(0.3, 0.17, 18, 1, true).translate(0, 0.085, 0);
   for (const [key, list] of kinds) {
-    const p = parts(key[0] === '1', key[1] === '1');
-    const meshes = [
-      new THREE.InstancedMesh(p.shirt, shirtM, list.length), new THREE.InstancedMesh(p.cloth, clothM, list.length),
-      new THREE.InstancedMesh(p.skin, skinM, list.length), new THREE.InstancedMesh(p.hair, hairM, list.length),
-    ];
-    list.forEach((f, i) => {
+    const sit = key[0] === '1';
+    const woman = key[1] === '1';
+    const p = parts(sit, woman);
+    const mats = [shirtM, clothM, skinM, hairM];
+    const place: THREE.Matrix4[] = [];
+    const colours: THREE.Color[][] = [];
+    const scales: number[] = [];
+    list.forEach((f) => {
       const s = (f.woman ? 0.94 : 1) * (0.94 + rnd() * 0.1);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.heading);
-      m4.compose(new THREE.Vector3(f.x, f.y, f.z), q, new THREE.Vector3(s, s, s));
-      for (const m of meshes) m.setMatrixAt(i, m4);
-      meshes[0].setColorAt(i, c.set(SHIRTS[Math.floor(rnd() * SHIRTS.length)]));
-      meshes[1].setColorAt(i, c.set(LONGYIS[Math.floor(rnd() * LONGYIS.length)]));
-      meshes[2].setColorAt(i, c.set(SKINS[Math.floor(rnd() * SKINS.length)]));
-      meshes[3].setColorAt(i, c.set(HAIRS[rnd() < 0.15 ? 3 : Math.floor(rnd() * 3)]));
-      if (f.hat) hats.push(new THREE.Matrix4().compose(new THREE.Vector3(f.x, f.y + p.top * s - 0.04, f.z), q, new THREE.Vector3(s, s, s)));
+      place.push(new THREE.Matrix4().compose(new THREE.Vector3(f.x, f.y, f.z), q.clone(), new THREE.Vector3(s, s, s)));
+      scales.push(s);
+      colours.push([
+        new THREE.Color(SHIRTS[Math.floor(rnd() * SHIRTS.length)]), new THREE.Color(LONGYIS[Math.floor(rnd() * LONGYIS.length)]),
+        new THREE.Color(SKINS[Math.floor(rnd() * SKINS.length)]), new THREE.Color(HAIRS[rnd() < 0.15 ? 3 : Math.floor(rnd() * 3)]),
+      ]);
     });
-    for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; group.add(m); }
-  }
-  if (hats.length) {
-    // the conical palm-leaf hat (ခမောက်)
-    const hat = new THREE.InstancedMesh(new THREE.ConeGeometry(0.3, 0.17, 18, 1, true).translate(0, 0.085, 0), hatM, hats.length);
-    hats.forEach((m, i) => hat.setMatrixAt(i, m));
-    hat.castShadow = true;
-    group.add(hat);
+    const hatted = list.map((f, i) => (f.hat ? i : -1)).filter((i) => i >= 0);
+    let shown: THREE.InstancedMesh[] = [];
+    const show = (geos: THREE.BufferGeometry[], top: number) => {
+      for (const m of shown) { group.remove(m); m.dispose(); }
+      shown = geos.map((g, k) => {
+        const m = new THREE.InstancedMesh(g, mats[k], list.length);
+        place.forEach((mx, i) => { m.setMatrixAt(i, mx); m.setColorAt(i, colours[i][k]); });
+        m.castShadow = true;
+        m.receiveShadow = true;
+        group.add(m);
+        return m;
+      });
+      if (hatted.length) {
+        // the conical palm-leaf hat (ခမောက်)
+        const hat = new THREE.InstancedMesh(hatGeo, hatM, hatted.length);
+        const pos = new THREE.Vector3();
+        hatted.forEach((i, n) => {
+          place[i].decompose(pos, q, new THREE.Vector3());
+          const s = scales[i];
+          hat.setMatrixAt(n, m4.compose(pos.clone().setY(pos.y + top * s - 0.06), q, new THREE.Vector3(s, s, s)));
+        });
+        hat.castShadow = true;
+        group.add(hat);
+        shown.push(hat);
+      }
+    };
+    show([p.shirt, p.cloth, p.skin, p.hair], p.top);
+    // swap in the rigged villagers' still copies once they have loaded
+    loadBaked(sit, woman).then((b) => { if (b) show([b.shirt, b.cloth, b.skin, b.hair], b.top); });
   }
   return group;
 }

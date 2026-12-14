@@ -266,6 +266,7 @@ renderer.setAnimationLoop((now) => {
   lighting.update(dt, elapsed, focus);
   lighting.fog.density = 0.0019;
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
+  if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps
   frameAvg += (raw - frameAvg) * 0.05;
@@ -291,12 +292,15 @@ renderer.setAnimationLoop((now) => {
 document.addEventListener('visibilitychange', () => { keys.clear(); last = undefined; });
 
 // For automated checks.
+let shotCam: number[] | null = null;
 (window as unknown as { __trip: unknown }).__trip = {
   get chapter() { return chapter.debug; },
   get player() { return { ...player }; },
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,
+  /** Pins the camera at x,y,z looking at tx,ty,tz (null lets go). */
+  shot(v: number[] | null) { shotCam = v; },
   setYaw(y: number, p = pitch) { yaw = y; pitch = p; },
   renderer,
   scene,
