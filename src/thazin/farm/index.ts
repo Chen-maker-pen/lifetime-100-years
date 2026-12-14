@@ -8,6 +8,7 @@ import { clearSave, loadPlayer, loadVillage, LOCAL_PLAYER, save } from './save';
 import { FarmScene } from './scene';
 import { ChapterScene } from './fieldscene';
 import { storyController } from './story';
+import { assistController } from './assist';
 import { landAt } from './land';
 import { blocked } from '../physics';
 import { newPlayer, newVillage, type PlayerState, type VillageState } from './state';
@@ -228,6 +229,32 @@ export function farmExtension(ctx: EngineContext): Extension {
   });
   if (dev && params.get('chapter') === '2' && !player.story.tutorialDone) story.devStart();
 
+  /** The job at a farm target, exactly as E would start it there. */
+  function actAt(target: Target) {
+    const action = actionFor(target.id, player, village);
+    if (!action) return false;
+    if (action.menu === 'shop') {
+      if (action.ok) openShop();
+      else ui.toast(action.reason, false);
+      return true;
+    }
+    if (!action.cmd) {
+      ui.toast(action.label.split(' / ')[0], false);
+      return true;
+    }
+    start(action.cmd, target, action.label.split(' / ')[0]);
+    return true;
+  }
+
+  const assist = assistController({
+    ctx, ui, story,
+    player: () => player,
+    village: () => village,
+    farmAct: (id) => { const t = TARGETS.find((x) => x.id === id); if (t) actAt(t); },
+    farmBusy: () => task !== null,
+    speedFactor: () => story.speedFactor() ?? scene.speedFactor(player),
+  });
+
   ui.onSave = () => persist(true);
   ui.onChoice = (i) => story.choose(i);
   ui.onTool = (t) => story.tool(t);
@@ -247,19 +274,12 @@ export function farmExtension(ctx: EngineContext): Extension {
       if (story.interact()) return true;
       const found = findTarget();
       if (!found) return false;
-      const action = actionFor(found.target.id, player, village);
-      if (!action) return false;
-      if (action.menu === 'shop') {
-        if (action.ok) openShop();
-        else ui.toast(action.reason, false);
-        return true;
-      }
-      if (!action.cmd) {
-        ui.toast(action.label.split(' / ')[0], false);
-        return true;
-      }
-      start(action.cmd, found.target, action.label.split(' / ')[0]);
-      return true;
+      return actAt(found.target);
+    },
+
+    pointer(x, y, kind) {
+      if (task || shopOpen) return false;
+      return assist.pointer(x, y, kind);
     },
 
     key(code, event) {
@@ -268,6 +288,7 @@ export function farmExtension(ctx: EngineContext): Extension {
         if (code.startsWith('Digit') && n >= 1 && n <= SHOP.length) { buy(n - 1); return true; }
         if (code === 'Escape' || code === 'KeyB') { closeShop(); return true; }
       }
+      if (assist.key(code)) return true;
       if (story.key(code)) return true;
       if (code === 'KeyB') { ui.toggleBag(); return true; }
       if (dev && code === 'KeyT') { skip(event.shiftKey ? 1440 : 360); return true; }
@@ -275,12 +296,14 @@ export function farmExtension(ctx: EngineContext): Extension {
     },
 
     keyUp(code) { story.keyUp(code); },
-    move(dt, input) { return story.move(dt, input); },
+    move(dt, input) { return assist.move(dt) || story.move(dt, input); },
     cameraLift() { return story.cameraLift(); },
 
     prompt() {
       if (task) return null;
       if (shopOpen) return `1–${SHOP.length} · ဝယ်ရန် / Buy · Esc · ပိတ်ရန် / Close`;
+      const helped = assist.prompt();
+      if (helped) return helped;
       const own = story.prompt();
       if (own || story.dialogOpen || story.driving || story.team) return own;
       if (!near) return null;
@@ -305,6 +328,7 @@ export function farmExtension(ctx: EngineContext): Extension {
       const at = own ? own.at ?? null : null;
       scene.sync(village, player, own ? null : step.target, ctx.player.x, ctx.player.z, dt, at);
       story.update(dt);
+      assist.update();
       const t = at ?? TARGETS.find((x) => x.id === step.target);
       ctx.hud.markers = t ? [{ x: t.x, z: t.z, color: '#ffd27a' }] : [];
 
@@ -331,6 +355,7 @@ export function farmExtension(ctx: EngineContext): Extension {
       get near() { return near?.target.id ?? null; },
       get busy() { return task !== null || story.busy; },
       get story() { return story; },
+      get assist() { return assist; },
       get prompt() { return story.prompt(); },
       targets: TARGETS,
       landAt,

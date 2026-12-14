@@ -1050,7 +1050,37 @@ export function storyController(env: StoryEnv) {
 
   // -------------------------------------------------------------------
 
+  /** E held with seedlings on a row: the first hill is a bend, then hills follow the feet. */
+  function startPlanting(): boolean {
+    const p = P();
+    if (p.tool !== 'seedlings' || !field()) return false;
+    const r = rowAt(ctx.player.x, ctx.player.z, 0.6);
+    const row = r ? field()!.rows[r.row] : null;
+    if (!r || !row || row.wateredAt !== null || (row.plantedAt !== null && planted(row) >= hillCount(field()!))) return false;
+    eHeld = true;
+    if (!p.story.flags.firstHill) {
+      start('ကိုင်းပြီး ပျိုးစိုက်နေသည် / Bending to plant', 'bend', 1.6, () => {
+        const res = run({ type: 'plantHill', row: r.row, index: r.index }, true);
+        if (res.ok) { sound.squelch(); ui.toast('ပထမဆုံး ပျိုးပင် · The first hill. Keep E held and walk along the row', true); }
+        planting = eHeld;
+      });
+    } else {
+      planting = true;
+    }
+    return true;
+  }
+
+  function stopPlanting() {
+    eHeld = false;
+    if (planting) { planting = false; env.persist(); }
+  }
+
   return {
+    internals: {
+      candidates, rowAt, field, nearestPoleDrop, pour, fill, dropPole, pickUp, harvest, setTool, startPlanting, stopPlanting,
+      riverEdge, cartPts, face, toast: (t: string, ok: boolean) => ui.toast(t, ok),
+      get planting() { return planting; },
+    },
     get busy() { return task !== null; },
     get dialogOpen() { return dialog !== null; },
     get driving() { return driving(); },
@@ -1081,24 +1111,7 @@ export function storyController(env: StoryEnv) {
       if (driving()) { dismount(); return true; }
       if (ploughing()) { lowerOrRaise(); return true; }
       const p = P();
-      // planting: hold E with seedlings on a row
-      if (p.tool === 'seedlings' && field()) {
-        const r = rowAt(ctx.player.x, ctx.player.z, 0.6);
-        const row = r ? field()!.rows[r.row] : null;
-        if (r && row && row.wateredAt === null && (row.plantedAt === null || planted(row) < hillCount(field()!))) {
-          eHeld = true;
-          if (!p.story.flags.firstHill) {
-            start('ကိုင်းပြီး ပျိုးစိုက်နေသည် / Bending to plant', 'bend', 1.6, () => {
-              const res = run({ type: 'plantHill', row: r.row, index: r.index }, true);
-              if (res.ok) { sound.squelch(); ui.toast('ပထမဆုံး ပျိုးပင် · The first hill. Keep E held and walk along the row', true); }
-              planting = eHeld;
-            });
-          } else {
-            planting = true;
-          }
-          return true;
-        }
-      }
+      if (startPlanting()) return true;
       near = findCandidate();
       if (!near) return false;
       if (near.ok === false) { if (near.reason) ui.toast(near.reason, false); return true; }
@@ -1107,10 +1120,7 @@ export function storyController(env: StoryEnv) {
     },
 
     keyUp(code: string) {
-      if (code === 'KeyE') {
-        eHeld = false;
-        if (planting) { planting = false; env.persist(); }
-      }
+      if (code === 'KeyE') stopPlanting();
     },
 
     key(code: string): boolean {

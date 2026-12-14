@@ -47,6 +47,11 @@ export interface Extension {
    * Return true when it did, and the normal walk is skipped this frame.
    */
   move?(dt: number, input: { forward: number; strafe: number; run: boolean; yaw: number }): boolean | 'ride';
+  /**
+   * A click (or hover) at normalised screen point x,y in -1..1 (the centre
+   * while the mouse is captured). Return true when it hit something usable.
+   */
+  pointer?(x: number, y: number, kind: 'down' | 'move'): boolean;
   /** 0..1: pulls the third-person camera up and back to look over the field. */
   cameraLift?(): number;
   debug?: Record<string, unknown>;
@@ -157,30 +162,74 @@ export function runThazin(options: EngineOptions = {}) {
   // Input
   const canvas = renderer.domElement;
   let dragging = false;
+  // Where the extension takes clicks (the farm), the mouse stays free: drag to
+  // look round, click a thing for its menu. Without it, a click locks the
+  // pointer for mouse-look as before.
+  const clickMode = () => !!extension?.pointer;
+  let press: { x: number; y: number; moved: number } | null = null;
+  const ndcOf = (event: MouseEvent) => [event.clientX / window.innerWidth * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1] as const;
   canvas.addEventListener('mousedown', (event) => {
     sound.unlock();
     if (event.button === 2) {
       aimMouse = true;
       return;
     }
-    if (event.button === 0) {
-      if (document.pointerLockElement !== canvas) {
-        dragging = true;
-        void canvas.requestPointerLock?.();
-      }
+    if (event.button !== 0) return;
+    const locked = document.pointerLockElement === canvas;
+    if (clickMode()) {
+      if (locked) document.exitPointerLock();
+      press = { x: event.clientX, y: event.clientY, moved: 0 };
+      dragging = true;
+      return;
+    }
+    const [x, y] = locked ? [0, 0] : ndcOf(event);
+    if (extension?.pointer?.(x, y, 'down')) {
+      if (locked) document.exitPointerLock();
+      return;
+    }
+    if (!locked) {
+      dragging = true;
+      void canvas.requestPointerLock?.();
     }
   });
   window.addEventListener('mouseup', (event) => {
     if (event.button === 2) aimMouse = false;
-    if (event.button === 0) dragging = false;
+    if (event.button !== 0) return;
+    dragging = false;
+    const p = press;
+    press = null;
+    canvas.style.cursor = '';
+    // a press that hardly moved is a click
+    if (p && p.moved < 6 && event.target === canvas) {
+      const [x, y] = ndcOf(event);
+      extension?.pointer?.(x, y, 'down');
+    }
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   window.addEventListener('mousemove', (event) => {
-    if (document.pointerLockElement !== canvas && !dragging) return;
-    const sensitivity = aiming() ? 0.0011 : 0.0022;
+    if (document.pointerLockElement !== canvas && !dragging) {
+      if (event.target === canvas && extension?.pointer) {
+        const [x, y] = ndcOf(event);
+        canvas.style.cursor = extension.pointer(x, y, 'move') ? 'pointer' : '';
+      }
+      return;
+    }
+    if (press) {
+      press.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (press.moved < 6) return;
+      canvas.style.cursor = 'grabbing';
+    }
+    const sensitivity = (aiming() ? 0.0011 : 0.0022) * (press ? 1.4 : 1);
     yaw -= event.movementX * sensitivity;
     pitch -= event.movementY * sensitivity;
   });
+  // two-finger swipe on a trackpad turns the view too
+  canvas.addEventListener('wheel', (event) => {
+    if (!clickMode()) return;
+    event.preventDefault();
+    yaw -= event.deltaX * 0.004;
+    pitch = THREE.MathUtils.clamp(pitch - event.deltaY * 0.003, -1.2, 0.9);
+  }, { passive: false });
   aimButton.addEventListener('pointerdown', (event) => {
     sound.unlock();
     aimTouch = true;

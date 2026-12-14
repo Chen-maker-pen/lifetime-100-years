@@ -11,6 +11,8 @@ const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>
 const BAG_ORDER: ItemId[] = ['seedlings', 'yoke', 'pot_empty', 'pot_full', 'sickle', 'hammer', 'plough', 'paddy', 'rice', 'plank', 'post', 'offering', 'floor_boards'];
 
 export interface DialogChoice { my: string; en: string; disabled?: boolean; }
+export interface MenuItem { my: string; en: string; ok: boolean; reason?: string; }
+export interface MenuView { x: number; y: number; title: string; items: MenuItem[]; }
 export interface DialogView { who: string; my: string; en: string; choices: DialogChoice[]; story?: boolean; }
 
 export class FarmUI {
@@ -39,6 +41,9 @@ export class FarmUI {
   onTool = (_tool: Tool) => {};
   onDropPots = () => {};
   onChapter2 = () => {};
+  onMenu = (_index: number) => {};
+  onMenuClose = () => {};
+  private ctxmenu = $('#ctxmenu');
   private dialogPanel = $('#dialog');
   private toolbar = $('#toolbar');
   private dropPots = $<HTMLButtonElement>('#drop-pots');
@@ -71,6 +76,10 @@ export class FarmUI {
     });
     this.dropPots.addEventListener('click', () => { this.onDropPots(); this.dropPots.blur(); });
     $('#chapter2').addEventListener('click', (e) => { this.onChapter2(); (e.target as HTMLElement).blur(); });
+    // a press anywhere outside the open menu closes it
+    window.addEventListener('mousedown', (e) => {
+      if (!this.ctxmenu.hidden && !this.ctxmenu.contains(e.target as Node)) this.onMenuClose();
+    }, true);
     const devPanel = $('#dev');
     devPanel.hidden = !dev;
     if (dev) {
@@ -197,6 +206,34 @@ export class FarmUI {
       return li;
     }));
   }
+
+  menu(view: MenuView | null) {
+    this.ctxmenu.hidden = !view;
+    if (!view) return;
+    this.ctxmenu.querySelector('.title')!.textContent = view.title;
+    this.ctxmenu.querySelector('ol')!.replaceChildren(...view.items.map((c, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.classList.toggle('off', !c.ok);
+      b.innerHTML = '<kbd></kbd><span></span><small></small>';
+      b.querySelector('kbd')!.textContent = i < 9 ? String(i + 1) : '';
+      b.querySelector('span')!.textContent = c.my;
+      b.querySelector('small')!.textContent = c.ok ? c.en : (c.reason || c.en);
+      b.addEventListener('mousedown', (e) => e.stopPropagation());
+      b.addEventListener('click', () => { b.blur(); this.onMenu(i); });
+      li.append(b);
+      return li;
+    }));
+    // place beside the click, kept inside the window
+    const w = this.ctxmenu.offsetWidth, h = this.ctxmenu.offsetHeight;
+    const x = Math.min(Math.max(8, view.x + 14), window.innerWidth - w - 8);
+    const y = Math.min(Math.max(8, view.y - 20), window.innerHeight - h - 8);
+    this.ctxmenu.style.left = `${x}px`;
+    this.ctxmenu.style.top = `${y}px`;
+  }
+
+  get menuOpen() { return !this.ctxmenu.hidden; }
 
   get dialogOpen() { return !this.dialogPanel.hidden; }
 

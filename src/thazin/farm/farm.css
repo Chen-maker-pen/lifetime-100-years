@@ -82,6 +82,17 @@
 #dialog button small { grid-column: 2; font-size: .7rem; opacity: .7; }
 #dialog button kbd { grid-row: span 2; align-self: center; }
 #dialog button:disabled { opacity: .5; cursor: default; }
+#ctxmenu { position: fixed; z-index: 30; width: min(340px, calc(100vw - 24px)); padding: 10px 10px 8px; border-radius: 12px; background: #16241cf5; border: 1px solid #ffd27a66; box-shadow: 0 12px 40px #000b; }
+#ctxmenu[hidden] { display: none; }
+#ctxmenu .title:empty { display: none; }
+#ctxmenu .title { margin: 0 4px 8px; font: 600 .8rem system-ui, sans-serif; color: #ffe2a0; }
+#ctxmenu ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+#ctxmenu button { width: 100%; text-align: left; padding: 7px 9px; background: #243429; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; border-radius: 8px; }
+#ctxmenu button:hover:not(.off) { background: #2f4a36; }
+#ctxmenu button small { grid-column: 2; font-size: .7rem; opacity: .7; }
+#ctxmenu button kbd { grid-row: span 2; align-self: center; }
+#ctxmenu button.off { opacity: .5; cursor: default; }
+#ctxmenu .hint { margin: 7px 4px 0; font-size: .68rem; opacity: .6; }
 #toolbar { position: fixed; left: 16px; top: 128px; display: grid; gap: 5px; }
 #toolbar[hidden] { display: none; }
 #toolbar button { width: 62px; padding: 4px 4px; display: grid; justify-items: center; gap: 1px; background: var(--panel); border: 1px solid #ffffff22; border-radius: 10px; }
