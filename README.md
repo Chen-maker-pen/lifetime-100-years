@@ -211,16 +211,31 @@ The villagers, crowds and roadside trees in both pages are made with Blender
 
 - `tools/blender/build_villagers.py <makehuman data> public/models` builds three
   rigged villagers (man, woman, elder) from the CC0 MakeHuman base mesh, macro
-  targets, default skeleton and weights: shirt, longyi, shorts, short hair,
-  eyes, and a bun for the woman. Every `Avatar` puts one on and drives its
-  bones from its own walk, sit, carry and work poses (`src/thazin/villager.ts`).
+  targets, default skeleton and weights. The clothes are real garments cut from
+  MakeHuman's helper meshes: a loose collared shirt with buttons that hangs over
+  the longyi, a long-sleeved blouse for the woman, a white eingyi under a
+  collarless taikpon jacket for the elder, and a checked longyi with a rolled
+  waist and its knot. Each has shaped hair (a bun for the woman), brows, lashes,
+  eyes that look forward, painted lips and cheeks, and relaxed hands. Every
+  `Avatar` puts one on and drives its bones from its own walk, sit, carry and
+  work poses (`src/thazin/villager.ts`). Who wears what is in
+  `src/thazin/looks.ts`; the player wears the same look in every chapter.
   With `--crowd` the same script bakes still standing and sitting copies for the
   instanced crowds, bus passengers and ferry riders (`src/trip/people.ts`).
 - `tools/blender/build_trees.py public/models` grows a rain tree, a tamarind
   and a toddy palm with painted leaf cards; they line the bus road, the
   villages and the town (`src/trip/trees.ts`).
 
-`tools/avatar.html` and `tools/models.html` (on the dev server) show them up close.
+`tools/avatar.html?who=elder,player,woman` and `tools/models.html` (on the dev server) show them up close.
+
+#### One village for every chapter
+
+The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
+share one Thazin Village: the same ground, house, trees and fields (chapter 3
+places the farm world by the wide river), the same light for the hour
+(`lightFor` in `src/thazin/lighting.ts`), the same player, and the same HUD
+(money, clock and Time Wallet pills, the Activities card, the bag and the round
+minimap, styled in `src/thazin/thazin.css`).
 
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.

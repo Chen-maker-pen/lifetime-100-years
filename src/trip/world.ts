@@ -8,6 +8,7 @@ import { createWorld as createFarmWorld } from '../thazin/world';
 import type { Textures } from '../thazin/textures';
 import { FarmScene } from '../thazin/farm/scene';
 import { Avatar } from '../thazin/avatar';
+import { PLAYER_LOOK } from '../thazin/looks';
 import { loadPlayer, loadVillage, LOCAL_PLAYER } from '../thazin/farm/save';
 import { newPlayer, newVillage } from '../thazin/farm/state';
 import {
@@ -409,7 +410,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   // -------------------------------------------------------------------
   // Thazin Village: the farm chapters' own world, turned to face the river
   const farm = createFarmWorld(tex, { soloSpots: false });
-  const farmScene = new FarmScene(farm, new Avatar());
+  const farmScene = new FarmScene(farm, new Avatar(PLAYER_LOOK));
   try {
     const pose = { x: 0, z: 0, y: 0, heading: 0 };
     farmScene.sync(loadVillage('thazin') ?? newVillage(), loadPlayer(LOCAL_PLAYER, pose) ?? newPlayer(LOCAL_PLAYER, pose), null, 0, 0, 0);

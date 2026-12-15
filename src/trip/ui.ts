@@ -1,3 +1,6 @@
+import { MINUTES_PER_YEAR, START_YEARS } from '../thazin/farm/rules';
+import type { PlayerState } from '../thazin/farm/state';
+import { fillBag } from '../thazin/farm/ui';
 // The chapter 3 HUD. One rule all the way through: hovering shows a thing's
 // name and state, clicking shows what can be done with it now, and the
 // top line shows only the single next step.
@@ -24,6 +27,13 @@ export const hhmm = (minutes: number) => {
 };
 
 export class TripUI {
+  private walletEl = $('#wallet');
+  private bagEl = $('#bag');
+  private bagList = $('#bag-list');
+  private wallet0 = START_YEARS;
+  private minutes0: number | null = null;
+  /** The chapter clock, as last shown. */
+  minutes = 0;
   private kyatEl = $('#kyat');
   private clockEl = $('#clock');
   private nextMy = $('#next .my');
@@ -52,12 +62,29 @@ export class TripUI {
     window.addEventListener('mousedown', (e) => {
       if (!this.menuEl.hidden && !this.menuEl.contains(e.target as Node)) this.onMenuClose();
     });
+    $('#bag-toggle').addEventListener('click', (e) => { this.toggleBag(); (e.target as HTMLElement).blur(); });
     this.rideEl.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.onRide(b.dataset.b!); b.blur(); }));
   }
 
   top(k: number, minutes: number) {
     this.kyatEl.textContent = kyat(k);
     this.clockEl.textContent = clock(minutes);
+    // the Time Wallet runs on as it does on the farm
+    this.minutes = minutes;
+    this.minutes0 ??= minutes;
+    const years = Math.max(0, this.wallet0 - (minutes - this.minutes0) / MINUTES_PER_YEAR);
+    const text = `${years.toFixed(4)} နှစ်`;
+    if (this.walletEl.textContent !== text) this.walletEl.textContent = text;
+  }
+
+  /** The farm save's Time Wallet and bag, so the HUD matches the farm chapters. */
+  setPlayer(p: PlayerState | null) {
+    this.wallet0 = p?.timeWallet ?? START_YEARS;
+    fillBag(this.bagList, p?.bag ?? {});
+  }
+
+  toggleBag() {
+    this.bagEl.classList.toggle('collapsed');
   }
 
   place(my: string, en: string) {

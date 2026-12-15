@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Avatar } from './avatar';
+import { PLAYER_LOOK } from './looks';
 import { Hud } from './hud';
 import { LIGHTS, Lighting, type LightName } from './lighting';
 import { blocked, GATE_CENTER, setObstacle, STEP_UP, surfaceAt } from './physics';
@@ -105,7 +106,7 @@ export function runThazin(options: EngineOptions = {}) {
   const sound = new Sound();
   sound.setMode(initialLight);
   const hud = new Hud(world.spots, solo);
-  const avatar = new Avatar();
+  const avatar = new Avatar(PLAYER_LOOK);
   scene.add(avatar.root);
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1500);

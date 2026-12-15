@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Avatar } from '../thazin/avatar';
-import { Lighting } from '../thazin/lighting';
+import { PLAYER_LOOK } from '../thazin/looks';
+import { Lighting, lightFor, type LightName } from '../thazin/lighting';
+import { loadPlayer, LOCAL_PLAYER } from '../thazin/farm/save';
 import { createTextures } from '../thazin/textures';
 import '../thazin/thazin.css';
 import { TripSound } from './audio';
@@ -44,9 +46,10 @@ lighting.sun.shadow.camera.updateProjectionMatrix();
 const sound = new TripSound();
 sound.setMode('day');
 const ui = new TripUI();
+ui.setPlayer(loadPlayer(LOCAL_PLAYER, { x: 0, z: 0, y: 0, heading: 0 }));
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1800);
-// dressed for town: a clean shirt and longyi, the farm hat still on
-const me = new Avatar({ outfit: 'longyi', shirt: '#ece6d6', longyi: '#34503f', hat: true });
+// the same villager as in the farm chapters: same shirt, longyi and hat
+const me = new Avatar(PLAYER_LOOK);
 scene.add(me.root);
 
 const player = { x: SPOT.cart.x - 3, z: SPOT.cart.z - 3, y: 1.2, heading: 0, vx: 0, vz: 0 };
@@ -141,6 +144,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (chapter.key(e.code)) return;
   if (e.code === 'KeyP') { stats = !stats; return; }
+  if (e.code === 'KeyB') { ui.toggleBag(); return; }
   keys.add(e.code);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -242,6 +246,7 @@ let statsTimer = 0;
 let last: number | undefined;
 let elapsed = 0;
 const focus = new THREE.Vector3();
+let shownLight: LightName = 'day';
 
 renderer.setAnimationLoop((now) => {
   const raw = last === undefined ? 16.7 : now - last;
@@ -263,6 +268,9 @@ renderer.setAnimationLoop((now) => {
   me.root.rotation.y = player.heading;
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
+  // the same light for the hour as on the farm
+  const light = lightFor((ui.minutes % 1440) / 60);
+  if (light !== shownLight) { shownLight = light; lighting.set(light); sound.setMode(light === 'night' ? 'night' : 'day'); }
   lighting.update(dt, elapsed, focus);
   lighting.fog.density = 0.0019;
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);

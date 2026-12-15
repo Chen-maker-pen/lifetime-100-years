@@ -199,6 +199,8 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   const lanternGlow = new THREE.MeshStandardMaterial({ color: '#ffd59a', emissive: '#ffb45a', emissiveIntensity: 0 });
 
   // Ground: grass and dirt blended by a painted mask, with wet earth near the paddies.
+  // The mask is read in the ground's own coordinates, so the village looks the same
+  // when chapter 3 moves and turns it to face the river.
   const mask = groundMask();
   const groundGeometry = new THREE.PlaneGeometry(160, 160, 320, 320);
   groundGeometry.rotateX(-Math.PI / 2);
@@ -213,7 +215,7 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     shader.uniforms.maskRect = { value: new THREE.Vector4(MASK.x0, MASK.z0, MASK.width, MASK.depth) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundPos = transformed;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;\nuniform sampler2D dirtMap;\nuniform sampler2D maskMap;\nuniform vec4 maskRect;')
       .replace('#include <map_fragment>', `

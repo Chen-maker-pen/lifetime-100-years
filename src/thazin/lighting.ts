@@ -3,6 +3,13 @@ import * as THREE from 'three';
 export type LightName = 'day' | 'sunset' | 'night';
 export const LIGHTS: LightName[] = ['day', 'sunset', 'night'];
 
+/** The light for a clock hour, the same in every chapter. */
+export function lightFor(hour: number): LightName {
+  if (hour >= 19.3 || hour < 5.2) return 'night';
+  if (hour >= 17.2 || hour < 6.6) return 'sunset';
+  return 'day';
+}
+
 interface Preset {
   elevation: number; azimuth: number;
   sun: string; sunIntensity: number;

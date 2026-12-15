@@ -1,4 +1,5 @@
 import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, ROADSIDE, SPOT, STREETS, VILLAGE_LANE, type P2 } from './layout';
+// Colours match the farm chapters' round minimap (src/thazin/hud.ts).
 
 // The drawn map (like the reference sketch): village left, the wide river,
 // Mandalay right, the South Bridge far below. Used for the route choice and
@@ -41,34 +42,34 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.setLineDash([]);
   };
   // land
-  c.fillStyle = '#6f8a4a';
+  c.fillStyle = '#304626';
   c.fillRect(0, 0, W, H);
   // hills and mountains
   for (const [x, z, r, h] of MOUNTAINS) {
     const g = c.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), r * sx);
-    g.addColorStop(0, h > 80 ? '#7d7563' : '#45612f');
-    g.addColorStop(0.35, '#4a6431');
-    g.addColorStop(1, '#45612f00');
+    g.addColorStop(0, h > 80 ? '#7d7563' : '#3a5230');
+    g.addColorStop(0.35, '#3c552f');
+    g.addColorStop(1, '#3a523000');
     c.fillStyle = g;
     c.fillRect(0, 0, W, H);
   }
   // paddies
-  c.fillStyle = '#8fb05a';
+  c.fillStyle = '#4c5a3a';
   for (const [x, z, w, d] of PADDIES) c.fillRect(X(x - w / 2), Z(z - d / 2), w * sx, d * sz);
   // town and village grounds
-  c.fillStyle = '#b5a88c';
+  c.fillStyle = '#7b6a4c';
   c.fillRect(X(62), Z(-250), X(285) - X(62), Z(100) - Z(-250));
-  c.fillStyle = '#a08a62';
+  c.fillStyle = '#6e5e44';
   c.fillRect(X(FARM_RECT.x0 + 75), Z(FARM_RECT.z0 + 30), 70 * sx, 110 * sz);
-  c.fillStyle = '#8fb05a';
+  c.fillStyle = '#4c5a3a';
   c.fillRect(X(FARM_RECT.x0), Z(FARM_RECT.z0), 62 * sx, (FARM_RECT.z1 - FARM_RECT.z0) * sz);
-  c.fillStyle = '#a08a62';
+  c.fillStyle = '#6e5e44';
   for (const v of ROADSIDE) { c.beginPath(); c.arc(X(v.x), Z(v.z), v.r * sx, 0, Math.PI * 2); c.fill(); }
   // palace
   const P = SPOT.palace;
-  c.fillStyle = '#3f6f7a';
+  c.fillStyle = '#3f5f63';
   c.fillRect(X(P.x - P.half - P.moat), Z(P.z - P.half - P.moat), (P.half + P.moat) * 2 * sx, (P.half + P.moat) * 2 * sz);
-  c.fillStyle = '#7f9a5a';
+  c.fillStyle = '#4c5a3a';
   c.fillRect(X(P.x - P.half), Z(P.z - P.half), P.half * 2 * sx, P.half * 2 * sz);
   c.strokeStyle = '#9c5338';
   c.lineWidth = 3;
@@ -78,17 +79,17 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   c.arc(X(P.x), Z(P.z - 6), 6, 0, Math.PI * 2);
   c.fill();
   // river
-  c.fillStyle = '#3c6f86';
+  c.fillStyle = '#3d5d55';
   c.fillRect(X(RIVER.cx - RIVER.half), 0, (RIVER.half * 2) * sx, H);
   c.fillStyle = '#c9b88d55';
   c.fillRect(X(RIVER.cx - RIVER.half - 6), 0, 6 * sx, H);
   c.fillRect(X(RIVER.cx + RIVER.half), 0, 6 * sx, H);
   // streets and lanes
-  for (const s of STREETS) line([s.a, s.b], '#e6dcc4', Math.max(1.5, s.w * sx * 0.7));
-  line([F(3, 46), F(0, 12), F(-3, 2), F(-1.5, -15), F(0, -34), F(-3, -46), F(-6, -66)], '#c9ab78', 2);
-  line(VILLAGE_LANE, '#c9ab78', 2);
-  line(CART_TO_BUS, '#c9ab78', 2);
-  line(CART_TO_GHAT, '#c9ab78', 2);
+  for (const s of STREETS) line([s.a, s.b], '#d8c48f', Math.max(1.5, s.w * sx * 0.7));
+  line([F(3, 46), F(0, 12), F(-3, 2), F(-1.5, -15), F(0, -34), F(-3, -46), F(-6, -66)], '#c2a27a', 2);
+  line(VILLAGE_LANE, '#c2a27a', 2);
+  line(CART_TO_BUS, '#c2a27a', 2);
+  line(CART_TO_GHAT, '#c2a27a', 2);
   // bus route
   line(BUS_ROUTE.slice(1), o.highlight === 'bus' ? '#ffd23f' : '#d8c15f', o.highlight === 'bus' ? 5 : 3);
   // bridge
