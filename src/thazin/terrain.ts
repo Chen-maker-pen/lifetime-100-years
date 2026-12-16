@@ -116,10 +116,11 @@ export function groundHeight(x: number, z: number) {
     h = THREE.MathUtils.lerp(h, PLOT_FLOOR, smooth(0.25, 0.55, -o));
     h = THREE.MathUtils.lerp(h, Math.max(h, PLOT_FLOOR + 0.3), 1 - smooth(0.12, 0.42, Math.abs(o + 0.1)));
   }
-  // River: sloping banks down to a muddy bed.
-  const d = Math.abs(x - riverCenter(z));
+  // River: the village bank slopes down to a muddy bed, which deepens out
+  // into the wide Ayeyarwady (Mandalay is on the far bank, west of here).
+  const d = x - riverCenter(z);
   if (d < RIVER.half + RIVER.bank) {
-    const bed = RIVER.bed + Math.sin(z * 0.4 + x) * 0.05;
+    const bed = THREE.MathUtils.lerp(RIVER.bed + Math.sin(z * 0.4 + x) * 0.05, RIVER.deep, smooth(RIVER.half - 2, RIVER.half - 30, d));
     h = THREE.MathUtils.lerp(bed, h, smooth(RIVER.half - 1.2, RIVER.half + RIVER.bank, d));
   }
   return h;
@@ -142,12 +143,12 @@ function padFactor(x: number, z: number) {
 
 /** True where the river is too deep to wade. */
 export function deepWater(x: number, z: number) {
-  return Math.abs(x - riverCenter(z)) < RIVER.half + 1 && groundHeight(x, z) < RIVER.water - 0.32;
+  return x - riverCenter(z) < RIVER.half + 1 && groundHeight(x, z) < RIVER.water - 0.32;
 }
 
 export function groundKind(x: number, z: number): Surface {
   if (fieldFactor(x, z) > 0.5 && groundHeight(x, z) < WATER_Y - 0.02) return 'water';
-  if (Math.abs(x - riverCenter(z)) < RIVER.half + RIVER.bank && groundHeight(x, z) < RIVER.water + 0.02) return 'water';
+  if (x - riverCenter(z) < RIVER.half + RIVER.bank && groundHeight(x, z) < RIVER.water + 0.02) return 'water';
   if (plotOutside(x, z) < 0.3 || padFactor(x, z) > 0.6) return 'dirt';
   if (pathDistance(x, z) < PATH_HALF + 0.1 || Math.abs(x - bundX(z)) < 0.7 || yardDirt(x, z) > 0.5) return 'dirt';
   return 'grass';
@@ -172,7 +173,7 @@ export function groundMask() {
       const path = 1 - smooth(PATH_HALF - 0.35, PATH_HALF + 0.3, pathDistance(x, z) + wobble);
       const dx = x - bundX(z);
       const bund = (1 - smooth(0.3, 0.6, Math.abs(dx) + wobble * 0.5)) * (x < 64 ? 1 : 0);
-      const river = 1 - smooth(RIVER.half + 0.6, RIVER.half + RIVER.bank + 0.6, Math.abs(x - riverCenter(z)) + wobble);
+      const river = 1 - smooth(RIVER.half + 0.6, RIVER.half + RIVER.bank + 0.6, x - riverCenter(z) + wobble);
       const plot = 1 - smooth(-0.1, 0.25, plotOutside(x, z) + wobble * 0.3);
       const pad = smooth(0.35, 0.8, padFactor(x, z) + wobble);
       const dirt = Math.max(path, bund, yardDirt(x, z + wobble) * 0.9, plot, pad * 0.85, river * 0.7);

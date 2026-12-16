@@ -161,6 +161,82 @@ the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `farm.html?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
 
+### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
+
+Open [localhost:5173/mandalay.html](http://localhost:5173/mandalay.html). The
+chapter uses the two rice bags (36 pyi) from your own field in the farm save;
+without them you can play with two test sacks, which are never saved.
+
+Thazin Village is on the west bank, Mandalay on the east bank and the South
+Bridge far downstream. There is only one Thazin Village: chapter 3 places the
+farm world itself (the same house, mill, market and plots, `src/thazin/world.ts`
+and `farm/scene.ts`) on the bank, turned half round so its river side faces
+Mandalay (`VILLAGE`, `F()` and `toFarm()` in `src/trip/layout.ts`). The river is
+the ~280 m wide Ayeyarwady in both pages; from the farm you see Mandalay,
+Mandalay Hill and the bridge across the water (`src/trip/backdrop.ts`). The bus
+road is ~2 km long: west past Nyaung Pin and its paddies, over a pass between
+the hills, past Kyauk Taing and Kan Oo, across the bridge and up the east bank
+through Ywa Thit into town. U Tun weighs the two sacks at the mill, writes your name
+on them and gives you a sample cup. Load both onto the ox cart, then choose:
+
+- **Bus**: lead the cart to the village stop, wait for the bus, load the sacks
+  in the back, board, pay fare and sack fee, sit. **Sit / Stand / Get Off /
+  Music** buttons (or **1**–**4**) work while riding round by the bridge. At the
+  town bus station unload both sacks and haggle with a trishaw driver.
+- **Ferry**: lead the cart to the ghat, ask the boatman for the town crossing,
+  pay, load the sacks on the middle bench, sit. At the town ghat take a
+  trishaw or carry the sacks to the brokerage yourself, one at a time.
+
+At Daw Myint's brokerage carry the sacks to the scale, show the sample (or
+not), and accept, ask for a better price or walk away. The slip shows the rice
+sale, every fare and the net kyat, compared with the village market. Then buy a
+plank at the timber shop, walk to the palace, or go home the other way.
+
+Hover a thing to see its name and state; click it for what can be done now;
+the character walks over and does it (any walking key stops). The farm works
+the same way, without locking the mouse pointer. Drag to look,
+scroll to zoom, **M** for the map. The sale, the plank and the time spent are
+written back to the farm save.
+
+With `?dev`: **Bus start**, **Ferry start** and **At the brokerage** jump
+ahead (or `mandalay.html?dev&start=bus|ferry|broker`), and **×8 time** speeds
+up waiting. Code is in `src/trip/`: `deal.ts` holds fares and haggling rules
+(no three.js), `layout.ts` the map, `world.ts` the scenery, `vehicles.ts` the
+bus, ferry and trishaw, and `chapter.ts` the story and click menus.
+
+#### Blender models
+
+The villagers, crowds and roadside trees in both pages are made with Blender
+(run headless as the `bpy` Python module) and served from `public/models/`:
+
+- `tools/blender/build_villagers.py <makehuman data> public/models` builds three
+  rigged villagers (man, woman, elder) from the CC0 MakeHuman base mesh, macro
+  targets, default skeleton and weights. The clothes are real garments cut from
+  MakeHuman's helper meshes: a loose collared shirt with buttons that hangs over
+  the longyi, a long-sleeved blouse for the woman, a white eingyi under a
+  collarless taikpon jacket for the elder, and a checked longyi with a rolled
+  waist and its knot. Each has shaped hair (a bun for the woman), brows, lashes,
+  eyes that look forward, painted lips and cheeks, and relaxed hands. Every
+  `Avatar` puts one on and drives its bones from its own walk, sit, carry and
+  work poses (`src/thazin/villager.ts`). Who wears what is in
+  `src/thazin/looks.ts`; the player wears the same look in every chapter.
+  With `--crowd` the same script bakes still standing and sitting copies for the
+  instanced crowds, bus passengers and ferry riders (`src/trip/people.ts`).
+- `tools/blender/build_trees.py public/models` grows a rain tree, a tamarind
+  and a toddy palm with painted leaf cards; they line the bus road, the
+  villages and the town (`src/trip/trees.ts`).
+
+`tools/avatar.html?who=elder,player,woman` and `tools/models.html` (on the dev server) show them up close.
+
+#### One village for every chapter
+
+The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
+share one Thazin Village: the same ground, house, trees and fields (chapter 3
+places the farm world by the wide river), the same light for the hour
+(`lightFor` in `src/thazin/lighting.ts`), the same player, and the same HUD
+(money, clock and Time Wallet pills, the Activities card, the bag and the round
+minimap, styled in `src/thazin/thazin.css`).
+
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
 

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { Retarget, whenVillager, type ModelName } from './villager';
 
-// A villager built from shaped parts: tapered, muscled limbs with elbows,
-// knees and ankles, a lean torso, a face, hands and bare feet. The player is
-// a working farmer (bare chest, knee-length shorts, a cloth tied at the waist
-// and a conical bamboo hat); other villagers wear a shirt and a longyi.
+// A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
+// skeleton of shaped parts (tapered limbs with elbows, knees and ankles, a
+// torso, a head). The shaped parts are only seen until the model has loaded.
+// Everyone, the player included, is dressed: a shirt (or a blouse, or an
+// eingyi under a taikpon jacket for elders) worn over a longyi.
 //
 // The walk is driven by distance: during stance the planted foot moves back
 // exactly as far as the body moves forward, so feet do not slide.
@@ -15,22 +17,30 @@ const HIP_Y = 0.9;
 const UPPER_ARM = 0.29;
 const FOREARM = 0.25;
 
+/** A warm mid-brown, as people in the Dry Zone are. */
+export const SKIN = '#b07a55';
+
 export type Hold = 'none' | 'pole' | 'shoulder' | 'both';
 export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill';
 
 export interface Look {
+  /** 'farmer' wears the conical hat by default; both wear a shirt and longyi. */
   outfit?: 'farmer' | 'longyi';
   skin?: string;
   shirt?: string;
   longyi?: string;
+  /** The elder's taikpon jacket. */
+  jacket?: string;
   hat?: boolean;
   /** Grey hair and a slight stoop. */
   old?: boolean;
   build?: number;
+  /** Which rigged body to wear (default: elder when old, else man); false keeps the built-in figure. */
+  model?: ModelName | false;
 }
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; phase: number; }
-interface Arm { shoulder: THREE.Group; elbow: THREE.Group; side: number; }
+interface Arm { shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group; side: number; }
 
 /** Smooth limb along -y: radii are sampled from top to bottom. */
 function limb(length: number, radii: number[], segments = 12) {
@@ -212,10 +222,15 @@ export class Avatar {
   private cycle = 0;
   private stoop: number;
   bob = 0;
+  /** The rigged body, once loaded, and what poses it. */
+  model: THREE.Object3D | null = null;
+  private retarget: Retarget | null = null;
+  private builtIn: THREE.Mesh[] = [];
+  private hatParts: THREE.Mesh[] = [];
 
   constructor(look: Look = {}) {
     const outfit = look.outfit ?? 'farmer';
-    const skinColor = look.skin ?? '#8a5636';
+    const skinColor = look.skin ?? SKIN;
     const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', map: skinTexture(skinColor), roughness: 0.52 });
     const shorts = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.92 });
     const cloth = new THREE.MeshStandardMaterial({ color: '#8b98ab', roughness: 0.95 });
@@ -224,14 +239,17 @@ export class Avatar {
     const hair = new THREE.MeshStandardMaterial({ color: look.old ? '#8d8a84' : '#141210', roughness: 0.75 });
     const dark = new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 0.4 });
     const lip = new THREE.MeshStandardMaterial({ color: '#6b3a2c', roughness: 0.6 });
-    const torsoMat = outfit === 'longyi' ? shirt : skin;
-    const armMat = outfit === 'longyi' ? shirt : skin;
+    // nobody goes bare-chested; the shaped stand-in wears the same clothes as the model
+    const bare = false as boolean;
+    const torsoMat = shirt;
+    const armMat = shirt;
     const build = look.build ?? 1;
     this.stoop = look.old ? 0.12 : 0;
 
     const part = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D,
       x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
       const mesh = new THREE.Mesh(geometry, material);
+      this.builtIn.push(mesh);
       mesh.position.set(x, y, z);
       mesh.scale.set(sx, sy, sz);
       mesh.castShadow = true;
@@ -250,9 +268,8 @@ export class Avatar {
     // Torso: a lathe from the waist up to the shoulders, flattened front to back.
     const torso = new THREE.LatheGeometry(TORSO.map(([r, y]) => new THREE.Vector2(r * build, y + y0)), 28);
     torso.computeVertexNormals();
-    const bareTorso = new THREE.MeshStandardMaterial({ map: torsoTexture(skinColor), roughness: 0.5 });
-    part(torso, outfit === 'farmer' ? bareTorso : torsoMat, u, 0, 0, 0, 1.08, 1, 0.68);
-    if (outfit === 'farmer') {
+    part(torso, torsoMat, u, 0, 0, 0, 1.08, 1, 0.68);
+    if (bare) {
       // trapezius slope and collarbones
       for (const side of [-1, 1]) {
         part(ball(0.06, 12, 8), skin, u, 0.075 * side, 1.445 + y0, 0.012, 1.25, 0.45, 0.75);
@@ -283,6 +300,7 @@ export class Avatar {
     part(new THREE.BoxGeometry(0.034, 0.006, 0.01), lip, h, 0, 0.004, -0.093);
     // short hair
     part(new THREE.SphereGeometry(0.104, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, h, 0, 0.075, 0.018, 0.92, 1.05, 1.0);
+    const beforeHat = this.builtIn.length;
     if (look.hat ?? outfit === 'farmer') {
       // conical woven bamboo hat, tied under the chin
       shared.hat ??= weaveTexture();
@@ -297,6 +315,7 @@ export class Avatar {
         tie.rotation.z = side * 0.35;
       }
     }
+    this.hatParts = this.builtIn.slice(beforeHat);
 
     // Arms: shoulder → upper arm → elbow → forearm → hand
     for (const side of [-1, 1]) {
@@ -311,7 +330,7 @@ export class Avatar {
       shoulder.add(elbow);
       part(ball(0.035, 14, 10), skin, elbow, 0, 0, 0);
       part(limb(FOREARM, [0.036, 0.04, 0.035, 0.028, 0.024]), skin, elbow, 0, 0, 0);
-      if (outfit === 'longyi') part(limb(0.06, [0.052, 0.05]), shirt, shoulder, 0, -UPPER_ARM + 0.06, 0);
+      if (!bare) part(limb(0.06, [0.052, 0.05]), shirt, shoulder, 0, -UPPER_ARM + 0.06, 0);
       const wrist = new THREE.Group();
       wrist.position.y = -FOREARM;
       elbow.add(wrist);
@@ -321,11 +340,11 @@ export class Avatar {
       const grip = side === 1 ? this.hand : this.leftHand;
       grip.position.set(0, -0.07, -0.005);
       wrist.add(grip);
-      this.arms.push({ shoulder, elbow, side });
+      this.arms.push({ shoulder, elbow, wrist, side });
     }
 
     // Hips: shorts and a tied waist cloth, or a longyi to the ankles.
-    if (outfit === 'farmer') {
+    if (bare) {
       part(limb(0.2, [0.135, 0.15, 0.155, 0.16]), shorts, this.body, 0, HIP_Y + 0.04, 0, 1.08, 1, 0.74);
       part(new THREE.TorusGeometry(0.14, 0.025, 6, 24), cloth, this.body, 0, HIP_Y + 0.025, 0, 1.08, 0.74, 1).rotation.x = Math.PI / 2;
       part(ball(0.04, 10, 8), cloth, this.body, 0.03, HIP_Y + 0.02, -0.105, 1.2, 0.9, 0.7); // knot
@@ -343,14 +362,14 @@ export class Avatar {
       const hip = new THREE.Group();
       hip.position.set(0.09 * side, LEG, 0);
       this.body.add(hip);
-      const thighMat = outfit === 'farmer' ? shorts : longyi;
-      if (outfit === 'farmer') part(limb(THIGH, [0.085, 0.082, 0.075, 0.066, 0.055]), skin, hip, 0, 0, 0);
-      if (outfit === 'farmer') part(limb(THIGH * 0.78, [0.092, 0.09, 0.086, 0.084]), thighMat, hip, 0, 0.02, 0);
+      const thighMat = bare ? shorts : longyi;
+      if (bare) part(limb(THIGH, [0.085, 0.082, 0.075, 0.066, 0.055]), skin, hip, 0, 0, 0);
+      if (bare) part(limb(THIGH * 0.78, [0.092, 0.09, 0.086, 0.084]), thighMat, hip, 0, 0.02, 0);
       const knee = new THREE.Group();
       knee.position.y = -THIGH;
       hip.add(knee);
       // under a longyi only the feet show
-      if (outfit === 'farmer') {
+      if (bare) {
         part(ball(0.05, 14, 10), skin, knee, 0, 0, 0);
         part(limb(SHIN - 0.05, [0.05, 0.054, 0.05, 0.04, 0.031, 0.027]), skin, knee, 0, 0, 0);
       }
@@ -362,6 +381,105 @@ export class Avatar {
       for (let t = 0; t < 4; t++) part(ball(0.011, 6, 4), skin, ankle, (t - 1.5) * 0.015 * side, -0.035, -0.125 + Math.abs(t - 1) * 0.004);
       this.legs.push({ hip, knee, ankle, phase: side < 0 ? 0 : 0.5 });
     }
+    const model = look.model === false ? null : look.model ?? (look.old ? 'elder' : 'man');
+    if (model) {
+      const rest = this.restPose();
+      whenVillager(model, (copy) => this.dress(copy, look, rest));
+    }
+  }
+
+  /** Body-space rest rotation and position of every joint group, taken before anything moves. */
+  private restPose() {
+    this.root.updateMatrixWorld(true);
+    const inv = this.body.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const invM = new THREE.Matrix4().copy(this.body.matrixWorld).invert();
+    const rest = new Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>();
+    const joints: THREE.Object3D[] = [this.upper, this.head];
+    for (const l of this.legs) joints.push(l.hip, l.knee, l.ankle);
+    for (const a of this.arms) joints.push(a.shoulder, a.elbow, a.wrist);
+    for (const j of joints) {
+      rest.set(j, {
+        q: inv.clone().multiply(j.getWorldQuaternion(new THREE.Quaternion())),
+        p: j.getWorldPosition(new THREE.Vector3()).applyMatrix4(invM),
+      });
+    }
+    return rest;
+  }
+
+  /** Puts on the rigged body: hides the built-in figure, recolours the clothes, binds the bones to the joints. */
+  private dress(model: THREE.Object3D, look: Look, rest: Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>) {
+    const skinTone = new THREE.Color(look.skin ?? SKIN);
+    model.rotation.y = Math.PI; // the model faces +z, the villager -z
+    const box = new THREE.Box3().setFromObject(model);
+    model.position.y = -box.min.y - 0.01;
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      const mat = (m.material as THREE.MeshStandardMaterial).clone();
+      m.material = mat;
+      const name = m.name.replace(/_\d+$/, '');
+      // double-sided cloth would shadow itself in stripes; cast from the back faces only
+      if (mat.side === THREE.DoubleSide) mat.shadowSide = THREE.BackSide;
+      if (name.startsWith('Body')) mat.color.copy(skinTone);
+      if (name.startsWith('Shirt')) mat.color.set(look.shirt ?? '#e7dcc4');
+      if (name.startsWith('Jacket')) mat.color.set(look.jacket ?? '#b49a6c');
+      if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f');
+      if (name.startsWith('Shorts')) m.visible = false;
+      if ((name.startsWith('Hair') || name.startsWith('Bun') || name.startsWith('Brows')) && look.old) mat.color.set(name.startsWith('Brows') ? '#77736c' : '#a29e96');
+    });
+    this.body.add(model);
+    this.body.updateMatrixWorld(true);
+    const side = (s: number) => (s < 0 ? 'L' : 'R');
+    const pairs: ConstructorParameters<typeof Retarget>[3] = [
+      { bone: 'spine05', driver: this.upper, share: 0.25 }, { bone: 'spine04', driver: this.upper, share: 0.5 },
+      { bone: 'spine03', driver: this.upper, share: 0.75 }, { bone: 'spine02', driver: this.upper },
+      { bone: 'head', driver: this.head },
+    ];
+    this.legs.forEach((l, i) => {
+      const x = side(i === 0 ? -1 : 1);
+      pairs.push({ bone: `upperleg01${x}`, driver: l.hip, tip: `lowerleg01${x}`, driverTip: l.knee });
+      pairs.push({ bone: `lowerleg01${x}`, driver: l.knee, tip: `foot${x}`, driverTip: l.ankle });
+      pairs.push({ bone: `foot${x}`, driver: l.ankle });
+    });
+    for (const a of this.arms) {
+      const x = side(a.side);
+      pairs.push({ bone: `upperarm01${x}`, driver: a.shoulder, tip: `lowerarm01${x}`, driverTip: a.elbow });
+      pairs.push({ bone: `lowerarm01${x}`, driver: a.elbow, tip: `wrist${x}`, driverTip: a.wrist });
+      pairs.push({ bone: `wrist${x}`, driver: a.wrist });
+    }
+    this.retarget = new Retarget(this.body, model, rest, pairs);
+    for (const m of this.builtIn) m.visible = false;
+    // hat, tools and anything held move onto the rigged head and hands
+    const bones = new Map<string, THREE.Object3D>();
+    model.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name, o); });
+    const bodyInv = this.body.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const holder = (boneName: string, driver: THREE.Object3D) => {
+      const bone = bones.get(boneName);
+      if (!bone) return null;
+      const h = new THREE.Group();
+      const boneRest = bodyInv.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+      h.quaternion.copy(boneRest.invert().multiply(rest.get(driver)!.q));
+      bone.add(h);
+      return h;
+    };
+    const head = holder('head', this.head);
+    if (head) {
+      head.position.set(0, 0, 0);
+      const hatGroup = new THREE.Group();
+      hatGroup.position.set(0, -0.015, -0.015);
+      head.add(hatGroup);
+      for (const m of this.hatParts) { m.visible = true; hatGroup.add(m); }
+    }
+    for (const a of this.arms) {
+      const grip = a.side === 1 ? this.hand : this.leftHand;
+      const h = holder(`wrist${side(a.side)}`, a.wrist);
+      if (h) h.add(grip);
+    }
+    this.model = model;
+    this.retarget.sync();
   }
 
   /**
@@ -414,6 +532,10 @@ export class Avatar {
     this.body.position.y = this.bob;
     this.body.rotation.x = -0.04 * this.blend * Math.min(1, speed / 2);
     this.pose(dt);
+    if (this.retarget) {
+      this.root.updateMatrixWorld(true);
+      this.retarget.sync();
+    }
     return planted;
   }
 

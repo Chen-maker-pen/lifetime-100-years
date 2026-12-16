@@ -74,3 +74,33 @@ button { cursor: pointer; }
   #minimap { width: 120px; height: 120px; bottom: 96px; }
   .place { top: 54px; }
 }
+
+/* Shared by every chapter: money, clock and time wallet pills; the Activities card and the bag. */
+.pill svg { width: 18px; height: 18px; fill: var(--gold); }
+.pill.kyat, .pill.wallet { font-size: 1.05rem; }
+.pill.clock { font-size: 1.05rem; }
+.pill.wallet .label { font: 600 .62rem system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+
+.side {
+  position: fixed; top: 58px; right: 16px; width: min(300px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+.side section {
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px;
+  box-shadow: 0 6px 18px #0005;
+}
+.side h2 { margin: 0 0 6px; font: 700 .66rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #f0cf86; }
+.activities p { margin: 0; }
+#step-my { font-size: 1.05rem; line-height: 1.55; font-weight: 600; }
+#step-en { font-size: .78rem; opacity: .75; margin-top: 2px; }
+.activities.flash, #bag.flash { animation: flash .9s ease; }
+@keyframes flash { 0% { border-color: #ffe2a0; box-shadow: 0 0 0 3px #ffd27a55; } 100% { border-color: var(--edge); box-shadow: 0 6px 18px #0005; } }
+#bag { pointer-events: auto; }
+#bag h2 button { all: unset; cursor: pointer; }
+#bag h2 kbd { font-size: .6rem; padding: 0 4px; margin-left: 4px; }
+#bag ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#bag li { display: grid; grid-template-columns: 64px 1fr; column-gap: 8px; font-size: .86rem; }
+#bag li .n { grid-row: span 2; color: #ffe2a0; font-variant-numeric: tabular-nums; }
+#bag li .en { font-size: .7rem; opacity: .65; }
+#bag li.empty { display: block; opacity: .6; font-size: .8rem; }
+#bag.collapsed ul { display: none; }

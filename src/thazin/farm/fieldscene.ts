@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { addObstacle, setObstacle } from '../physics';
 import { groundHeight } from '../terrain';
 import { Avatar } from '../avatar';
+import { LOOKS } from '../looks';
 import { clumpGeometry, swaying, type World } from '../world';
 import { LOOSE } from './layout';
 import { hillCount, ownStage, rowLine, planted } from './chapter';
@@ -177,7 +178,7 @@ export class ChapterScene {
     }
 
     // U Ba Hla, older, by his gate; a neighbour who comes to look at the field
-    this.bahla = new Avatar({ outfit: 'longyi', shirt: '#e6e0cf', longyi: '#4b3a2c', old: true });
+    this.bahla = new Avatar(LOOKS.elder);
     this.neighbour = new Avatar({ outfit: 'longyi', shirt: '#b5654a', longyi: '#2f4a3a' });
     for (const a of [this.bahla, this.neighbour]) {
       a.update(0.1, 0, 0, false);

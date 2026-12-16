@@ -1,33 +1,6 @@
 /* Farming HUD, on top of the street slice's styles (thazin.css). */
 .farm .hud-top { gap: 10px; }
-.farm .pill svg { width: 18px; height: 18px; fill: var(--gold); }
-.farm .pill.kyat, .farm .pill.wallet { font-size: 1.05rem; }
-.farm .pill.clock { font-size: 1.05rem; }
-.farm .pill.wallet .label { font: 600 .62rem system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
 
-.side {
-  position: fixed; top: 58px; right: 16px; width: min(300px, calc(100vw - 32px));
-  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
-}
-.side section {
-  background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px;
-  box-shadow: 0 6px 18px #0005;
-}
-.side h2 { margin: 0 0 6px; font: 700 .66rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #f0cf86; }
-.activities p { margin: 0; }
-#step-my { font-size: 1.05rem; line-height: 1.55; font-weight: 600; }
-#step-en { font-size: .78rem; opacity: .75; margin-top: 2px; }
-.activities.flash, #bag.flash { animation: flash .9s ease; }
-@keyframes flash { 0% { border-color: #ffe2a0; box-shadow: 0 0 0 3px #ffd27a55; } 100% { border-color: var(--edge); box-shadow: 0 6px 18px #0005; } }
-#bag { pointer-events: auto; }
-#bag h2 button { all: unset; cursor: pointer; }
-#bag h2 kbd { font-size: .6rem; padding: 0 4px; margin-left: 4px; }
-#bag ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-#bag li { display: grid; grid-template-columns: 64px 1fr; column-gap: 8px; font-size: .86rem; }
-#bag li .n { grid-row: span 2; color: #ffe2a0; font-variant-numeric: tabular-nums; }
-#bag li .en { font-size: .7rem; opacity: .65; }
-#bag li.empty { display: block; opacity: .6; font-size: .8rem; }
-#bag.collapsed ul { display: none; }
 
 #toasts { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .toast { padding: 8px 14px; border-radius: 8px; background: var(--panel); border: 1px solid #ffffff30; max-width: 80vw; text-align: center; transition: opacity .5s, transform .5s; }
@@ -116,3 +89,12 @@
 @media (max-width: 700px) {
   #toolbar { top: auto; bottom: 150px; transform: none; grid-auto-flow: column; }
 }
+
+/* Chapter 3 link */
+#to-mandalay, #dev a { color: inherit; text-decoration: none; border: 1px solid #ffffff45; background: #2c3a30; padding: 2px 6px; border-radius: 4px; }
+
+/* hover tag: what the mouse is on, and what can be done with it now */
+.hover-tag { position: fixed; z-index: 30; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: #0f1a14e8; border: 1px solid #ffd27a55; display: grid; gap: 2px; max-width: 280px; color: #f4ecd8; font: 500 13px/1.35 system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif; }
+.hover-tag[hidden] { display: none; }
+.hover-tag b { font-size: .9rem; color: #ffe2a0; }
+.hover-tag span { font-size: .75rem; opacity: .85; }

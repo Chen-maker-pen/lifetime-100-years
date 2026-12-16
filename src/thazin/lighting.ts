@@ -3,6 +3,13 @@ import * as THREE from 'three';
 export type LightName = 'day' | 'sunset' | 'night';
 export const LIGHTS: LightName[] = ['day', 'sunset', 'night'];
 
+/** The light for a clock hour, the same in every chapter. */
+export function lightFor(hour: number): LightName {
+  if (hour >= 19.3 || hour < 5.2) return 'night';
+  if (hour >= 17.2 || hour < 6.6) return 'sunset';
+  return 'day';
+}
+
 interface Preset {
   elevation: number; azimuth: number;
   sun: string; sunIntensity: number;
@@ -20,13 +27,13 @@ const PRESETS: Record<LightName, Preset> = {
     elevation: 58, azimuth: -25, sun: '#fff1dc', sunIntensity: 3.1,
     hemiSky: '#c3dbf2', hemiGround: '#7a6a48', hemiIntensity: 1.05,
     skyTop: '#3f7ac0', skyHorizon: '#cfe2ee', skyBottom: '#9fb39a', glow: 0.35, disc: 0.6, clouds: '#ffffff', cloudAmount: 0.55,
-    fog: '#c6d8e2', fogDensity: 0.0042, exposure: 1.0, environment: 0.75, lanterns: 0, water: '#4f6460',
+    fog: '#c6d8e2', fogDensity: 0.0026, exposure: 1.0, environment: 0.75, lanterns: 0, water: '#4f6460',
   },
   sunset: {
     elevation: 7, azimuth: -18, sun: '#ffa25a', sunIntensity: 2.7,
     hemiSky: '#f0b48a', hemiGround: '#4d3a26', hemiIntensity: 0.72,
     skyTop: '#55709f', skyHorizon: '#ffb070', skyBottom: '#6d5a44', glow: 1.25, disc: 3.5, clouds: '#ff9e6a', cloudAmount: 0.7,
-    fog: '#d9a07a', fogDensity: 0.0062, exposure: 1.08, environment: 0.95, lanterns: 0.35, water: '#5b5048',
+    fog: '#d9a07a', fogDensity: 0.0042, exposure: 1.08, environment: 0.95, lanterns: 0.35, water: '#5b5048',
   },
   night: {
     elevation: 38, azimuth: 150, sun: '#9fb6ff', sunIntensity: 0.38,

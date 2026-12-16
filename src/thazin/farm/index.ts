@@ -1,6 +1,6 @@
 import type { EngineContext, Extension } from '../engine';
 import type { Work as Pose } from '../avatar';
-import type { LightName } from '../lighting';
+import { lightFor, type LightName } from '../lighting';
 import { FARM_START, PLACES, TARGETS, type Target, type TargetId } from './layout';
 import { actionFor, apply, advance, check, currentStep, hourOf, type Command } from './logic';
 import { REAL_SECONDS_PER_GAME_MINUTE, SHOP, WORK_SECONDS } from './rules';
@@ -32,11 +32,6 @@ const POSES: Record<Command['type'], Pose> = {
   post: 'push', floor: 'bend', sleep: 'none', advance: 'none',
 };
 
-function lightFor(hour: number): LightName {
-  if (hour >= 19.3 || hour < 5.2) return 'night';
-  if (hour >= 17.2 || hour < 6.6) return 'sunset';
-  return 'day';
-}
 
 /** Distance from the player to a target (a segment for plot rows). */
 function distance(t: Target, x: number, z: number) {

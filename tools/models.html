@@ -1,0 +1,20 @@
+<!doctype html><html><body style="margin:0"><script type="module">
+// Model check page: the Blender crowd figures and trees side by side.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.background=new THREE.Color('#a9c3d8');
+s.add(new THREE.HemisphereLight('#fff','#543',1.4)); const d=new THREE.DirectionalLight('#fff',2.6); d.position.set(-4,8,6); s.add(d);
+s.add(new THREE.Mesh(new THREE.PlaneGeometry(90,90).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({color:'#8a7a55'})));
+const names = (q.get('m') ?? 'crowd-stand-man,crowd-stand-woman,crowd-sit-man,crowd-sit-woman').split(',');
+const gap = +(q.get('gap') ?? 1);
+const cam=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,0.1,200);
+const dist = +(q.get('dist') ?? 4.5), cy = +(q.get('y') ?? 0.8);
+cam.position.set(+(q.get('cx') ?? 1.5), cy + 0.3, dist); cam.lookAt(0, cy, 0);
+const L=new GLTFLoader(); let x=-(names.length-1)/2*gap;
+for (const n of names) { const g=await L.loadAsync('/public/models/'+n+'.glb'); g.scene.position.x=x; g.scene.rotation.y=+(q.get('ry')??0); x+=gap; s.add(g.scene);
+  g.scene.traverse(o=>{ if(o.isMesh && o.material.map && o.name.startsWith('Leaves')) { o.material.alphaTest=0.5; o.material.transparent=false; o.material.side=THREE.DoubleSide; const g=o.geometry; g.computeBoundingBox(); const c=g.boundingBox.getCenter(new THREE.Vector3()); c.y-= (g.boundingBox.max.y-g.boundingBox.min.y)*0.3; const P=g.attributes.position, N=g.attributes.normal, v=new THREE.Vector3(); for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P,i).sub(c).normalize(); N.setXYZ(i,v.x,v.y,v.z);} N.needsUpdate=true; } }); }
+r.render(s,cam);
+</script></body></html>

@@ -1,0 +1,1769 @@
+import * as THREE from 'three';
+import { Avatar, type Look } from '../thazin/avatar';
+import { makePeople } from './people';
+import { Cart, CART, Ox } from '../thazin/farm/rigs';
+import { advance } from '../thazin/farm/logic';
+import { loadPlayer, loadVillage, LOCAL_PLAYER, save } from '../thazin/farm/save';
+import type { PlayerState, VillageState } from '../thazin/farm/state';
+import type { TripSound } from './audio';
+import {
+  FARES, GHAT_DRIVERS, ETA, PLANK_PRICE, PYI_PER_SACK, PYI_TRIP, STATION_DRIVERS, KG_PER_PYI,
+  askBetter, counterOptions, netOf, nextDeparture, offer, openHaggle, openSale, saleTotal, surpriseFee, tripFare, villageValue,
+  type Driver, type Haggle, type Line, type Route, type Sale,
+} from './deal';
+import {
+  along, BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, dist, FOREST_HALT, groundHeight, pathLength, SPOT, TRISHAW_FROM_GHAT,
+  TRISHAW_FROM_STATION, WALK_GHAT_TO_SCALE, type P2,
+} from './layout';
+import { drawMap } from './mapdraw';
+import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
+import { Bus, Ferry, makeCar, makeSack, Trishaw } from './vehicles';
+import type { TripWorld } from './world';
+
+// "Two Sacks to Mandalay" (မြို့တက်တဲ့ ဆန်နှစ်အိတ်). The player's own two
+// sacks of rice go from the village mill by ox cart to the bus stop or the
+// ghat, by bus over the South Bridge or by ferry straight across, by trishaw
+// or on the shoulder to Daw Myint's brokerage, where the player haggles and
+// sells. Every step is click-to-act: hover names a thing and its state, a
+// click lists what can be done now, and the character goes and does it.
+
+export interface Walker { x: number; z: number; y: number; heading: number; vx: number; vz: number; }
+
+export interface ChapterEnv {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  world: TripWorld;
+  sound: TripSound;
+  ui: TripUI;
+  me: Avatar;
+  player: Walker;
+  dev: boolean;
+  params: URLSearchParams;
+  setPose(x: number, z: number, heading: number): void;
+}
+
+export type CameraMode =
+  | { kind: 'follow'; lift?: number; distance?: number }
+  | { kind: 'eye'; pos: THREE.Vector3; yaw: number; pitch: number };
+
+type SackAt =
+  | { on: 'mill' } | { on: 'carried' } | { on: 'cart' } | { on: 'bus' } | { on: 'boat' } | { on: 'trishaw' }
+  | { on: 'ground'; x: number; z: number; h: number } | { on: 'scale' } | { on: 'sold' };
+
+interface Sack { n: number; at: SackAt; mesh: THREE.Group; }
+
+interface Step {
+  label: string;
+  at?: () => P2 | null;
+  reach?: number;
+  /** Hold here until this is true. */
+  wait?: () => boolean;
+  run?: () => Step[] | void;
+}
+
+interface Choice extends MenuItem { go?: () => void; }
+
+interface Thing {
+  id: string;
+  pos(): THREE.Vector3 | null;
+  r: number;
+  name(): string;
+  state(): string;
+  menu(): Choice[];
+}
+
+interface Beat {
+  who: string;
+  my: string;
+  en: string;
+  choices?: (DialogChoice & { then?: (input?: string) => void })[];
+  input?: string;
+}
+
+type Phase =
+  | 'missing' | 'intro' | 'load' | 'route' | 'lead'
+  | 'busWait' | 'busLoad' | 'busBoard' | 'busPay' | 'busSeat' | 'busRide' | 'busArrived' | 'busUnload'
+  | 'ghat' | 'boatLoad' | 'boatBoard' | 'boatWait' | 'crossing' | 'boatUnload' | 'cityGhat'
+  | 'trishawAsk' | 'trishawLoad' | 'trishawSit' | 'trishawRide' | 'toScale' | 'broker' | 'sold' | 'free' | 'end';
+
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const fwd = (h: number) => ({ x: -Math.sin(h), z: -Math.cos(h) });
+const lerpAngle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+const NAME_KEY = 'lifetime.v1.trip.name';
+const TRIP_KEY = 'lifetime.v1.trip.solo';
+
+function readName() {
+  try { return localStorage.getItem(NAME_KEY) || 'ချစ်'; } catch { return 'ချစ်'; }
+}
+
+export function createChapter(env: ChapterEnv) {
+  const { scene, camera, world, sound, ui, me, player: p } = env;
+  const dev = env.dev;
+  const tmp = v3();
+
+  // -----------------------------------------------------------------------
+  // Save: the rice comes from the farm save; money goes back to it.
+  const startPose = { x: SPOT.cart.x - 3, z: SPOT.cart.z - 3, y: 0, heading: 0 };
+  let farmer: PlayerState | null = loadPlayer(LOCAL_PLAYER, startPose);
+  let village: VillageState | null = loadVillage('thazin');
+  const pyiHeld = () => (farmer?.bag.rice ?? 0) + (village?.cart.load.rice ?? 0);
+  let test = false;
+  let money = farmer?.kyat ?? 0;
+  let minutes = 0;
+  let timeScale = 1;
+  let name = readName();
+
+  function startMinutes() {
+    const base = village?.minutes ?? 3 * 1440 + 7 * 60 + 30;
+    const h = (base % 1440) / 60;
+    if (h >= 6.5 && h <= 14) return base;
+    return Math.floor(base / 1440) * 1440 + (h > 14 ? 1440 : 0) + 7 * 60 + 30;
+  }
+  minutes = startMinutes();
+  const tripStart = minutes;
+
+  // -----------------------------------------------------------------------
+  // People
+  const people: Avatar[] = [];
+  function person(look: Look, x: number, z: number, heading: number, female = false) {
+    const a = new Avatar(female ? { ...look, model: 'woman' } : look);
+    a.root.position.set(x, world.surface(x, z), z);
+    a.root.rotation.y = heading;
+    if (female) {
+      // the rigged woman wears her hair in a bun; a flower goes in it
+      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), new THREE.MeshStandardMaterial({ color: '#ffd23f' }));
+      flower.position.set(0.06, 0.12, 0.12);
+      a.head.add(flower);
+    }
+    scene.add(a.root);
+    people.push(a);
+    return a;
+  }
+  const utun = person({ outfit: 'longyi', old: true, shirt: '#efe6d2', longyi: '#5a4632' }, SPOT.utun.x, SPOT.utun.z, -Math.PI / 2 - 0.4);
+  const bahla = person({ outfit: 'longyi', old: true, hat: true, shirt: '#d8cdb4', longyi: '#3e4f3a' }, SPOT.bahla.x, SPOT.bahla.z, Math.PI * 0.85);
+  const busDriver = person({ outfit: 'longyi', shirt: '#f4f4f0', longyi: '#2a3a5a' }, 0, 0, 0);
+  const passenger = person({ outfit: 'longyi', shirt: '#a8c0d8', longyi: '#6a4a3a', old: true }, 0, 0, 0);
+  const boatman = person({ outfit: 'longyi', hat: true, shirt: '#c9d2c0', longyi: '#4a3a5a' }, SPOT.boatman.x, SPOT.boatman.z, Math.PI / 2);
+  const dawMyint = person({ outfit: 'longyi', shirt: '#f3e2ea', longyi: '#7a2a4a', skin: '#9a6440' }, SPOT.dawmyint.x, SPOT.dawmyint.z, Math.PI * 0.75, true);
+  busDriver.work = 'sit';
+  passenger.work = 'sit';
+
+  // -----------------------------------------------------------------------
+  // Cart and oxen
+  const cart = new Cart(world.materials);
+  scene.add(cart.root);
+  const oxen = [new Ox(), new Ox('#cfc6b4')];
+  for (const o of oxen) scene.add(o.root);
+  const cartState = { x: SPOT.cart.x, z: SPOT.cart.z, heading: along(CART_TO_BUS, 0.1).heading, path: null as P2[] | null, s: 0, speed: 0 };
+  const cartSlots = [v3(-0.25, 1.24, 0.35), v3(0.25, 1.24, 0.35)];
+
+  function cartPoints() {
+    const f = fwd(cartState.heading);
+    const px = -f.z;
+    const pz = f.x;
+    const c = cartState;
+    return {
+      rear: { x: c.x - f.x * (CART.rear + 0.6), z: c.z - f.z * (CART.rear + 0.6) },
+      oxen: [-1, 1].map((s) => ({ x: c.x + f.x * CART.oxen + px * 0.45 * s, z: c.z + f.z * CART.oxen + pz * 0.45 * s })),
+      lead: { x: c.x + f.x * (CART.oxen + 0.4) + px * 1.25, z: c.z + f.z * (CART.oxen + 0.4) + pz * 1.25 },
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Vehicles
+  const bus = new Bus();
+  scene.add(bus.root);
+  const parkedBus = new Bus('#c9372c', '#f1c232');
+  parkedBus.root.position.set(SPOT.busStation.x + 7, groundHeight(SPOT.busStation.x, SPOT.busStation.z), SPOT.busStation.z + 1.5);
+  parkedBus.root.rotation.y = -Math.PI / 2;
+  scene.add(parkedBus.root);
+  // seated passengers (the Blender villagers' still sitting copies) and the driver
+  bus.root.add(makePeople([0, 3, 9, 10].map((n, i) => {
+    const seat = bus.seats[n];
+    return { x: seat.x, y: seat.y - 0.47, z: seat.z, heading: 0, sit: true, woman: i % 2 === 1 };
+  })));
+  bus.root.add(busDriver.root);
+  busDriver.root.position.copy(bus.driverSeat).setY(bus.driverSeat.y - 0.08);
+  busDriver.root.rotation.y = 0;
+  const PASSENGER_SEAT = 5;
+  bus.root.add(passenger.root);
+  passenger.root.position.copy(bus.seats[PASSENGER_SEAT]).setY(bus.seats[PASSENGER_SEAT].y - 0.05);
+
+  const routeLen: number[] = [0];
+  for (let i = 1; i < BUS_ROUTE.length; i++) routeLen.push(routeLen[i - 1] + dist(BUS_ROUTE[i - 1], BUS_ROUTE[i]));
+  const ROUTE_TOTAL = routeLen[routeLen.length - 1];
+  const STOP_S = routeLen[1];
+  const HALT_S = routeLen[FOREST_HALT];
+  const END_S = ROUTE_TOTAL - 6;
+  const BRIDGE_S0 = routeLen[BUS_ROUTE.findIndex((q) => q.y === BRIDGE.y)];
+  const busState = {
+    s: -1, v: 0, mode: 'away' as 'away' | 'arriving' | 'stopped' | 'driving' | 'halt' | 'terminal',
+    due: 0, halted: 0, leaveAt: 0, stopTimer: 0,
+  };
+
+  const ferry = new Ferry();
+  scene.add(ferry.root);
+  ferry.root.add(boatman.root);
+  boatman.root.position.copy(ferry.helm);
+  boatman.root.rotation.y = 0;
+  const ferryState = { x: SPOT.ferryVillage.x, v: 0, side: 'village' as 'village' | 'city', mode: 'moored' as 'moored' | 'crossing', due: 0, idleTimer: 8, mine: false };
+  const FERRY_X = { village: SPOT.ferryVillage.x, city: SPOT.ferryCity.x };
+  // two villagers riding the ferry, sitting on the benches
+  ferry.root.add(makePeople([
+    { x: -0.5, y: 0.43, z: -2.6, heading: 0, sit: true, woman: true },
+    { x: 0.5, y: 0.43, z: 3.6, heading: 0, sit: true, hat: true },
+  ]));
+
+  interface Rickshaw { driver: Driver; t: Trishaw; who: Avatar; home: { x: number; z: number; heading: number }; refused: boolean; }
+  const rickshaws: Rickshaw[] = [];
+  const addRickshaw = (d: Driver, home: { x: number; z: number; heading: number }) => {
+    const t = new Trishaw(d.color);
+    t.root.position.set(home.x, groundHeight(home.x, home.z), home.z);
+    t.root.rotation.y = home.heading;
+    scene.add(t.root);
+    const who = person({ outfit: 'longyi', ...d.look }, 0, 0, 0);
+    t.root.add(who.root);
+    who.root.position.copy(t.saddle).setY(t.saddle.y - 0.12);
+    who.work = 'sit';
+    rickshaws.push({ driver: d, t, who, home, refused: false });
+  };
+  STATION_DRIVERS.forEach((d, i) => addRickshaw(d, SPOT.stationTrishaws[i]));
+  GHAT_DRIVERS.forEach((d, i) => addRickshaw(d, SPOT.ghatTrishaws[i]));
+  let hired: Rickshaw | null = null;
+  const tState = { path: null as P2[] | null, s: 0, v: 0 };
+
+  // town traffic: two cars up and down Merchant Street and the station road
+  const merchant = [{ x: 70, z: 6 }, { x: 232, z: 6 }];
+  const stationRd = [{ x: 120, z: 50 }, { x: 120, z: 6 }, { x: 236, z: 2 }];
+  const palaceRd = [{ x: 150, z: 4 }, { x: 150, z: -60 }, { x: 238, z: -60 }, { x: 238, z: 4 }];
+  const highway = BUS_ROUTE.slice(2);
+  const cars = [
+    { g: makeCar('#c9372c'), path: merchant, s: 0, v: 7, dir: 1 },
+    { g: makeCar('#e8e2d0', 'van'), path: stationRd, s: 40, v: 6, dir: 1 },
+    { g: makeCar('#2f5f8a', 'pickup'), path: merchant, s: 90, v: 6, dir: -1 },
+    { g: makeCar('#b03a2e', 'bike'), path: merchant, s: 40, v: 8, dir: 1 },
+    { g: makeCar('#1f1f1f', 'bike'), path: stationRd, s: 10, v: 7.5, dir: -1 },
+    { g: makeCar('#e0c040', 'bike'), path: palaceRd, s: 30, v: 8, dir: 1 },
+    { g: makeCar('#f2f2ee', 'sedan'), path: palaceRd, s: 120, v: 7, dir: -1 },
+    { g: makeCar('#5a6a3a', 'pickup'), path: highway, s: 300, v: 13, dir: -1 },
+    { g: makeCar('#8a2a2a', 'pickup'), path: highway, s: 900, v: 12, dir: 1 },
+    { g: makeCar('#d8d2c4', 'van'), path: highway, s: 1400, v: 14, dir: -1 },
+    { g: makeCar('#3a3a8a', 'bike'), path: highway, s: 600, v: 11, dir: 1 },
+    { g: makeCar('#202020', 'bike'), path: highway, s: 1100, v: 10, dir: -1 },
+  ];
+  for (const c of cars) scene.add(c.g);
+
+  // -----------------------------------------------------------------------
+  // The two sacks
+  const sacks: Sack[] = [0, 1].map((n) => {
+    const mesh = makeSack(name, n + 1);
+    scene.add(mesh);
+    return { n, at: { on: 'mill' } as SackAt, mesh };
+  });
+  function relabel() {
+    sacks.forEach((s) => {
+      const m = makeSack(name, s.n + 1);
+      scene.remove(s.mesh);
+      scene.add(m);
+      s.mesh = m;
+    });
+  }
+  const carried = () => sacks.find((s) => s.at.on === 'carried') ?? null;
+  const count = (on: SackAt['on']) => sacks.filter((s) => s.at.on === on).length;
+  const sampleCup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.08, 12), new THREE.MeshStandardMaterial({ color: '#e8e0cc', roughness: 0.5 }));
+  sampleCup.visible = false;
+  me.leftHand.add(sampleCup);
+  const purse = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 0.8, 0.6), new THREE.MeshStandardMaterial({ color: '#7a4a2a', roughness: 0.8 }));
+  purse.visible = false;
+  me.hand.add(purse);
+
+  function placeSacks() {
+    sacks.forEach((s, i) => {
+      const m = s.mesh;
+      m.visible = s.at.on !== 'sold';
+      const a = s.at;
+      switch (a.on) {
+        case 'mill': m.position.set(SPOT.sacks[i].x, world.surface(SPOT.sacks[i].x, SPOT.sacks[i].z) + 0.2, SPOT.sacks[i].z); m.rotation.set(0, 0.3 + i * 0.4, 0); break;
+        case 'carried': me.root.localToWorld(m.position.set(0.2, 1.62, 0.02)); m.rotation.set(0, me.root.rotation.y + Math.PI / 2, 0); break;
+        case 'cart': cart.root.localToWorld(m.position.copy(cartSlots[i])); m.rotation.set(0, cartState.heading + Math.PI / 2, 0); break;
+        case 'bus': bus.root.localToWorld(m.position.copy(bus.cargo[i])); m.rotation.set(0, bus.root.rotation.y, 0); break;
+        case 'boat': ferry.root.localToWorld(m.position.copy(ferry.cargo[i])); m.rotation.set(0, ferry.root.rotation.y, 0); break;
+        case 'trishaw': if (hired) { hired.t.root.localToWorld(m.position.copy(hired.t.rack[i])); m.rotation.set(0, hired.t.root.rotation.y, 0); } break;
+        case 'ground': m.position.set(a.x, world.surface(a.x, a.z) + 0.2, a.z); m.rotation.set(0, a.h, 0); break;
+        case 'scale': m.position.set(SPOT.scale.x + (i ? 0.25 : -0.25), world.surface(SPOT.scale.x, SPOT.scale.z) + 0.38 + i * 0.05, SPOT.scale.z); m.rotation.set(0, 0.2 * i, 0); break;
+        case 'sold': break;
+      }
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Story state
+  let phase: Phase = 'intro';
+  let route: Route | null = null;
+  let ledger: Line[] = [];
+  let haggle: Haggle | null = null;
+  let sale: Sale | null = null;
+  let sampleShown = false;
+  let boughtPlank = false;
+  let plan: Step[] = [];
+  let planLabel = '';
+  let stuck = 0;
+  let lastD = Infinity;
+  let nudge = 0;
+  let side = 1;
+  type Ride = { kind: 'bus' | 'boat' | 'trishaw' | 'cart'; local: THREE.Vector3; sit: boolean; yaw: number };
+  let ride: Ride | null = null;
+  let getOff = false;
+  let beats: Beat[] = [];
+  let subs: { who: string; my: string; en: string; t: number }[] = [];
+  let subT = 0;
+  const said = new Set<string>();
+  let lookYaw = 0;
+  let lookPitch = 0;
+  let mapBig = false;
+  let fadeTimer = 0;
+  let endCard = false;
+
+  const pay = (amount: number, line: Omit<Line, 'amount'>) => {
+    money -= amount;
+    ledger.push({ ...line, amount: -amount });
+    sound.coins();
+    ui.toast(`−${kyat(amount)} · ${line.my}`, true);
+  };
+
+  // -----------------------------------------------------------------------
+  // Dialogs and subtitles
+
+  function say(...list: Beat[]) {
+    beats.push(...list);
+    showBeat();
+  }
+
+  function sayNow(...list: Beat[]) {
+    beats.unshift(...list);
+    showBeat();
+  }
+
+  function showBeat() {
+    const b = beats[0];
+    if (!b) { ui.dialog(null); return; }
+    ui.dialog({
+      who: b.who, my: b.my, en: b.en, input: b.input,
+      choices: b.choices ?? [{ my: 'ဆက်ရန်', en: 'Continue' }],
+    });
+  }
+
+  function choose(i: number, input?: string) {
+    const b = beats[0];
+    if (!b) return;
+    const c = b.choices?.[i];
+    if (b.choices && !c) return;
+    if (c?.disabled) return;
+    beats.shift();
+    c?.then?.(input);
+    showBeat();
+  }
+  ui.onChoice = choose;
+
+  function sub(who: string, my: string, en: string, t = 5) {
+    subs.push({ who, my, en, t });
+  }
+
+  // -----------------------------------------------------------------------
+  // Plans: the character walks and does each step
+
+  const go = (label: string, at: () => P2 | null, reach = 0.6, run?: Step['run']): Step => ({ label, at, reach, run });
+  /** Onto the village jetty from the bank first, so nobody walks into the river. */
+  const viaJetty = (): Step[] => (p.x < SPOT.villageJetty.x0 + 0.5 || Math.abs(p.z) > 1.4 ? [go('ဆိပ်ခံဆီ / To the jetty', () => ({ x: SPOT.villageJetty.x0 - 1, z: 0.2 }), 0.6), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x0 + 1, z: 0.2 }), 0.6)] : []);
+  const pos = () => ({ x: p.x, z: p.z });
+
+  function startPlan(label: string, steps: Step[]) {
+    plan = steps;
+    planLabel = label;
+    stuck = 0;
+    lastD = Infinity;
+  }
+
+  function cancelPlan(note = true) {
+    if (!plan.length) return;
+    plan = [];
+    if (note) ui.toast('ရပ်လိုက်ပြီ · Stopped', true);
+  }
+
+  function face(t: P2) {
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    if (Math.hypot(dx, dz) > 0.1) p.heading = Math.atan2(-dx, -dz);
+  }
+
+  function pickSack(s: Sack) {
+    if (carried()) return;
+    s.at = { on: 'carried' };
+    me.hold = 'shoulder';
+    sound.thud(0.4);
+  }
+
+  function putSack(s: Sack, at: SackAt) {
+    s.at = at;
+    me.hold = 'none';
+    sound.sackDown();
+  }
+
+  /** Walk to a sack, lift it, carry it somewhere and set it down. */
+  function carryPlan(s: Sack, from: () => P2 | null, to: () => P2 | null, put: () => SackAt, label: string, via: P2[] = []): Step[] {
+    return [
+      go('အိတ်ဆီ / To the sack', from, 0.9, () => { if (!carried()) pickSack(s); }),
+      ...via.map((v) => go(label, () => v, 1.2)),
+      go(label, to, 0.7, () => { if (s.at.on === 'carried') { const at = to(); if (at) face(at); putSack(s, put()); } }),
+    ];
+  }
+
+  function sackSpot(s: Sack): P2 | null {
+    const m = s.mesh.position;
+    if (s.at.on === 'cart') return cartPoints().rear;
+    if (s.at.on === 'bus') return bus.root.localToWorld(tmp.copy(bus.rearKerb));
+    if (s.at.on === 'boat') return { x: ferryState.side === 'village' ? SPOT.villageJetty.x1 - 0.5 : SPOT.cityJetty.x0 + 0.5, z: 0.6 };
+    if (s.at.on === 'trishaw' && hired) return hired.t.root.localToWorld(tmp.set(0.95, 0, 1.4));
+    return { x: m.x, z: m.z + 0.4 };
+  }
+
+  function updatePlan(dt: number) {
+    if (!plan.length || beats.length || ride) return false;
+    const step = plan[0];
+    const at = step.at?.() ?? null;
+    if (at && dist(at, pos()) > (step.reach ?? 0.6)) {
+      // walk
+      const d = dist(at, pos());
+      const speed = (carried() ? 1.7 : 2.2) * timeWalk();
+      let dx = (at.x - p.x) / d;
+      let dz = (at.z - p.z) / d;
+      if (nudge > 0) { nudge -= dt; [dx, dz] = [-dz * side, dx * side]; }
+      const len = Math.min(d, speed * dt);
+      const nx = p.x + dx * len;
+      const nz = p.z + dz * len;
+      // standing somewhere blocked (a door step, a jetty edge): step out freely
+      const free = !world.walkable(p.x, p.z, p.y);
+      if (free || world.walkable(nx, p.z, p.y)) p.x = nx;
+      if (free || world.walkable(p.x, nz, p.y)) p.z = nz;
+      p.vx = dx * speed;
+      p.vz = dz * speed;
+      const want = Math.atan2(-dx, -dz);
+      p.heading = lerpAngle(p.heading, want, Math.min(1, dt * 10));
+      const after = dist(at, pos());
+      if (after > lastD - speed * dt * 0.25) stuck += dt; else stuck = Math.max(0, stuck - dt);
+      lastD = after;
+      if (stuck > 0.7 && nudge <= 0) { nudge = 0.6; side = -side; }
+      if (stuck > 5) { cancelPlan(false); ui.toast('လမ်းပိတ်နေတယ် · Can’t get there. Walk closer and try again', false); }
+      return true;
+    }
+    if (step.wait && !step.wait()) return false;
+    plan.shift();
+    stuck = 0;
+    lastD = Infinity;
+    p.vx = p.vz = 0;
+    const more = step.run?.();
+    if (more && more.length) plan.unshift(...more);
+    return false;
+  }
+  const timeWalk = () => 1;
+
+  // -----------------------------------------------------------------------
+  // Sitting on and leaving vehicles
+
+  function board(kind: Ride['kind'], local: THREE.Vector3, sit: boolean, yaw = 0) {
+    ride = { kind, local: local.clone(), sit, yaw };
+    me.work = sit ? 'sit' : 'none';
+    me.hold = 'none';
+    lookYaw = 0;
+    lookPitch = 0;
+  }
+
+  function leave(x: number, z: number, heading: number) {
+    ride = null;
+    me.work = 'none';
+    env.setPose(x, z, heading);
+  }
+
+  function rideRoot() {
+    if (!ride) return null;
+    return ride.kind === 'bus' ? bus.root : ride.kind === 'boat' ? ferry.root : ride.kind === 'trishaw' ? hired?.t.root ?? null : cart.root;
+  }
+
+  // -----------------------------------------------------------------------
+  // The beats of the chapter
+
+  function intro() {
+    phase = 'intro';
+    say(
+      { who: 'ဦးထွန်း · U Tun, the miller', my: 'ဆန်ဖြူ နှစ်အိတ် ချိန်ပြီးပြီ။ တစ်အိတ်ကို ၁၈ ပြည်စီ။ အိတ်ပေါ်မှာ နာမည် ရေးပေးမယ်။ ဘယ်လို ရေးမလဲ။',
+        en: 'Two bags of white rice, weighed: 18 pyi each. I’ll write your name on them. What name?', input: name,
+        choices: [{ my: 'ဒီနာမည် ရေးပါ', en: 'Write this name', then: (v) => {
+          const clean = (v ?? '').trim().slice(0, 16);
+          if (clean) { name = clean; try { localStorage.setItem(NAME_KEY, name); } catch { /* blocked */ } relabel(); }
+        } }] },
+      { who: 'ဦးထွန်း · U Tun', my: '“ဒီနှစ်အိတ်လုံး မင်းလယ်ကပဲ။ မြို့ရောက်ရင် အိတ်ဖွင့်ပြီး ဆန်ကို အရင်ပြ။ ဈေးပြောတာနဲ့ ခေါင်းမညိတ်လိုက်နဲ့ဦး။”',
+        en: '“Both sacks are from your own field. In town, open a sack and show the rice first. Don’t nod at the first price.”' },
+      { who: 'ဦးထွန်း · U Tun', my: 'ဆန်နမူနာ လက်တစ်ဆုပ်ကို ခွက်သေးသေးထဲ ထည့်ပေးတယ်။\n“ဒါလေးလည်း ယူသွား။ ပွဲရုံရောက်တော့ အိတ်ကြီးကို ပြန်ဖြည်နေရအုံးမယ်။”',
+        en: 'He pours a handful of rice into a small cup.\n“Take this too. Otherwise you’ll be untying the big sack again at the brokerage.”',
+        choices: [{ my: 'ဆန်နမူနာခွက် ယူ', en: 'Take the sample cup', then: () => { sampleCup.visible = true; sound.chime(); } }] },
+      { who: 'ကိုယ်တိုင် · You', my: '“ရွာဈေးမှာပဲ ရောင်းရင် ပိုလွယ်မှာနော်။”', en: '“It would be easier to sell at the village market.”' },
+      { who: 'ဦးထွန်း · U Tun', my: '“လွယ်တာပေါ့။ ဒါပေမဲ့ မြို့က ပထမဆုံးအခေါက်ကို မင်းမှတ်မိနေမှာ။”', en: '“Easier, sure. But you’ll remember your first time in town.”' },
+      { who: 'ဦးဘလှ · U Ba Hla', my: '“ကားနဲ့သွားရင် တံတားပတ်ရမယ်။ ကူးတို့က မြစ်ကို တည့်တည့်ကူးတာ။ ဘယ်လမ်းသွားသွား ဆန်နှစ်အိတ်လုံး မင်းနဲ့အတူ ရောက်ဖို့ပဲ အရေးကြီးတယ်။”',
+        en: '“By bus you go round by the bridge. The ferry goes straight across. Whichever way, what matters is both sacks arrive with you.”',
+        choices: [{ my: 'ဆန်အိတ်တွေ လှည်းပေါ်တင်မယ်', en: 'Load the sacks onto the cart', then: () => { phase = 'load'; } }] },
+    );
+  }
+
+  function openRoute() {
+    phase = 'route';
+    const bus0 = nextDeparture('bus', minutes + ETA.bus.toStop);
+    const fer0 = nextDeparture('ferry', minutes + ETA.ferry.toGhat);
+    const canvas = document.createElement('canvas');
+    canvas.width = 820;
+    canvas.height = 380;
+    drawMap(canvas, { highlight: null, player: { x: p.x, z: p.z, heading: p.heading } });
+    const busTotal = tripFare('bus');
+    const ferTotal = tripFare('ferry');
+    ui.route([
+      { key: 'bus', my: 'ဘတ်စ်ကားနဲ့ သွား', en: 'Take the Bus · round by the South Bridge', ok: money >= busTotal, reason: `ငွေမလောက် · Not enough kyat (${kyat(busTotal)})`, rows: [
+        { my: 'နောက်ကား ရောက်ချိန်', en: 'Next bus at the village stop', value: hhmm(bus0) },
+        { my: 'ကားခ', en: 'Fare, one person', value: kyat(FARES.bus.passenger) },
+        { my: 'ဆန်အိတ်တင်ခ ×၂', en: 'Sack fee ×2', value: kyat(FARES.bus.perSack * 2) },
+        { my: 'မြို့ကားဂိတ် ရောက်ချိန် (ခန့်မှန်း)', en: 'At the town bus station, about', value: hhmm(bus0 + FARES.bus.minutes) },
+      ] },
+      { key: 'ferry', my: 'ကူးတို့နဲ့ သွား', en: 'Take the Ferry · straight across', ok: money >= ferTotal, reason: `ငွေမလောက် · Not enough kyat (${kyat(ferTotal)})`, rows: [
+        { my: 'နောက်လှေ ထွက်ချိန်', en: 'Next ferry leaves the ghat', value: hhmm(fer0) },
+        { my: 'လှေခ', en: 'Fare, one person', value: kyat(FARES.ferry.passenger) },
+        { my: 'ဆန်အိတ်တင်ခ ×၂', en: 'Sack fee ×2', value: kyat(FARES.ferry.perSack * 2) },
+        { my: 'မြို့ကူးတို့ဆိပ် ရောက်ချိန် (ခန့်မှန်း)', en: 'At the town ghat, about', value: hhmm(fer0 + FARES.ferry.minutes) },
+      ] },
+    ], { my: `မြို့ရောက်ရင် ဆိုက်ကားခအတွက်ပါ ငွေချန်ထားပါ (ကားဂိတ်ကဆို ၃,၀၀၀–၅,၀၀၀၊ ကူးတို့ဆိပ်ကဆို ၁,၅၀၀–၂,၅၀၀)။ လက်ထဲမှာ ${kyat(money)} ရှိတယ်။`, en: `Keep some kyat for a trishaw in town (3,000–5,000 from the bus station, 1,500–2,500 from the ghat). You have ${kyat(money)}.` }, canvas);
+    ui.onRoute = (key) => chooseRoute(key as Route);
+  }
+
+  function chooseRoute(r: Route) {
+    if (money < tripFare(r)) return;
+    ui.route(null);
+    route = r;
+    phase = 'lead';
+    cartState.path = r === 'bus' ? CART_TO_BUS : CART_TO_GHAT;
+    cartState.s = 0;
+    ui.toast(r === 'bus' ? 'ရွာကားဂိတ်ဆီ နွားလှည်းနဲ့ · Leading the cart to the bus stop' : 'ကူးတို့ဆိပ်ဆီ နွားလှည်းနဲ့ · Leading the cart to the ghat', true);
+    sound.moo();
+  }
+
+  function arrivedWithCart() {
+    if (route === 'bus') {
+      phase = 'busWait';
+      busState.due = nextDeparture('bus', minutes);
+      busState.mode = 'away';
+      ui.toast('နွားလှည်းကို ဂိတ်မှာ ထားခဲ့မယ် · The cart waits here for the trip home', true);
+    } else {
+      phase = 'ghat';
+      ferryState.mine = true;
+      ferryState.due = nextDeparture('ferry', minutes);
+      ui.toast('နွားလှည်းကို ဆိပ်မှာ ထားခဲ့မယ် · The cart waits at the ghat', true);
+    }
+  }
+
+  // ----- Bus
+
+  function busArrived() {
+    busState.mode = 'stopped';
+    sound.horn(0.8);
+    if (phase === 'busWait') {
+      phase = 'busLoad';
+      timeScale = 1;
+      say({ who: 'ကားဆရာ · The driver', my: '“မြို့ကားဂိတ်အထိလား။ ဆန်အိတ်တွေ နောက်ဘက်မှာ တင်ထား။ အတက်လှေကားကိုတော့ ချန်ထားပေးနော်။”', en: '“To the town bus station? Put the sacks in the back. Keep the steps clear, mind.”' });
+    }
+  }
+
+  function payBus() {
+    phase = 'busPay';
+    const f = FARES.bus;
+    say({ who: 'ကားဆရာ · The driver', my: `ခရီးသည်ခ ${kyat(f.passenger)} နဲ့ ဆန်အိတ်တင်ခ ${myNum(2)} အိတ် × ${kyat(f.perSack)}။ စုစုပေါင်း ${kyat(tripFare('bus'))}။`,
+      en: `Fare ${kyat(f.passenger)} and the sack fee, 2 × ${kyat(f.perSack)}. ${kyat(tripFare('bus'))} together.`,
+      choices: [{ my: `${kyat(tripFare('bus'))} ပေး`, en: 'Pay the driver', disabled: money < tripFare('bus'), then: () => {
+        pay(f.passenger, { my: 'ဘတ်စ်ကားခ', en: 'Bus fare', kind: 'fare' });
+        pay(f.perSack * 2, { my: 'ဘတ်စ်ကား ဆန်အိတ်တင်ခ ×၂', en: 'Bus sack fee ×2', kind: 'fare' });
+        phase = 'busSeat';
+        ui.toast('ခုံရွေးထိုင်ပါ · Pick a seat: the Sit button, or click a seat', true);
+      } }] });
+  }
+
+  function busPress(b: string) {
+    if (!ride || ride.kind !== 'bus') return;
+    const moving = busState.v > 0.3;
+    if (b === 'music') { sound.music(!sound.musicOn); return; }
+    if (b === 'sit') {
+      if (phase === 'busPay') { ui.toast('ကားခ အရင်ပေးပါ · Pay the driver first', false); return; }
+      if (ride.sit) { ui.toast('ထိုင်နေသည် · Already seated', true); return; }
+      ride.local.copy(bus.seats[bus.windowSeat]).setY(bus.seats[bus.windowSeat].y - 0.05);
+      ride.sit = true;
+      me.work = 'sit';
+      ui.toast('ပြတင်းပေါက်ဘေးခုံမှာ ထိုင်ပြီ · Seated by the window', true);
+      if (phase === 'busSeat') { phase = 'busRide'; busState.leaveAt = 2.5; }
+      return;
+    }
+    if (b === 'stand') {
+      if (moving) { ui.toast('ကားရပ်နားမှ ထနိုင်မယ် · Stand when the bus stops', false); return; }
+      if (!ride.sit) return;
+      ride.sit = false;
+      me.work = 'none';
+      ride.local.set(0, 0.95, bus.seats[bus.windowSeat].z);
+      return;
+    }
+    if (b === 'off') {
+      if (moving || busState.mode === 'driving') {
+        getOff = !getOff;
+        ui.toast(getOff ? 'နောက်မှတ်တိုင်တွင် ဆင်းမည် · Getting off at the next stop' : 'ဆင်းမည့်မှတ်ချက် ဖျက်ပြီ · Staying on', true);
+        return;
+      }
+      if (busState.mode === 'halt') {
+        sub('ကားဆရာ · The driver', '“ဒါ သစ်တောမှတ်တိုင်ပဲ ရှိသေးတယ်။ မင်းအိတ်တွေက မြို့ကားဂိတ်ထိ သွားမှာ။”', '“This is only the forest halt. Your sacks are going to the town station.”');
+        return;
+      }
+      if (busState.mode === 'terminal') { stepOffBus(); return; }
+      if (busState.mode === 'stopped' && (phase === 'busPay' || phase === 'busSeat')) {
+        ui.toast('ကားမထွက်ခင် ဆင်းလို့မရ — ကားခ ပေးပြီးပြီ · You’ve paid; ride to town', false);
+      }
+    }
+  }
+  ui.onRide = busPress;
+
+  function stepOffBus() {
+    getOff = false;
+    sound.music(false);
+    const out = bus.root.localToWorld(v3(bus.doorStep.x + 0.6, 0, bus.doorStep.z));
+    leave(out.x, out.z, bus.root.rotation.y - Math.PI / 2);
+    bus.doorOpen = 1;
+    phase = 'busUnload';
+    ui.toast('ဆင်းပြီ · Off the bus. Now unload both sacks', true);
+  }
+
+  // ----- Ferry
+
+  function askBoatman() {
+    const f = FARES.ferry;
+    say(
+      { who: 'လှေဆရာ · The boatman', my: '“ဆန်အိတ်နှစ်အိတ်လား။ လှေခမှာ အိတ်ခပါပြီးသား။ လှေအလယ်က ပျဉ်ခုံပေါ် တင်ပေး၊ အောက်ခြေက ရေနည်းနည်း စိုတယ်။”',
+        en: '“Two sacks? The sack fee is in the fare. Put them on the plank bench in the middle; the bottom is a bit wet.”' },
+      { who: 'လှေဆရာ · The boatman', my: `လှေခ ${kyat(f.passenger)} + အိတ်ခ ${myNum(2)} × ${kyat(f.perSack)} = ${kyat(tripFare('ferry'))}။ နောက်လှေ ${hhmm(ferryState.due)} ထွက်မယ်။`,
+        en: `Fare ${kyat(f.passenger)} + sacks 2 × ${kyat(f.perSack)} = ${kyat(tripFare('ferry'))}. Next boat leaves at ${hhmm(ferryState.due)}.`,
+        choices: [
+          { my: `လှေခ ${kyat(tripFare('ferry'))} ပေး`, en: 'Pay the boatman', disabled: money < tripFare('ferry'), then: () => {
+            pay(f.passenger, { my: 'ကူးတို့ လှေခ', en: 'Ferry fare', kind: 'fare' });
+            pay(f.perSack * 2, { my: 'ကူးတို့ ဆန်အိတ်ခ ×၂', en: 'Ferry sack fee ×2', kind: 'fare' });
+            phase = 'boatLoad';
+          } },
+          { my: 'ခဏနေဦး', en: 'Not yet' },
+        ] },
+    );
+  }
+
+  function sitInBoat() {
+    board('boat', v3(ferry.seat.x, ferry.seat.y - 0.08, ferry.seat.z), true, Math.PI);
+    phase = 'boatWait';
+    ui.toast(`လှေ ${hhmm(ferryState.due)} ထွက်မယ် · The ferry leaves at ${hhmm(ferryState.due)}`, true);
+  }
+
+  function ferryLanded() {
+    ferryState.mode = 'moored';
+    ferryState.side = 'city';
+    ferryState.v = 0;
+    phase = 'boatUnload';
+    const out = { x: SPOT.cityJetty.x0 + 1.2, z: -0.6 };
+    leave(out.x, out.z, -Math.PI / 2);
+    ui.toast('မြို့ကူးတို့ဆိပ် ရောက်ပြီ · Town ghat. Lift both sacks off', true);
+  }
+
+  // ----- Trishaw
+
+  function trishawTalk(r: Rickshaw) {
+    if (hired) return;
+    if (r.refused) { ui.toast(`${r.driver.my} က ပြန်မခေါ်တော့ဘူး · ${r.driver.en} has turned away`, false); return; }
+    phase = 'trishawAsk';
+    say({ who: `ဆိုက်ကားဆရာ ${r.driver.my} · ${r.driver.en}`, my: '“ဘယ်နားလဲ။”', en: '“Where to?”', choices: [
+      { my: '“ဆန်ပွဲရုံ။ ကျွန်တော်နဲ့ ဆန်နှစ်အိတ်။ အိတ်ခပါပြီး ဘယ်လောက်လဲ။”', en: '“The rice brokerage. Me and two sacks. How much, sack fee included?”', then: () => quote(r, true) },
+      { my: '“ဆန်ပွဲရုံ။ ဘယ်လောက်လဲ။”', en: '“The rice brokerage. How much?”', then: () => quote(r, false) },
+    ] });
+  }
+
+  function quote(r: Rickshaw, named: boolean) {
+    haggle = openHaggle(r.driver, named);
+    const h = haggle;
+    const line = named
+      ? { my: `“နှစ်အိတ်ဆို ${kyat(h.price)} နဲ့ လိုက်ပို့ပေးမယ်။ မင်းအိတ်ကို လမ်းဘေးမှာ တစ်ခါထပ်ချစရာ မလိုဘူး။ ပွဲရုံရှေ့ထိ ပို့မယ်။”`, en: `“Two sacks, ${kyat(h.price)}. You won’t have to set them down by the road again. Right to the brokerage door.”` }
+      : { my: `“${kyat(h.price)} ပေး။ တက်။”`, en: `“${kyat(h.price)}. Hop in.”` };
+    sayNow({ who: `${r.driver.my} · ${r.driver.en}`, ...line, choices: haggleChoices(r) });
+  }
+
+  function haggleChoices(r: Rickshaw): Beat['choices'] {
+    const h = haggle!;
+    return [
+      { my: `ဈေးလက်ခံ — ${kyat(h.price)}`, en: 'Accept the price', disabled: money < h.price, note: money < h.price ? 'ငွေမလောက်' : undefined, then: () => hire(r) },
+      { my: 'တန်ပြန်ဈေးပေး', en: 'Make a counter-offer', disabled: h.final, note: h.final ? 'ဒါ နောက်ဆုံးဈေး · his last price' : undefined, then: () => counter(r) },
+      { my: 'တခြားဆိုက်ကား မေးမယ်', en: 'Ask another trishaw', then: () => { haggle = null; phase = route === 'bus' ? 'busUnload' : 'cityGhat'; ui.toast('တခြားဆိုက်ကားဆရာကို click လုပ်ပါ · Click another driver', true); } },
+    ];
+  }
+
+  function counter(r: Rickshaw) {
+    const h = haggle!;
+    const opts = counterOptions(h);
+    sayNow({ who: 'ကိုယ်တိုင် · You', my: 'ဘယ်လောက် ပြန်ပြောမလဲ။', en: 'What do you offer?', choices: [
+      ...opts.map((o) => ({ my: `${kyat(o)} ဆို ရမလား`, en: `Offer ${kyat(o)}`, then: () => reply(r, o) })),
+      { my: 'နောက်သို့', en: 'Back', then: () => sayNow({ who: `${r.driver.my} · ${r.driver.en}`, my: `“${kyat(h.price)}။”`, en: `“${kyat(h.price)}.”`, choices: haggleChoices(r) }) },
+    ] });
+  }
+
+  function reply(r: Rickshaw, amount: number) {
+    const h = haggle!;
+    const ans = offer(h, amount);
+    const who = `${r.driver.my} · ${r.driver.en}`;
+    if (ans.kind === 'accept') {
+      sayNow({ who, my: `“ကဲ ${kyat(ans.price)}။ တက်။”`, en: `“All right, ${kyat(ans.price)}. Get in.”`, choices: [
+        { my: `${kyat(ans.price)} နဲ့ သဘောတူ`, en: 'Deal', disabled: money < ans.price, then: () => hire(r) },
+      ] });
+    } else if (ans.kind === 'counter') {
+      sayNow({ who, my: `“အဲဒီဈေးနဲ့တော့ မရဘူး။ ${kyat(ans.price)} ဆို လိုက်မယ်။”`, en: `“Not for that. ${kyat(ans.price)} and I’ll go.”`, choices: haggleChoices(r) });
+    } else {
+      sayNow({ who, my: `“ဒီဈေးနဲ့ မရဘူး။ ${kyat(ans.price)} ပဲ။ မကြိုက်ရင် တခြားဆိုက်ကား ခေါ်။”`, en: `“Can’t do it. ${kyat(ans.price)}, that’s it. Don’t like it, try someone else.”`, choices: haggleChoices(r) });
+    }
+  }
+
+  function hire(r: Rickshaw) {
+    const h = haggle!;
+    hired = r;
+    pay(h.price, { my: `ဆိုက်ကားခ (${r.driver.my})`, en: `Trishaw (${r.driver.en})`, kind: 'trishaw' });
+    phase = 'trishawLoad';
+    sound.bikeBell();
+    ui.toast('ဆိုက်ကားပေါ် ဆန်အိတ်တင်ပါ · Load the sacks behind the seat', true);
+  }
+
+  function trishawArrived() {
+    tState.path = null;
+    const t = hired!.t.root;
+    const out = t.localToWorld(v3(1.9, 0, 0.1));
+    leave(out.x, out.z, t.rotation.y);
+    phase = 'toScale';
+    const fee = haggle ? surpriseFee(haggle) : 0;
+    if (fee > 0 && hired) {
+      const r = hired;
+      say({ who: `${r.driver.my} · ${r.driver.en}`, my: `“ဆန်အိတ်နှစ်အိတ်ပါတော့ အိတ်ခ ${kyat(fee)} ထပ်ပေးရမယ်။ အစကတည်းက လူတစ်ယောက်ဈေးပဲ ပြောခဲ့တာ။”`,
+        en: `“With two sacks it’s ${kyat(fee)} more for the bags. I quoted for one person.”`, choices: [
+          { my: `${kyat(fee)} ထပ်ပေး`, en: 'Pay the extra', then: () => pay(fee, { my: 'ဆိုက်ကား အိတ်ခ (ရောက်မှ ထပ်တောင်း)', en: 'Trishaw sack fee, asked at the door', kind: 'trishaw' }) },
+          { my: '“အစကတည်းက ပြောခဲ့ရမှာပေါ့”', en: '“You should have said so”', then: () => sayNow({ who: `${r.driver.my} · ${r.driver.en}`, my: '“မင်းလည်း အိတ်နှစ်အိတ်လို့ မပြောခဲ့ဘူးလေ။”', en: '“You didn’t say two sacks either.”', choices: [
+            { my: `${kyat(fee)} ပေးလိုက်`, en: 'Pay it', then: () => pay(fee, { my: 'ဆိုက်ကား အိတ်ခ (ရောက်မှ ထပ်တောင်း)', en: 'Trishaw sack fee, asked at the door', kind: 'trishaw' }) },
+          ] }) },
+        ] });
+    }
+    ui.toast('ဆန်အိတ်ကို ချိန်ခွင်ဘေး သယ်ပါ · Carry each sack to the scale', true);
+  }
+
+  // ----- Brokerage
+
+  function brokerGreet() {
+    phase = 'broker';
+    say({ who: 'ဒေါ်မြင့် · Daw Myint', my: '“သဇင်ရွာကလား။ အရင်က ဒီနာမည်နဲ့ ဆန်မဝယ်ဖူးဘူး။”', en: '“From Thazin village? I’ve never bought rice under this name.”', choices: [
+      { my: '“ဒီအိတ်နှစ်အိတ်က ကျွန်တော် ကိုယ်တိုင်စိုက်တာပါ။ နမူနာလေး ကြည့်ပါဦး။”', en: '“I grew these two sacks myself. Please look at the sample.”', disabled: !sampleCup.visible, note: sampleCup.visible ? undefined : 'နမူနာခွက် မပါ', then: () => {
+        sampleShown = true;
+        sampleCup.visible = false;
+        dawMyint.work = 'hand';
+        sayNow({ who: 'ဒေါ်မြင့် · Daw Myint', my: 'ဒေါ်မြင့်က နမူနာခွက်ထဲက ဆန်ကို လက်ဖဝါးပေါ် ဖြန့်ကြည့်တယ်။\n“အင်း၊ ဆန်က သန့်တယ်။ နှစ်အိတ်လုံးချိန်မယ်။ ဈေးက ဒီလောက်ပေးမယ်။”',
+          en: 'Daw Myint spreads the sample on her palm.\n“Hm, clean rice. I’ll weigh both sacks. This is what I’ll pay.”', choices: [{ my: 'ချိန်ခွင်ကို ကြည့်', en: 'Watch the scale', then: () => weigh() }] });
+      } },
+      { my: '“တစ်ပြည် ဘယ်လောက်ပေးမလဲ။”', en: '“How much a pyi?”', then: () => {
+        sampleShown = false;
+        sayNow({ who: 'ဒေါ်မြင့် · Daw Myint', my: '“နမူနာ မပါဘူးလား။ အိတ်ဖွင့်ပြီး ကြည့်ရဦးမယ်။ မမြင်ရသေးတဲ့ ဆန်ကို ဈေးကောင်းကောင်း မပေးနိုင်ဘူး။”',
+          en: '“No sample? Then I have to open a sack. I can’t pay well for rice I haven’t seen.”', choices: [{ my: 'ချိန်ခွင်ကို ကြည့်', en: 'Watch the scale', then: () => weigh() }] });
+      } },
+    ] });
+  }
+
+  function weigh() {
+    sale = openSale(sampleShown);
+    const kg = sale.kg;
+    sound.thud(0.6);
+    sayNow({ who: 'ချိန်ခွင် · The scale', my: `ပထမအိတ် ${kg[0]} ကီလို၊ ဒုတိယအိတ် ${kg[1]} ကီလို။ စုစုပေါင်း ${(kg[0] + kg[1]).toFixed(1)} ကီလို ≈ ${myNum(PYI_TRIP)} ပြည်။`,
+      en: `Sack 1: ${kg[0]} kg. Sack 2: ${kg[1]} kg. ${(kg[0] + kg[1]).toFixed(1)} kg together, about ${PYI_TRIP} pyi (${KG_PER_PYI} kg a pyi).`, choices: [{ my: 'ဆက်ရန်', en: 'Continue', then: () => saleOffer() }] });
+  }
+
+  function saleOffer(line?: { my: string; en: string }) {
+    const s = sale!;
+    const total = saleTotal(s);
+    sayNow({ who: 'ဒေါ်မြင့် · Daw Myint', my: line?.my ?? `“တစ်ပြည် ${kyat(s.perPyi)}။ ${myNum(PYI_TRIP)} ပြည်ဆို ${kyat(total)} ပေးမယ်။”`,
+      en: line?.en ?? `“${kyat(s.perPyi)} a pyi. For ${PYI_TRIP} pyi, ${kyat(total)}.”`, choices: [
+        { my: `လက်ခံမယ် — ${kyat(total)}`, en: 'Accept', then: () => sell() },
+        { my: 'ပိုကောင်းတဲ့ဈေး တောင်းမယ်', en: 'Ask for a better price', then: () => better() },
+        { my: 'မရောင်းသေးဘူး', en: 'Not selling yet', then: () => {
+          dawMyint.work = 'none';
+          sayNow({ who: 'ဒေါ်မြင့် · Daw Myint', my: '“ရတယ်။ အိတ်တွေ ယူထားလိုက်။ စိတ်ပြောင်းရင် ပြန်လာခဲ့။”', en: '“That’s fine. Keep your sacks. Come back if you change your mind.”' });
+        } },
+      ] });
+  }
+
+  function better() {
+    const s = sale!;
+    const r = askBetter(s);
+    if (r.kind === 'hold') {
+      saleOffer({ my: `“ဒီထက်တော့ မရတော့ဘူး ကလေးရေ။ တစ်ပြည် ${kyat(s.perPyi)} ပဲ။”`, en: `“No higher than this, child. ${kyat(s.perPyi)} a pyi.”` });
+      return;
+    }
+    if (!r.lastWord) {
+      saleOffer(s.sampleShown
+        ? { my: `နမူနာကို ထပ်ကြည့်၊ အိတ်ကို လက်နဲ့ ဖိကြည့်တယ်။\n“ဆန်စေ့ ညီတယ်။ တစ်ပြည် ${kyat(s.perPyi)} ထားမယ်။ ${myNum(PYI_TRIP)} ပြည်ဆို ${kyat(saleTotal(s))}။”`, en: `She looks at the sample again and presses the sack.\n“Even grains. ${kyat(s.perPyi)} a pyi, ${kyat(saleTotal(s))} for ${PYI_TRIP} pyi.”` }
+        : { my: `အိတ်ကို ဖြည်ပြီး ဆန်ကို ကြည့်တယ်။\n“အင်း… တစ်ပြည် ${kyat(s.perPyi)}။ ${kyat(saleTotal(s))}။”`, en: `She unties a sack and looks.\n“Hm… ${kyat(s.perPyi)} a pyi. ${kyat(saleTotal(s))}.”` });
+    } else {
+      saleOffer({ my: `“${kyat(s.perPyi)}။ ${kyat(saleTotal(s))}။ ဒါ နောက်ဆုံးပဲ။”`, en: `“${kyat(s.perPyi)}. ${kyat(saleTotal(s))}. That’s my last word.”` });
+    }
+  }
+
+  function sell() {
+    const s = sale!;
+    const total = saleTotal(s);
+    money += total;
+    ledger.unshift({ my: `ဆန်ဖိုး (${myNum(PYI_TRIP)} ပြည် × ${kyat(s.perPyi)})`, en: `Rice, ${PYI_TRIP} pyi × ${kyat(s.perPyi)}`, amount: total, kind: 'sale' });
+    for (const k of sacks) k.at = { on: 'sold' };
+    purse.visible = true;
+    sound.coins();
+    phase = 'sold';
+    dawMyint.work = 'hand';
+    persistSale();
+    sayNow({ who: 'ဒေါ်မြင့် · Daw Myint', my: `“ဒီအိတ်မှာ မင်းနာမည် ရေးထားတာလား။ ${name}… နောက်တစ်ခါလာရင် ဒီနာမည်နဲ့ပဲ ပြော။ ငါမှတ်ထားမယ်။”`,
+      en: `“Is that your name on the sack? ${name}… Next time, come with this name. I’ll remember it.”`, choices: [{ my: 'ငွေ လက်ခံ', en: 'Take the money', then: () => { dawMyint.work = 'none'; showSlip(); } }] });
+  }
+
+  function slipHtml(title: string, extra = '') {
+    const net = netOf(ledger);
+    const rows = ledger.map((l) => `<tr><td>${l.my}<small>${l.en}</small></td><td class="n ${l.amount < 0 ? 'neg' : ''}">${l.amount < 0 ? '−' : '+'}${kyat(Math.abs(l.amount))}</td></tr>`).join('');
+    const hadTrishaw = ledger.some((l) => l.kind === 'trishaw');
+    const carriedRow = hadTrishaw ? '' : '<tr><td>ဆိုက်ကားခ — ကိုယ်တိုင်သယ်<small>Trishaw — carried by hand</small></td><td class="n">0 Ks</td></tr>';
+    const vv = villageValue();
+    const diff = net - vv;
+    return `<h2>${title}</h2>
+      <p class="stamp">ဆန်နှစ်အိတ်ရောင်းပြီး ✓ · ကျပ်ငွေ လက်ခံရရှိ</p>
+      <table>${rows}${carriedRow}<tr class="total"><td>အသားတင်ကျန်ငွေ<small>Net, after fares</small></td><td class="n">${kyat(net)}</td></tr></table>
+      <p class="cmp">ရွာဈေးမှာ ရောင်းရင် ${kyat(vv)} (ခရီးစရိတ် မရှိ)။ မြို့ကို ${route === 'bus' ? 'ဘတ်စ်ကား' : 'ကူးတို့'}နဲ့ လာတော့ ${diff >= 0 ? `${kyat(diff)} ပိုရတယ်` : `${kyat(-diff)} လျော့တယ်`}။<br><small>At the village market the same rice brings ${kyat(vv)} with no fares. This trip by ${route} netted ${diff >= 0 ? `${kyat(diff)} more` : `${kyat(-diff)} less`}.${sampleShown ? '' : ' Showing the sample first would have opened a higher price.'}</small></p>${extra}`;
+  }
+
+  function showSlip() {
+    ui.slip(slipHtml('ဆန်ပွဲရုံ ငွေစာရင်း · Brokerage slip'), [
+      { key: 'plank', my: `သစ်ဆိုင်မှာ ပျဉ်ပြားဝယ်မယ် (${kyat(PLANK_PRICE)})`, en: 'Buy a floor plank at the timber shop across the street' },
+      { key: 'walk', my: 'မြို့ကို ဆက်လည်မယ်', en: 'Walk around town (the palace moat is up the street)' },
+      { key: 'home', my: `လာခဲ့တဲ့လမ်းနဲ့ မတူတဲ့လမ်းကနေ ရွာပြန်မယ် (${route === 'bus' ? 'ကူးတို့' : 'ဘတ်စ်ကား'})`, en: `Go home the other way (${route === 'bus' ? 'ferry' : 'bus'})` },
+    ]);
+    ui.onSlip = (k) => {
+      ui.slip(null);
+      phase = 'free';
+      if (k === 'plank') startPlan('ပျဉ်ပြားဝယ် / Buy a plank', buyPlankPlan());
+      if (k === 'walk') ui.toast('နန်းတော်ကျုံးဘက် လမ်းလျှောက်နိုင် · The palace is up Merchant Street and north', true);
+      if (k === 'home') goHome();
+    };
+  }
+
+  function buyPlankPlan(): Step[] {
+    return [go('သစ်ဆိုင်ဆီ / To the timber shop', () => SPOT.timberFront, 0.8, () => {
+      face(SPOT.timber);
+      if (boughtPlank) { ui.toast('ပျဉ်ပြား ဝယ်ပြီးပြီ · Already bought', true); return; }
+      if (money < PLANK_PRICE) { ui.toast(`ငွေမလောက် · Not enough kyat (${kyat(PLANK_PRICE)})`, false); return; }
+      say({ who: 'သစ်ဆိုင် · Timber seller', my: `“ကျွန်းပျဉ်ပြား တစ်ချပ် ${kyat(PLANK_PRICE)}။ အိမ်ကြမ်းခင်းအတွက်လား။”`, en: `“One teak plank, ${kyat(PLANK_PRICE)}. For a floor?”`, choices: [
+        { my: `ဝယ်မယ် — ${kyat(PLANK_PRICE)}`, en: 'Buy it', then: () => {
+          money -= PLANK_PRICE;
+          boughtPlank = true;
+          sound.coins();
+          ui.toast(`ပျဉ်ပြား ဝယ်ပြီး · Plank bought (−${kyat(PLANK_PRICE)})`, true);
+          persistSale();
+        } },
+        { my: 'နောက်မှ', en: 'Later' },
+      ] });
+    })];
+  }
+
+  function goHome() {
+    const other: Route = route === 'bus' ? 'ferry' : 'bus';
+    const fare = FARES[other].passenger;
+    if (money < fare) { ui.toast(`ပြန်ကားခ မလောက် · Not enough for the ${other} home`, false); return; }
+    money -= fare;
+    const back = { my: other === 'bus' ? 'ပြန်ကားခ (ဘတ်စ်ကား)' : 'ပြန်လှေခ (ကူးတို့)', en: other === 'bus' ? 'Bus home' : 'Ferry home' };
+    minutes += other === 'bus' ? FARES.bus.minutes + 25 : FARES.ferry.minutes + 15;
+    phase = 'end';
+    ui.fade(true);
+    fadeTimer = 1.2;
+    persistSale(true);
+    setTimeout(() => {
+      endCard = true;
+      ui.slip(slipHtml('ရွာပြန်ရောက်ပြီ · Home in Thazin', `<p class="cmp">${back.my}: −${kyat(fare)} · ${back.en}<br>${boughtPlank ? 'ပျဉ်ပြားတစ်ချပ် ပါလာတယ် · A plank for the floor came home with you.<br>' : ''}နွားလှည်းကို ${route === 'bus' ? 'ကားဂိတ်' : 'ကူးတို့ဆိပ်'}မှာ ပြန်ယူခဲ့ · You collect the cart on the way.</p>
+        <p class="cmp"><b>နောက်တစ်ပိုင်း · Next:</b> «နောက်ဆုံးကူးတို့» — ညနေ ခေါင်းလောင်းသံကို မှတ်ထား။ <small>“The Last Ferry”: remember the evening bell.</small></p>`), [
+        { key: 'farm', my: 'ရွာကို ပြန်သွား', en: 'Back to the village (farm)' },
+        { key: 'again', my: 'ဒီခရီး ပြန်ကစား', en: 'Play the trip again' },
+      ]);
+      ui.onSlip = (k) => { if (k === 'farm') location.href = './farm.html'; else location.reload(); };
+      ui.fade(false);
+    }, 1300);
+  }
+
+  /** Writes the sale into the farm save (never for the test sacks). */
+  function persistSale(final = false) {
+    const summary = { route, ledger, net: netOf(ledger), plank: boughtPlank, name, at: minutes, test };
+    try { localStorage.setItem(TRIP_KEY, JSON.stringify(summary)); } catch { /* blocked */ }
+    if (test || !farmer || !village) return;
+    // take the 36 pyi out of the bag and the cart
+    const fromBag = Math.min(farmer.bag.rice ?? 0, PYI_TRIP);
+    if (!farmer.story.flags.mandalaySold) {
+      farmer.bag.rice = (farmer.bag.rice ?? 0) - fromBag;
+      village.cart.load.rice = Math.max(0, (village.cart.load.rice ?? 0) - (PYI_TRIP - fromBag));
+      if (!farmer.bag.rice) delete farmer.bag.rice;
+      if (!village.cart.load.rice) delete village.cart.load.rice;
+      farmer.story.flags.mandalaySold = true;
+    }
+    if (boughtPlank && !farmer.story.flags.mandalayPlank) {
+      farmer.bag.plank = (farmer.bag.plank ?? 0) + 1;
+      farmer.story.flags.mandalayPlank = true;
+    }
+    farmer.kyat = money;
+    const passed = minutes - village.minutes;
+    if (passed > 0) advance(village, [farmer], passed);
+    farmer.kyat = money;
+    if (final) farmer.story.flags.mandalayHome = true;
+    save(farmer, village);
+  }
+
+  // -----------------------------------------------------------------------
+  // Things in the world: hover names them, a click lists what can be done.
+
+  const at = (x: number, y: number, z: number) => v3(x, y, z);
+  const sackName = (s: Sack) => `ဆန်အိတ် ${myNum(s.n + 1)} · Rice sack ${s.n + 1} (${name})`;
+  function sackState(s: Sack) {
+    const kg = (sale?.kg ?? [37.6, 38.0])[s.n];
+    const where: Record<SackAt['on'], string> = {
+      mill: 'ဆန်စက်မှာ · at the mill', carried: 'ပခုံးပေါ် · on your shoulder', cart: 'လှည်းပေါ် · on the cart', bus: 'ကားနောက်ဘက် · in the back of the bus',
+      boat: 'လှေအလယ် ပျဉ်ခုံပေါ် · on the boat’s middle bench', trishaw: 'ဆိုက်ကားနောက် · tied behind the trishaw seat', ground: 'မြေပေါ် · on the ground',
+      scale: 'ချိန်ခွင်ဘေး · by the scale', sold: 'ရောင်းပြီး · sold',
+    };
+    return `${where[s.at.on]} · ${myNum(PYI_PER_SACK)} ပြည် · ~${kg} kg`;
+  }
+
+  function sackMenu(s: Sack): Choice[] {
+    const out: Choice[] = [];
+    const busy = !!carried() && s.at.on !== 'carried';
+    const busy2 = { ok: !busy, reason: 'တစ်အိတ်ချင်းပဲ · One sack at a time' };
+    if (s.at.on === 'mill' && (phase === 'load' || phase === 'intro')) {
+      out.push({ my: 'လှည်းပေါ်တင်', en: 'Load onto Cart', ...busy2, ...(phase === 'intro' ? { ok: false, reason: 'ဦးထွန်းနဲ့ အရင်စကားပြော · Talk to U Tun first' } : {}),
+        go: () => startPlan('လှည်းပေါ်တင် / Load onto Cart', carryPlan(s, () => sackSpot(s), () => cartPoints().rear, () => ({ on: 'cart' }), 'လှည်းဆီ / To the cart')) });
+    }
+    if (s.at.on === 'cart' && ['busLoad', 'busWait', 'busBoard'].includes(phase)) {
+      const ready = busState.mode === 'stopped';
+      out.push({ my: 'ကားပေါ်တင်', en: 'Load onto the bus (rear)', ok: ready && !busy, reason: ready ? busy2.reason : 'ကားမရောက်သေး · The bus isn’t here yet',
+        go: () => startPlan('ကားပေါ် ဆန်အိတ်တင် / Load onto the bus', carryPlan(s, () => sackSpot(s), () => bus.root.localToWorld(v3().copy(bus.rearKerb)), () => ({ on: 'bus' }), 'ကားနောက်ဘက် / To the back of the bus')) });
+    }
+    if (s.at.on === 'cart' && ['ghat', 'boatLoad', 'boatBoard'].includes(phase)) {
+      const paid = phase !== 'ghat';
+      const here = ferryState.mode === 'moored' && ferryState.side === 'village';
+      out.push({ my: 'လှေပေါ်တင်', en: 'Load onto the ferry (middle bench)', ok: paid && here && !busy, reason: !paid ? 'လှေခ အရင်ပေး · Pay the boatman first' : !here ? 'လှေ ပြန်ကပ်လာနေ · The ferry is still coming in' : busy2.reason,
+        go: () => startPlan('လှေပေါ် ဆန်အိတ်တင် / Load onto the ferry', carryPlan(s, () => sackSpot(s), () => ({ x: SPOT.villageJetty.x1 - 0.5, z: 0.6 }), () => ({ on: 'boat' }), 'ဆိပ်ခံ / Along the jetty', [{ x: SPOT.villageJetty.x0 - 1, z: 0.3 }, { x: SPOT.villageJetty.x0 + 1, z: 0.3 }])) });
+    }
+    if (s.at.on === 'bus' && phase === 'busUnload') {
+      const n = sacks.filter((k) => k.at.on === 'ground').length;
+      out.push({ my: 'ကားပေါ်က ချယူ', en: 'Unload to the kerb', ...busy2,
+        go: () => startPlan('ဆန်အိတ် ချယူ / Unload', carryPlan(s, () => sackSpot(s), () => ({ x: SPOT.stationDrop.x, z: SPOT.stationDrop.z + n * 0.8 }), () => ({ on: 'ground', x: SPOT.stationDrop.x - 0.6, z: SPOT.stationDrop.z + s.n * 0.8, h: 0.2 }), 'ကုန်ချနေရာ / To the drop-off')) });
+    }
+    if (s.at.on === 'boat' && phase === 'boatUnload') {
+      out.push({ my: 'လှေပေါ်က ချယူ', en: 'Lift off onto the ghat', ...busy2,
+        go: () => startPlan('ဆန်အိတ် ချယူ / Unload', carryPlan(s, () => sackSpot(s), () => ({ x: SPOT.cityGhatTop.x + 0.5, z: SPOT.cityGhatTop.z + s.n * 0.8 }), () => ({ on: 'ground', x: SPOT.cityGhatTop.x + 1.2, z: SPOT.cityGhatTop.z + s.n * 0.8, h: 1.2 }), 'ဆိပ်အပေါ် / Up the ghat', [{ x: SPOT.cityJetty.x0 + 2, z: 0.4 }, { x: SPOT.cityJetty.x1 - 0.5, z: 0.4 }])) });
+    }
+    if (s.at.on === 'ground' && (phase === 'cityGhat' || phase === 'toScale' || phase === 'trishawAsk')) {
+      out.push({ my: 'ပွဲရုံအထိ ကိုယ်တိုင်သယ်', en: 'Carry it to the brokerage yourself (no fare)', ...busy2, ...(route === 'bus' ? { ok: false, reason: 'ကားဂိတ်က ဝေးတယ် · Too far from the bus station' } : {}),
+        go: () => { if (phase === 'cityGhat') phase = 'toScale'; startPlan('ပွဲရုံအထိ သယ် / Carry to the brokerage', carryPlan(s, () => sackSpot(s), () => SPOT.scale, () => ({ on: 'scale' }), 'ဆန်ပွဲရုံ / To the brokerage', WALK_GHAT_TO_SCALE.slice(1, -1))); } });
+    }
+    if (s.at.on === 'ground' && phase === 'trishawLoad' && hired) {
+      out.push({ my: 'ဆိုက်ကားပေါ်တင်', en: 'Load behind the trishaw seat', ...busy2,
+        go: () => startPlan('ဆိုက်ကားပေါ်တင် / Load the trishaw', carryPlan(s, () => sackSpot(s), () => hired!.t.root.localToWorld(v3(0.95, 0, 1.4)), () => ({ on: 'trishaw' }), 'ဆိုက်ကားဆီ / To the trishaw')) });
+    }
+    if (s.at.on === 'trishaw' && phase === 'toScale' && !tState.path) {
+      out.push({ my: 'ချိန်ခွင်ဘေး သယ်', en: 'Carry it to the scale', ...busy2,
+        go: () => startPlan('ချိန်ခွင်ဆီ / To the scale', carryPlan(s, () => sackSpot(s), () => SPOT.scale, () => ({ on: 'scale' }), 'ချိန်ခွင် / To the scale')) });
+    }
+    if (s.at.on === 'carried') out.push({ my: 'ဒီမှာ ချထား', en: 'Put it down here', ok: true, go: () => { cancelPlan(false); putSack(s, { on: 'ground', x: p.x - Math.sin(p.heading) * 0.7, z: p.z - Math.cos(p.heading) * 0.7, h: p.heading }); } });
+    if (s.at.on === 'ground' && !['cityGhat', 'toScale', 'trishawLoad', 'trishawAsk'].includes(phase)) {
+      out.push({ my: 'ပြန်ထမ်း', en: 'Shoulder it again', ...busy2, go: () => startPlan('ပြန်ထမ်း / Pick up', [go('အိတ်ဆီ', () => sackSpot(s), 0.9, () => pickSack(s))]) });
+    }
+    if (s.at.on === 'scale' && phase === 'broker' && !beats.length) out.push({ my: 'ဒေါ်မြင့်ကို ပြန်ပြ', en: 'Offer the rice to Daw Myint again', ok: true, go: () => sale ? saleOffer() : brokerGreet() });
+    return out;
+  }
+
+  const things: Thing[] = [
+    ...sacks.map((s): Thing => ({
+      id: `sack${s.n}`, r: 0.5, pos: () => (s.at.on === 'sold' ? null : s.mesh.position.clone()),
+      name: () => sackName(s), state: () => sackState(s), menu: () => sackMenu(s),
+    })),
+    {
+      id: 'cart', r: 1.6, pos: () => cart.root.position.clone().setY(cart.root.position.y + 1.1),
+      name: () => 'နွားလှည်း · Ox cart', state: () => `ဆန်အိတ် ${myNum(count('cart'))}/${myNum(2)} တင်ထား · ${count('cart')}/2 sacks aboard`,
+      menu: () => {
+        const out: Choice[] = [];
+        if (phase === 'route' || (phase === 'load' && count('cart') === 2)) out.push({ my: 'ခရီးလမ်း ရွေး', en: 'Choose the way to town', ok: true, go: () => openRoute() });
+        const loose = sacks.find((s) => s.at.on === 'mill');
+        if (loose && phase === 'load') out.push(...sackMenu(loose));
+        const onCart = sacks.find((s) => s.at.on === 'cart');
+        if (onCart && (phase === 'busLoad' || phase === 'boatLoad')) out.push(...sackMenu(onCart));
+        if (phase === 'lead') out.push({ my: 'နွားလှည်း ဆွဲနေ', en: 'You are leading the cart', ok: false, reason: '' });
+        return out;
+      },
+    },
+    {
+      id: 'utun', r: 0.6, pos: () => utun.root.position.clone().setY(utun.root.position.y + 1.2),
+      name: () => 'ဦးထွန်း · U Tun', state: () => 'ရွာဆန်စက်ပိုင်ရှင် · owner of the village mill',
+      menu: () => [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => {
+        if (phase === 'intro' && !beats.length) intro();
+        else say({ who: 'ဦးထွန်း · U Tun', my: '“ဈေးပြောတာနဲ့ ခေါင်းမညိတ်လိုက်နဲ့ဦး။ ဆန်ကို အရင်ပြ။”', en: '“Don’t nod at the first price. Show the rice first.”' });
+      } }],
+    },
+    {
+      id: 'bahla', r: 0.6, pos: () => bahla.root.position.clone().setY(bahla.root.position.y + 1.2),
+      name: () => 'ဦးဘလှ · U Ba Hla', state: () => 'နွားလှည်းနဲ့ နွားနှစ်ကောင် ငှားထားတဲ့သူ · lent you the cart and oxen',
+      menu: () => [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => say({ who: 'ဦးဘလှ · U Ba Hla', my: '“ဘယ်လမ်းသွားသွား ဆန်နှစ်အိတ်လုံး မင်းနဲ့အတူ ရောက်ဖို့ပဲ အရေးကြီးတယ်။”', en: '“Whichever way, both sacks must arrive with you.”' }) }],
+    },
+    {
+      id: 'bus', r: 2.6, pos: () => (busState.mode === 'away' ? null : bus.root.position.clone().setY(bus.root.position.y + 1.8)),
+      name: () => 'ဘတ်စ်ကား · Bus to Mandalay',
+      state: () => {
+        if (busState.mode === 'arriving') return 'ဂိတ်ထဲ ဝင်လာနေ · pulling in';
+        if (busState.mode === 'stopped') return `ရပ်ထား · stopped · ဆန်အိတ် ${myNum(count('bus'))}/${myNum(2)}`;
+        if (busState.mode === 'terminal') return 'မြို့ကားဂိတ် ရောက်ပြီ · at the town bus station';
+        return `${Math.round(busState.v * 3.6)} km/h`;
+      },
+      menu: () => {
+        const out: Choice[] = [];
+        const onCart = sacks.find((s) => s.at.on === 'cart');
+        if (onCart && phase === 'busLoad') out.push(...sackMenu(onCart));
+        if (phase === 'busBoard' || (phase === 'busLoad' && count('bus') === 2)) {
+          out.push({ my: 'ကားပေါ်တက်', en: 'Board the bus', ok: true, go: () => startPlan('ကားပေါ်တက် / Board', [go('တံခါးဆီ / To the door', () => bus.root.localToWorld(v3(bus.doorStep.x + 0.6, 0, bus.doorStep.z)), 0.7, () => {
+            board('bus', v3(0.3, 0.95, -3.2), false);
+            payBus();
+          })]) });
+        } else if (phase === 'busLoad') out.push({ my: 'ကားပေါ်တက်', en: 'Board the bus', ok: false, reason: 'ဆန်အိတ် ၂/၂ အရင်တင် · Load both sacks first' });
+        if (ride?.kind === 'bus' && !ride.sit && phase !== 'busPay') out.push({ my: 'ပြတင်းပေါက်ဘေးခုံမှာ ထိုင်', en: 'Sit by the window', ok: true, go: () => busPress('sit') });
+        const back = sacks.find((s) => s.at.on === 'bus');
+        if (back && phase === 'busUnload') out.push(...sackMenu(back));
+        return out;
+      },
+    },
+    {
+      id: 'stop', r: 1.6, pos: () => at(SPOT.busStop.x, 2.4, SPOT.busStop.z),
+      name: () => 'ရွာကားဂိတ် · Village bus stop',
+      state: () => `နောက်ကား ${hhmm(phase === 'busWait' ? busState.due : nextDeparture('bus', minutes))} · next bus`,
+      menu: () => (phase === 'busWait' && busState.mode === 'away' ? [{ my: 'ခုံတန်းမှာ ထိုင်စောင့်', en: `Sit on the bench and wait (bus at ${hhmm(busState.due)})`, ok: true,
+        go: () => startPlan('ကားစောင့် / Wait for the bus', [go('ခုံတန်းဆီ', () => SPOT.busBench, 0.5, () => { me.work = 'sit'; timeScale = 12; ui.toast('စောင့်နေသည် · Waiting… (time runs faster)', true); })]) }] : []),
+    },
+    {
+      id: 'ferry', r: 3, pos: () => ferry.root.position.clone().setY(1.4),
+      name: () => 'ကူးတို့လှေ · Ferry',
+      state: () => (ferryState.mode === 'crossing' ? 'မြစ်ကူးနေ · crossing' : `${ferryState.side === 'village' ? 'ရွာဆိပ်' : 'မြို့ဆိပ်'}မှာ ဆိုက်ထား · moored · နောက်ထွက်ချိန် ${hhmm(nextDeparture('ferry', minutes))}`),
+      menu: () => {
+        const out: Choice[] = [];
+        if (phase === 'ghat') out.push({ my: 'မြို့ဘက်ကမ်းသွား', en: 'Ask for Town Crossing', ok: true, go: () => startPlan('လှေဆရာဆီ / To the boatman', [...viaJetty(), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x1 - 1.2, z: 0.2 }), 0.8, () => askBoatman())]) });
+        const onCart = sacks.find((s) => s.at.on === 'cart');
+        if (onCart && phase === 'boatLoad') out.push(...sackMenu(onCart));
+        if (phase === 'boatLoad' && count('boat') === 2) phase = 'boatBoard';
+        if (phase === 'boatBoard') out.push({ my: 'လှေပေါ်တက်ပြီး ထိုင်', en: 'Step aboard and sit', ok: ferryState.mode === 'moored', reason: 'လှေ ကပ်လာနေ · The ferry is coming in', go: () => startPlan('လှေပေါ်တက် / Board', [...viaJetty(), go('ဆိပ်ခံအဆုံး', () => ({ x: SPOT.villageJetty.x1 - 0.4, z: 0.3 }), 0.6, () => sitInBoat())]) });
+        if (phase === 'boatLoad') out.push({ my: 'လှေပေါ်တက်', en: 'Board', ok: false, reason: 'ဆန်အိတ် ၂/၂ အရင်တင် · Load both sacks first' });
+        if (phase === 'boatWait') out.push({ my: 'လှေထွက်ချိန်ထိ စောင့်', en: `Wait for ${hhmm(ferryState.due)}`, ok: true, go: () => { timeScale = 12; } });
+        const back = sacks.find((s) => s.at.on === 'boat');
+        if (back && phase === 'boatUnload') out.push(...sackMenu(back));
+        return out;
+      },
+    },
+    {
+      id: 'boatman', r: 0.6, pos: () => boatman.root.getWorldPosition(v3()).setY(boatman.root.getWorldPosition(v3()).y + 1.2),
+      name: () => 'လှေဆရာ · The boatman', state: () => (ferryState.mode === 'crossing' ? 'လှေမောင်းနေ · steering' : 'လှေနားမှာ · by his boat'),
+      menu: () => (phase === 'ghat' ? [{ my: 'မြို့ဘက်ကမ်းသွား', en: 'Ask for Town Crossing', ok: true, go: () => startPlan('လှေဆရာဆီ / To the boatman', [...viaJetty(), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x1 - 1.2, z: 0.2 }), 0.8, () => askBoatman())]) }] : []),
+    },
+    ...rickshaws.map((r): Thing => ({
+      id: `tri-${r.driver.id}`, r: 1.1, pos: () => r.t.root.position.clone().setY(r.t.root.position.y + 1.1),
+      name: () => `ဆိုက်ကား · Trishaw — ${r.driver.my} (${r.driver.en})`,
+      state: () => (hired === r ? 'ငှားထား · hired by you' : r.refused ? 'မလိုက်တော့ · turned you down' : 'ခရီးသည် စောင့်နေ · waiting for a fare'),
+      menu: () => {
+        const out: Choice[] = [];
+        const fromHere = (route === 'bus' && STATION_DRIVERS.includes(r.driver)) || (route === 'ferry' && GHAT_DRIVERS.includes(r.driver));
+        const ready = phase === 'busUnload' ? count('ground') === 2 : phase === 'cityGhat' || phase === 'trishawAsk';
+        if (!hired && fromHere && (phase === 'busUnload' || phase === 'cityGhat' || phase === 'trishawAsk')) {
+          out.push({ my: 'ဆိုက်ကားဆရာကို ခေါ်ပြီး ဈေးမေး', en: 'Call the driver and ask the fare', ok: ready, reason: 'ဆန်အိတ် ၂/၂ အရင်ချယူ · Unload both sacks first',
+            go: () => startPlan('ဆိုက်ကားဈေးမေး / Ask the fare', [go('ဆိုက်ကားဆီ', () => r.t.root.localToWorld(v3(-0.9, 0, -0.4)), 0.8, () => { face(r.t.root.position); trishawTalk(r); })]) });
+        }
+        if (hired === r && phase === 'trishawLoad') {
+          const loose = sacks.find((s) => s.at.on === 'ground');
+          if (loose) out.push(...sackMenu(loose));
+        }
+        if (hired === r && phase === 'trishawSit') out.push({ my: 'ဆိုက်ကားပေါ် ထိုင်', en: 'Sit in the trishaw', ok: true, go: () => startPlan('ထိုင် / Sit', [go('ဆိုက်ကားဆီ', () => r.t.root.localToWorld(v3(1.9, 0, 0.1)), 0.7, () => { board('trishaw', v3(r.t.seat.x, r.t.seat.y - 0.12, r.t.seat.z), true); phase = 'trishawRide'; tState.path = route === 'bus' ? TRISHAW_FROM_STATION : TRISHAW_FROM_GHAT; tState.s = 0; sound.bikeBell(); })]) });
+        const back = sacks.find((s) => s.at.on === 'trishaw');
+        if (hired === r && back && phase === 'toScale') out.push(...sackMenu(back));
+        return out;
+      },
+    })),
+    {
+      id: 'dawmyint', r: 0.6, pos: () => dawMyint.root.position.clone().setY(dawMyint.root.position.y + 1.2),
+      name: () => 'ဒေါ်မြင့် · Daw Myint', state: () => (phase === 'sold' || phase === 'free' ? 'ဆန်ဝယ်ပြီး · bought your rice' : 'ဆန်ပွဲရုံပိုင်ရှင် · owner of the rice brokerage'),
+      menu: () => {
+        if (phase === 'broker' || (phase === 'toScale' && count('scale') === 2)) {
+          return [{ my: sale ? 'ဆန်ဈေး ပြန်ညှိ' : 'ဆန်ပြပြီး ဈေးညှိ', en: sale ? 'Talk about the price again' : 'Show the rice and ask her price', ok: true,
+            go: () => startPlan('ဒေါ်မြင့်ဆီ / To Daw Myint', [go('ချိန်ခွင်ဘေး', () => ({ x: SPOT.scale.x + 0.9, z: SPOT.scale.z + 0.9 }), 0.7, () => { face(dawMyint.root.position); if (sale) saleOffer(); else brokerGreet(); })]) }];
+        }
+        if (phase === 'toScale') return [{ my: 'ဆန်ပြ', en: 'Show the rice', ok: false, reason: 'ဆန်အိတ် ၂/၂ ချိန်ခွင်ဘေး အရင်ချ · Both sacks to the scale first' }];
+        if (phase === 'sold' || phase === 'free') return [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => say({ who: 'ဒေါ်မြင့် · Daw Myint', my: `“နောက်တစ်ခါလည်း ${name} နာမည်နဲ့ပဲ လာခဲ့။”`, en: `“Come again under ${name}.”` }) }];
+        return [];
+      },
+    },
+    {
+      id: 'scale', r: 0.7, pos: () => at(SPOT.scale.x, 2.0, SPOT.scale.z),
+      name: () => 'ချိန်ခွင် · Platform scale', state: () => `ဆန်အိတ် ${myNum(count('scale'))}/${myNum(2)}`, menu: () => [],
+    },
+    {
+      id: 'timber', r: 3, pos: () => at(SPOT.timber.x, 3.2, SPOT.timber.z - 2),
+      name: () => 'သစ်ဆိုင် · Timber shop', state: () => `ကျွန်းပျဉ်ပြား တစ်ချပ် ${kyat(PLANK_PRICE)} · teak plank`,
+      menu: () => (phase === 'free' || phase === 'sold' ? [{ my: 'ပျဉ်ပြားဝယ်', en: 'Buy a floor plank', ok: !boughtPlank && money >= PLANK_PRICE, reason: boughtPlank ? 'ဝယ်ပြီးပြီ · Bought' : 'ငွေမလောက် · Not enough kyat', go: () => startPlan('ပျဉ်ပြားဝယ် / Buy a plank', buyPlankPlan()) }]
+        : [{ my: 'ပျဉ်ပြားဝယ်', en: 'Buy a floor plank', ok: false, reason: 'ဆန်အရင်ရောင်း · Sell your rice first' }]),
+    },
+    {
+      id: 'palace', r: 8, pos: () => at(SPOT.palaceGate.x, 9, SPOT.palaceGate.z - 2),
+      name: () => 'နန်းတော် ပင်မတံခါး · Palace, main gate', state: () => 'ကျုံး၊ မြို့ရိုးနဲ့ ပြာသာဒ် · moat, walls and the spire', menu: () => [],
+    },
+    {
+      id: 'station', r: 5, pos: () => at(SPOT.busStation.x, 5, SPOT.busStation.z),
+      name: () => 'မြို့ကားဂိတ် · Town bus station', state: () => `ရွာပြန်ကား ${hhmm(nextDeparture('bus', minutes))} · bus to Thazin`,
+      menu: () => (phase === 'free' && route === 'ferry' ? [{ my: 'ဘတ်စ်ကားနဲ့ ရွာပြန်', en: `Bus home (${kyat(FARES.bus.passenger)})`, ok: true, go: () => goHome() }] : []),
+    },
+    {
+      id: 'cityghat', r: 4, pos: () => at(SPOT.cityJetty.x0 + 6, 2.2, 0),
+      name: () => 'မြို့ကူးတို့ဆိပ် · Town ghat', state: () => `ရွာပြန်လှေ ${hhmm(nextDeparture('ferry', minutes))} · ferry to Thazin`,
+      menu: () => (phase === 'free' && route === 'bus' ? [{ my: 'ကူးတို့နဲ့ ရွာပြန်', en: `Ferry home (${kyat(FARES.ferry.passenger)})`, ok: true, go: () => goHome() }] : []),
+    },
+    {
+      id: 'self', r: 0.5, pos: () => (carried() || purse.visible ? v3(p.x, p.y + 1.1, p.z) : null),
+      name: () => 'ကိုယ်တိုင် · You', state: () => (carried() ? 'ဆန်အိတ် ထမ်းထား · carrying a sack' : `ငွေအိတ် · purse ${kyat(money)}`),
+      menu: () => {
+        const c = carried();
+        const out: Choice[] = c ? sackMenu(c).filter((x) => x.my === 'ဒီမှာ ချထား') : [];
+        if (phase === 'free') out.push({ my: 'ရွာပြန်', en: 'Go home the other way', ok: true, go: () => goHome() });
+        return out;
+      },
+    },
+  ];
+
+  // -----------------------------------------------------------------------
+  // Picking
+
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let menuChoices: Choice[] | null = null;
+
+  function pick(x: number, y: number): Thing | null {
+    ndc.set(x, y);
+    ray.setFromCamera(ndc, camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    let best: { t: Thing; d: number } | null = null;
+    for (const t of things) {
+      const c = t.pos();
+      if (!c) continue;
+      tmp.copy(c).sub(o);
+      const along = tmp.dot(d);
+      if (along < 0.3 || along > 160) continue;
+      const miss = tmp.addScaledVector(d, -along).length();
+      const r = t.r * (1 + along / 120);
+      if (miss > r) continue;
+      if (!best || along < best.d) best = { t, d: along };
+    }
+    return best ? (best as { t: Thing; d: number }).t : null;
+  }
+
+  function openMenu(x: number, y: number) {
+    const t = pick(x, y);
+    if (!t) return false;
+    const items = t.menu();
+    if (!items.length) {
+      ui.toast(`${t.name()} — ${t.state()}`, true);
+      return true;
+    }
+    menuChoices = items;
+    ui.menu({ x: (x + 1) / 2 * window.innerWidth, y: (1 - y) / 2 * window.innerHeight, title: `${t.name()} · ${t.state()}`, items });
+    return true;
+  }
+
+  function closeMenu() {
+    menuChoices = null;
+    ui.menu(null);
+  }
+
+  function chooseMenu(i: number) {
+    const c = menuChoices?.[i];
+    if (!c) return;
+    if (!c.ok) { if (c.reason) ui.toast(c.reason, false); return; }
+    closeMenu();
+    c.go?.();
+  }
+  ui.onMenu = chooseMenu;
+  ui.onMenuClose = closeMenu;
+
+  // -----------------------------------------------------------------------
+  // Next step: one line, the single thing to do now
+
+  function nextStep(): { my: string; en: string; at?: P2 | null } {
+    const n = (k: SackAt['on']) => count(k);
+    switch (phase) {
+      case 'missing': return { my: 'ကိုယ်ပိုင်လယ်က ဆန်နှစ်အိတ် လိုသေးတယ်', en: 'You need two bags of rice from your own field' };
+      case 'intro': return { my: 'ဦးထွန်းနဲ့ စကားပြောပါ', en: 'Talk to U Tun at the mill', at: SPOT.utun };
+      case 'load': return { my: `ဆန်အိတ်ကို လှည်းပေါ်တင်ပါ · ${myNum(n('cart'))}/${myNum(2)}`, en: `Load the rice onto the cart · ${n('cart')}/2`, at: SPOT.sacks[0] };
+      case 'route': return { my: 'ခရီးလမ်း ရွေးပါ (လှည်းကို click)', en: 'Choose the way to town (click the cart)', at: cartState };
+      case 'lead': return { my: route === 'bus' ? 'ရွာကားဂိတ်ဆီ နွားလှည်းဆွဲသွားနေ' : 'ကူးတို့ဆိပ်ဆီ နွားလှည်းဆွဲသွားနေ', en: route === 'bus' ? 'Leading the cart to the bus stop' : 'Leading the cart to the ghat' };
+      case 'busWait': {
+        const left = Math.max(0, Math.ceil(busState.due - minutes));
+        return { my: `ကားရောက်ရန် ${myNum(left)} မိနစ် · ကားဂိတ်ကို click လုပ်ပြီး စောင့်နိုင်`, en: `Bus due in ${left} min (${hhmm(busState.due)}) · click the stop to wait on the bench`, at: SPOT.busStop };
+      }
+      case 'busLoad': return { my: `ကားပေါ် ဆန်အိတ်တင်ပါ · ${myNum(n('bus'))}/${myNum(2)}`, en: `Load the sacks onto the bus · ${n('bus')}/2`, at: bus.root.localToWorld(v3().copy(bus.rearKerb)) };
+      case 'busBoard': return { my: 'ကားပေါ်တက်ပါ', en: 'Board the bus (click it)', at: bus.root.localToWorld(v3().copy(bus.doorStep)) };
+      case 'busPay': return { my: 'ယာဉ်မောင်းကို ကားခပေးပါ', en: 'Pay the driver' };
+      case 'busSeat': return { my: 'ခုံရွေးထိုင်ပါ', en: 'Choose a seat and sit' };
+      case 'busRide': return busState.mode === 'stopped' ? { my: 'ကားထွက်တော့မယ်', en: 'The bus is about to leave' } : { my: `မြို့ကားဂိတ်ဆီ · ${hhmm(busState.due + FARES.bus.minutes)} ခန့်ရောက်`, en: `To the town bus station · arriving about ${hhmm(busState.due + FARES.bus.minutes)}` };
+      case 'busArrived': return { my: 'ဆင်းပါ (ဆင်း ခလုတ်)', en: 'Get off (the Get Off button)' };
+      case 'busUnload': return n('ground') < 2 ? { my: `ဆန်အိတ် ${myNum(n('ground'))}/${myNum(2)} ချယူပါ`, en: `Unload the sacks · ${n('ground')}/2`, at: bus.root.localToWorld(v3().copy(bus.rearKerb)) }
+        : { my: 'ဂိတ်အပြင်က ဆိုက်ကားဆရာကို ခေါ်ပြီး ဈေးညှိပါ', en: 'Call a trishaw driver outside the station and agree a fare', at: SPOT.stationTrishaws[0] };
+      case 'trishawAsk': return { my: 'ဆိုက်ကားခ ဈေးညှိပါ', en: 'Agree the trishaw fare' };
+      case 'trishawLoad': return { my: `ဆိုက်ကားပေါ် ဆန်အိတ်တင်ပါ · ${myNum(n('trishaw'))}/${myNum(2)}`, en: `Load the trishaw · ${n('trishaw')}/2`, at: hired?.t.root.position };
+      case 'trishawSit': return { my: 'ဆိုက်ကားပေါ် ထိုင်ပါ', en: 'Sit in the trishaw', at: hired?.t.root.position };
+      case 'trishawRide': return { my: 'ဆန်ပွဲရုံဆီ', en: 'To the rice brokerage' };
+      case 'ghat': return { my: 'လှေဆရာကို click လုပ်ပြီး မြို့ဘက်ကမ်းသွား မေးပါ', en: 'Click the boatman and ask for the town crossing', at: { x: SPOT.villageJetty.x1, z: 0 } };
+      case 'boatLoad': return { my: `လှေပေါ် ဆန်အိတ်တင်ပါ · ${myNum(n('boat'))}/${myNum(2)}`, en: `Load the sacks onto the ferry · ${n('boat')}/2`, at: { x: SPOT.villageJetty.x1, z: 0 } };
+      case 'boatBoard': return { my: 'လှေပေါ်တက်ပြီး ထိုင်ပါ', en: 'Step aboard and sit (click the ferry)', at: { x: SPOT.villageJetty.x1, z: 0 } };
+      case 'boatWait': return { my: `လှေ ${hhmm(ferryState.due)} ထွက်မယ် · အိတ် ${myNum(n('boat'))}/${myNum(2)} လှေထဲမှာ`, en: `The ferry leaves at ${hhmm(ferryState.due)} · both sacks aboard · click the ferry to wait` };
+      case 'crossing': return { my: 'မြစ်ကူးနေသည်', en: 'Crossing the river' };
+      case 'boatUnload': return { my: `ဆန်အိတ် ${myNum(n('ground'))}/${myNum(2)} ချယူပါ`, en: `Lift the sacks off · ${n('ground')}/2`, at: { x: SPOT.cityJetty.x0, z: 0 } };
+      case 'cityGhat': return { my: 'ဆိုက်ကားငှား ဈေးညှိ သို့မဟုတ် တစ်အိတ်စီ ကိုယ်တိုင်သယ်', en: 'Haggle for a trishaw, or carry the sacks yourself one at a time', at: SPOT.ghatTrishaws[0] };
+      case 'toScale': return { my: `ဆန်အိတ်ကို ချိန်ခွင်ဘေး သယ်ပါ · ${myNum(n('scale'))}/${myNum(2)}`, en: `Carry the sacks to the scale · ${n('scale')}/2`, at: SPOT.scale };
+      case 'broker': return { my: sale ? 'ဒေါ်မြင့်နဲ့ ဈေးညှိပါ' : 'ဒေါ်မြင့်ကို ဆန်နမူနာ ပြပါ', en: sale ? 'Settle the price with Daw Myint' : 'Show Daw Myint the sample', at: SPOT.dawmyint };
+      case 'sold': return { my: 'ငွေစာရင်း ကြည့်ပါ', en: 'Read the slip' };
+      case 'free': return { my: boughtPlank ? 'မြို့လည်ပြီးရင် လာခဲ့တဲ့လမ်းနဲ့မတူတဲ့လမ်းက ရွာပြန်' : 'သစ်ဆိုင်၊ နန်းတော်ကျုံး၊ သို့မဟုတ် ရွာပြန် (ကားဂိတ်/ကူးတို့ဆိပ်ကို click)', en: 'Timber shop, the palace moat, or home the other way (click the station or the ghat)', at: route === 'bus' ? { x: SPOT.cityJetty.x0 + 6, z: 0 } : SPOT.busStation };
+      case 'end': return { my: 'ရွာပြန်ရောက်ပြီ', en: 'Home' };
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Motion of the cart, bus, ferry and trishaw
+
+  function updateCart(dt: number) {
+    const c = cartState;
+    let rolled = 0;
+    if (phase === 'lead' && c.path) {
+      const L = pathLength(c.path);
+      c.speed += (1.5 - c.speed) * Math.min(1, dt * 2);
+      c.s = Math.min(L, c.s + c.speed * dt);
+      const a = along(c.path, c.s);
+      rolled = Math.hypot(a.x - c.x, a.z - c.z);
+      c.x = a.x;
+      c.z = a.z;
+      c.heading = lerpAngle(c.heading, a.heading, Math.min(1, dt * 3));
+      // the player leads the near ox by the rope
+      const lead = cartPoints().lead;
+      const moved = Math.hypot(lead.x - p.x, lead.z - p.z);
+      p.x = lead.x;
+      p.z = lead.z;
+      p.heading = c.heading;
+      p.vx = p.vz = moved / Math.max(dt, 1e-3) * 0.7;
+      me.work = 'lead';
+      if (c.s >= L - 0.01) {
+        c.path = null;
+        c.speed = 0;
+        me.work = 'none';
+        p.vx = p.vz = 0;
+        arrivedWithCart();
+      }
+    }
+    cart.root.position.set(c.x, groundHeight(c.x, c.z), c.z);
+    cart.root.rotation.y = c.heading;
+    cart.update(rolled, true, 0, 0);
+    const pts = cartPoints();
+    oxen.forEach((o, i) => {
+      o.root.position.set(pts.oxen[i].x, groundHeight(pts.oxen[i].x, pts.oxen[i].z), pts.oxen[i].z);
+      o.root.rotation.y = c.heading;
+      o.update(dt, c.path ? c.speed : 0, false);
+    });
+    if (rolled > 0 && Math.random() < dt * 0.8) sound.creak(0.7);
+    if (Math.random() < dt * 0.05) sound.bell(0.5);
+    return rolled;
+  }
+
+  function updateBus(dt: number) {
+    const b = busState;
+    if (b.mode === 'away') {
+      if ((phase === 'busWait' || phase === 'busLoad') && minutes >= b.due - 0.4) {
+        b.mode = 'arriving';
+        b.s = 0;
+        b.v = 11;
+        timeScale = 1;
+        me.work = me.work === 'sit' && !ride ? 'none' : me.work;
+        sound.horn(0.5);
+      }
+    }
+    let target = -1;
+    if (b.mode === 'arriving') target = STOP_S;
+    else if (b.mode === 'driving') target = b.halted ? END_S : HALT_S;
+    let vmax = 17;
+    if (b.s > BRIDGE_S0 - 30 && b.s < BRIDGE_S0 + 330) vmax = 11;
+    if (b.s < STOP_S + 60 || b.s > END_S - 160) vmax = 10;
+    if (target >= 0) {
+      const left = target - b.s;
+      const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)));
+      b.v += Math.max(-4 * dt, Math.min(2 * dt, want - b.v));
+      if (b.v < 0.05 && left < 0.6) b.v = 0;
+      b.s = Math.min(target, b.s + b.v * dt);
+      if (left < 0.3 && b.v < 0.3) {
+        b.v = 0;
+        if (b.mode === 'arriving') busArrived();
+        else if (!b.halted) { b.mode = 'halt'; b.stopTimer = 4.5; sub('ကားဆရာ · The driver', '“သစ်တောမှတ်တိုင်။ ခဏရပ်မယ်။”', '“Forest halt. A short stop.”', 3.5); sound.horn(0.4); }
+        else {
+          b.mode = 'terminal';
+          bus.doorOpen = 1;
+          sound.horn(0.6);
+          sub('ကားဆရာ · The driver', '“မန္တလေး ကားဂိတ်။ ဆင်းကြ။”', '“Mandalay bus station. Everybody off.”', 4);
+          if (getOff) setTimeout(() => { if (ride?.kind === 'bus') stepOffBus(); }, 1200);
+          else phase = 'busArrived';
+        }
+      }
+    }
+    if (b.mode === 'halt') {
+      b.stopTimer -= dt;
+      if (b.stopTimer <= 0) { b.halted = 1; b.mode = 'driving'; }
+    }
+    if (b.mode === 'stopped' && phase === 'busRide') {
+      b.leaveAt -= dt;
+      bus.doorOpen = Math.max(0, Math.min(1, b.leaveAt));
+      if (b.leaveAt <= 0) { b.mode = 'driving'; bus.doorOpen = 0; sound.horn(0.4); }
+    } else if (b.mode === 'stopped') bus.doorOpen = 1;
+    if (b.mode === 'driving' && phase === 'busRide') {
+      // the clock runs with the distance covered
+      const k = (b.s - STOP_S) / (END_S - STOP_S);
+      minutes = Math.max(minutes, b.due + FARES.bus.minutes * k);
+      rideTalk(k);
+    }
+    const visible = b.mode !== 'away';
+    bus.root.visible = visible;
+    if (!visible) return;
+    const a = along(BUS_ROUTE, Math.max(0, b.s));
+    const prev = bus.root.position.clone();
+    const yAt = (q: { x: number; y: number; z: number }) => Math.max(q.y, groundHeight(q.x, q.z));
+    const y = yAt(a);
+    bus.root.position.set(a.x, y, a.z);
+    bus.root.rotation.order = 'YXZ';
+    bus.root.rotation.y = lerpAngle(bus.root.rotation.y, a.heading, b.s < 1 ? 1 : Math.min(1, dt * 3));
+    const ahead = along(BUS_ROUTE, b.s + 4);
+    const behind = along(BUS_ROUTE, Math.max(0, b.s - 4));
+    const pitch = Math.atan2(yAt(ahead) - yAt(behind), Math.max(1, dist(ahead, behind)));
+    bus.root.rotation.x += (pitch - bus.root.rotation.x) * Math.min(1, dt * 4);
+    const rolled = prev.distanceTo(bus.root.position);
+    bus.update(rolled < 5 ? rolled : 0, dt);
+  }
+
+  /** Lines spoken during the ride, keyed to where the bus is. */
+  function rideTalk(k: number) {
+    const once = (id: string, f: () => void) => { if (!said.has(id)) { said.add(id); f(); } };
+    if (k > 0.03) once('fields', () => sub('', 'သဇင်ရွာရဲ့ လယ်ကွင်းတွေ ပြတင်းပေါက်ဘေးကနေ ဖြတ်သွားတယ်။', 'Thazin’s own paddies slide past the window.', 4));
+    if (k > 0.11) once('nyaungpin', () => sub('', 'ညောင်ပင်ရွာ။ အိမ်ရှေ့မှာ ကလေးတွေ လက်ပြနေတယ်။ စေတီလေးက နေရောင်မှာ ဝင်းနေတယ်။', 'Nyaung Pin village. Children wave from the houses; the little stupa shines in the sun.', 4.5));
+    if (k > 0.22) once('forest', () => sub('', 'တောင်ခြေကို ကပ်ပြီး ကားလမ်းက တက်သွားတယ်။ ဘယ်ဘက်မှာ တောင်တန်းကြီး။', 'The road climbs along the foot of the hills. A long range of mountains on the left.', 4.5));
+    if (k > 0.36) once('pass', () => sub('', 'တောင်ကြားလမ်းကနေ အောက်ဘက်က လယ်ကွင်းစိမ်းစိမ်းတွေ၊ မြစ်ကို အဝေးက မြင်ရတယ်။', 'From the pass: green paddies below, and the river far off.', 4.5));
+    if (k > 0.5) once('kyauktaing', () => sub('', 'ကျောက်တိုင်ရွာ၊ ကန်ဦးရွာ။ လယ်ထဲမှာ ကောက်စိုက်သမတွေ ကုန်းကုန်းလေး။', 'Kyauk Taing, then Kan Oo. Planters bent over in the paddies.', 4.5));
+    const s = busState.s;
+    if (s > BRIDGE_S0 + 10) once('bridge', () => {
+      sub('', 'တံတားပေါ်ကနေ မြစ်ကျယ်ကြီးကို အပေါ်က မြင်ရတယ်။ အဝေးမှာ ကူးတို့လှေလေး။', 'From the bridge the wide river opens below. Far off, the little ferry.', 4);
+      sub('ခရီးသည် · A passenger', '“နန်းတော်ကို ပထမဆုံးမြင်ဖူးတာလား။”', '“First time seeing the palace?”', 4.5);
+      sub('ကိုယ်တိုင် · You', '“ဟုတ်တယ်။ ဒါပေမဲ့ အရင်ဆုံး ဆန်အိတ်နှစ်အိတ်ကို ဘယ်လိုသယ်ရမလဲ တွေးနေတာ။”', '“Yes. But first I’m thinking how to carry two sacks.”', 5);
+      sub('ခရီးသည် · A passenger', '“ဂိတ်အပြင်မှာ ဆိုက်ကားတန်း ရှိတယ်။ အိတ်နှစ်အိတ်လို့ အရင်ပြော။ ရောက်မှ အိတ်ခ ထပ်ပြောရင် ရှုပ်တယ်။”', '“There’s a trishaw line outside the station. Say two sacks first. If he asks a bag fee on arrival, it gets messy.”', 6);
+    });
+    if (k > 0.8) once('ywathit', () => sub('', 'အရှေ့ကမ်းဘက် ရွာသစ်။ မြို့နီးလာပြီ။ ဆိုင်ကယ်တွေ၊ ကားတွေ များလာတယ်။', 'Ywa Thit on the east bank. Town is near: more motorbikes and cars.', 4));
+    if (k > 0.92) once('palace', () => sub('', 'မြို့အဝင်လမ်းက နန်းတော် ပြာသာဒ်ကို တစ်ချက် လှမ်းမြင်ရတယ်။', 'From the town road, a glimpse of the palace spire.', 4));
+  }
+
+  function updateFerry(dt: number, time: number) {
+    const f = ferryState;
+    const prevX = f.x;
+    const atVillage = f.mode === 'moored' && f.side === 'village';
+    if (f.mine && !atVillage && ['ghat', 'boatLoad', 'boatBoard', 'boatWait'].includes(phase)) {
+      // the ferry comes back across to fetch the player
+      const left = f.x - FERRY_X.village;
+      const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * Math.abs(left))));
+      f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
+      f.x -= Math.min(Math.abs(left), f.v * dt);
+      f.mode = 'crossing';
+      f.side = 'city';
+      if (Math.abs(left) < 0.05) { f.mode = 'moored'; f.side = 'village'; f.v = 0; }
+    } else if (f.mine) {
+      if (f.mode === 'moored' && f.side === 'village' && phase === 'boatWait' && minutes >= f.due) {
+        f.mode = 'crossing';
+        phase = 'crossing';
+        timeScale = 1;
+        sound.ghatBell(0.6);
+        sub('', 'လှေထွက်တာနဲ့ ရွာကလူသံ တဖြည်းဖြည်း ဝေးသွားတယ်။', 'As the boat pulls out, the village voices fade.', 4);
+      }
+      if (f.mode === 'crossing') {
+        const target = FERRY_X.city;
+        const left = target - f.x;
+        const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * left)));
+        f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
+        f.x = Math.min(target, f.x + f.v * dt);
+        const k = (f.x - FERRY_X.village) / (FERRY_X.city - FERRY_X.village);
+        minutes = Math.max(minutes, f.due + FARES.ferry.minutes * k);
+        const once = (id: string, fn: () => void) => { if (!said.has(id)) { said.add(id); fn(); } };
+        if (k > 0.3) once('mid', () => sub('', 'မြစ်လယ်မှာ ရေခွဲသံ၊ လှေအောက်ကို လှိုင်းပုတ်သံ။ အဝေးမှာ ဘတ်စ်ကားဖြတ်တဲ့ တံတား။', 'Mid-river: water parting at the bow, waves slapping the hull. Far downstream, the bridge the buses cross.', 5));
+        if (k > 0.55) once('bell', () => {
+          sub('လှေဆရာ · The boatman', '“အပြန်လည်း ဒီဆိပ်ကပဲ။ ညနေ ကူးတို့နောက်ဆုံးအခေါက် ထွက်ခါနီးရင် ခေါင်းလောင်းတီးမယ်။”', '“Coming back, it’s this ghat too. Before the last ferry of the evening, I ring the bell.”', 6);
+        });
+        if (k > 0.8) once('town', () => sub('', 'မြို့ဆိပ်နီးလာတော့ ကုန်သည်တွေ အိတ်ချနေတဲ့အသံ၊ မြို့လမ်းပေါ်က ကားသံ။', 'Near the town ghat: traders dropping sacks, traffic on the street above.', 4));
+        if (left < 0.05 && f.v < 0.1) ferryLanded();
+      }
+    } else {
+      // the ferry shuttles on its own while the player is busy elsewhere
+      if (f.mode === 'moored') {
+        f.idleTimer -= dt;
+        if (f.idleTimer <= 0) { f.mode = 'crossing'; f.v = 0; }
+      } else {
+        const target = f.side === 'village' ? FERRY_X.city : FERRY_X.village;
+        const dir = Math.sign(target - f.x);
+        const left = Math.abs(target - f.x);
+        const want = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.9 * left)));
+        f.v += Math.max(-1.8 * dt, Math.min(1.4 * dt, want - f.v));
+        f.x += dir * Math.min(left, f.v * dt);
+        if (left < 0.05) { f.mode = 'moored'; f.side = f.side === 'village' ? 'city' : 'village'; f.idleTimer = 14; f.v = 0; }
+      }
+    }
+    const flip = f.side === 'city' && f.mode === 'crossing' && (!f.mine || ['ghat', 'boatLoad', 'boatBoard', 'boatWait'].includes(phase)) ? Math.PI : 0;
+    const headingGoal = -Math.PI / 2 + flip + (f.mode === 'moored' && f.side === 'city' && !f.mine ? Math.PI : 0);
+    ferry.root.rotation.y = lerpAngle(ferry.root.rotation.y, headingGoal, Math.min(1, dt * 0.8));
+    const bob = Math.sin(time * 1.3) * 0.05;
+    ferry.root.position.set(f.x, -0.35 + bob, 0);
+    ferry.root.rotation.z = Math.sin(time * 0.9) * 0.02;
+    ferry.update(time, f.mode === 'crossing');
+    // the boatman stands on the jetty while the boat waits at the village
+    const ashore = f.mine && f.mode === 'moored' && f.side === 'village' && (phase === 'ghat' || phase === 'boatLoad' || phase === 'boatBoard');
+    if (ashore && boatman.root.parent !== scene) {
+      scene.add(boatman.root);
+      boatman.root.position.set(SPOT.boatman.x, world.surface(SPOT.boatman.x, SPOT.boatman.z), SPOT.boatman.z);
+      boatman.root.rotation.y = Math.PI / 2;
+    } else if (!ashore && boatman.root.parent !== ferry.root) {
+      ferry.root.add(boatman.root);
+      boatman.root.position.copy(ferry.helm);
+      boatman.root.rotation.y = 0;
+    }
+    void prevX;
+  }
+
+  function updateTrishaw(dt: number) {
+    if (!hired) return;
+    const t = hired.t;
+    if (tState.path && phase === 'trishawRide') {
+      const L = pathLength(tState.path);
+      tState.v += (3.6 - tState.v) * Math.min(1, dt * 1.5);
+      const prev = t.root.position.clone();
+      tState.s = Math.min(L, tState.s + tState.v * dt);
+      const a = along(tState.path, tState.s);
+      t.root.position.set(a.x, groundHeight(a.x, a.z), a.z);
+      t.root.rotation.y = lerpAngle(t.root.rotation.y, a.heading, Math.min(1, dt * 4));
+      t.update(prev.distanceTo(t.root.position));
+      minutes += dt * 0.25;
+      if (tState.s >= L - 0.01) { tState.v = 0; sound.bikeBell(); trishawArrived(); }
+    }
+  }
+
+  function updateTraffic(dt: number) {
+    for (const c of cars) {
+      const L = pathLength(c.path);
+      c.s += c.v * dt * c.dir;
+      if (c.s > L) { c.s = L; c.dir = -1; }
+      if (c.s < 0) { c.s = 0; c.dir = 1; }
+      const a = along(c.path, c.s);
+      const side = c.dir > 0 ? 1.6 : -1.6;
+      const h = a.heading + (c.dir > 0 ? 0 : Math.PI);
+      const gx = a.x + Math.cos(a.heading) * side;
+      const gz = a.z - Math.sin(a.heading) * side;
+      c.g.position.set(gx, Math.max(groundHeight(gx, gz), (a as { y?: number }).y && a.y > 0 ? a.y : 0), gz);
+      c.g.rotation.y = h;
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Phase checks that follow from where the sacks are
+
+  function settle() {
+    if (phase === 'load' && count('cart') === 2 && !carried() && !plan.length && !beats.length) {
+      ui.toast('ဆန်အိတ် ၂/၂ တင်ပြီး · Both sacks on the cart', true);
+      openRoute();
+    }
+    if (phase === 'busLoad' && count('bus') === 2 && !carried()) phase = 'busBoard';
+    if (phase === 'boatLoad' && count('boat') === 2 && !carried()) phase = 'boatBoard';
+    if (phase === 'boatUnload' && count('ground') === 2 && !carried()) {
+      phase = 'cityGhat';
+      ferryState.mine = false;
+      ferryState.idleTimer = 10;
+    }
+    if (phase === 'trishawLoad' && count('trishaw') === 2 && !carried() && !plan.length && !beats.length) {
+      phase = 'trishawSit';
+      sound.rope();
+      ui.toast('ဆိုက်ကားဆရာက ကြိုးချည်ပေးပြီ · The driver ties the sacks down', true);
+    }
+    if (phase === 'toScale' && count('scale') === 2 && !carried() && !plan.length && !beats.length) {
+      brokerGreet();
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Corner map
+
+  const mini = document.querySelector<HTMLCanvasElement>('#minimap')!;
+  mini.width = 400;
+  mini.height = 400;
+  let miniTimer = 0;
+  function drawMini(dt: number) {
+    miniTimer -= dt;
+    if (miniTimer > 0) return;
+    miniTimer = 0.25;
+    const step = nextStep();
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, zoom: mapBig ? undefined : 3.2 });
+  }
+
+  // -----------------------------------------------------------------------
+  // Start
+
+  function begin(kind: 'normal' | 'test') {
+    test = kind === 'test';
+    if (test) money = Math.max(money, 12000);
+    ui.dialog(null);
+    beats = [];
+    intro();
+  }
+
+  function devJump(where: string) {
+    test = test || pyiHeld() < PYI_TRIP;
+    if (test) money = Math.max(money, 12000);
+    beats = [];
+    ui.dialog(null);
+    ui.route(null);
+    sampleCup.visible = true;
+    if (where === 'bus' || where === 'ferry') {
+      for (const s of sacks) s.at = { on: 'cart' };
+      phase = 'load';
+      chooseRoute(where);
+      cartState.s = pathLength(cartState.path!) - 0.5;
+    } else if (where === 'broker') {
+      route = 'ferry';
+      ledger = [{ my: 'ကူးတို့ လှေခ', en: 'Ferry fare', amount: -FARES.ferry.passenger, kind: 'fare' }, { my: 'ကူးတို့ ဆန်အိတ်ခ ×၂', en: 'Ferry sack fee ×2', amount: -FARES.ferry.perSack * 2, kind: 'fare' }];
+      money -= tripFare('ferry');
+      for (const s of sacks) s.at = { on: 'scale' };
+      ride = null;
+      env.setPose(SPOT.scale.x + 1, SPOT.scale.z + 1.4, Math.PI);
+      minutes = tripStart + 50;
+      phase = 'toScale';
+      cartState.x = SPOT.ghatCartPark.x;
+      cartState.z = SPOT.ghatCartPark.z;
+    }
+  }
+
+  env.setPose(startPose.x, startPose.z, -Math.PI / 2);
+  if (pyiHeld() >= PYI_TRIP) {
+    money = farmer!.kyat;
+    begin('normal');
+  } else {
+    phase = 'missing';
+    const have = pyiHeld();
+    money = farmer?.kyat ?? 0;
+    say({ who: 'ဦးထွန်း · U Tun', my: `မြို့ကို သယ်ဖို့ ကိုယ်ပိုင်လယ်က ဆန် ${myNum(PYI_TRIP)} ပြည် (နှစ်အိတ်) လိုတယ်။ အခု ${myNum(have)} ပြည်ပဲ ရှိသေးတယ်။`,
+      en: `This trip needs ${PYI_TRIP} pyi (two bags) of rice from your own field. Your save has ${have} pyi.`, choices: [
+        { my: 'ရွာပြန်ပြီး ဆက်စိုက်မယ်', en: 'Back to the village to farm', then: () => { location.href = './farm.html'; } },
+        { my: 'စမ်းသပ်ဆန်နှစ်အိတ်နဲ့ ကစားမယ် (မသိမ်းဘူး)', en: 'Play with two test sacks (nothing is saved)', then: () => begin('test') },
+      ] });
+  }
+  const startAt = env.params.get('start');
+  if (dev && startAt) setTimeout(() => devJump(startAt), 50);
+
+  // -----------------------------------------------------------------------
+
+  const placeName = () => {
+    if (p.x < -40) return { my: 'သဇင်ရွာ', en: 'Thazin Village' };
+    if (p.x < 45) return { my: 'မြစ်ကျယ်ကြီး', en: 'The Wide River' };
+    if (p.z > 160) return { my: 'တောင်ဘက်တံတား', en: 'South Bridge' };
+    if (Math.hypot(p.x - SPOT.palace.x, p.z - SPOT.palace.z) < 120) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
+    return { my: 'မန္တလေး', en: 'Mandalay' };
+  };
+
+  let uiTimer = 0;
+  let hoverAt: { x: number; y: number; cx: number; cy: number } | null = null;
+
+  return {
+    get phase() { return phase; },
+    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || phase === 'lead' || phase === 'end'; },
+    get auto() { return plan.length > 0; },
+
+    update(dt: number, time: number) {
+      // on the move, the clock follows the distance covered (see updateBus / updateFerry)
+      const riding = (phase === 'busRide' && busState.mode === 'driving') || phase === 'crossing';
+      if (!riding) minutes += dt * timeScale / 1;
+      if (timeScale > 1 && phase !== 'busWait' && phase !== 'boatWait') timeScale = 1;
+      updateCart(dt);
+      updateBus(dt);
+      updateFerry(dt, time);
+      updateTrishaw(dt);
+      updateTraffic(dt);
+      const walked = updatePlan(dt);
+      // ride: pinned to the vehicle
+      const root = rideRoot();
+      if (ride && root) {
+        root.updateMatrixWorld();
+        const w = root.localToWorld(tmp.copy(ride.local));
+        p.x = w.x;
+        p.z = w.z;
+        p.y = w.y;
+        p.heading = root.rotation.y + ride.yaw;
+        p.vx = p.vz = 0;
+      } else if (phase !== 'lead') {
+        p.y = world.surface(p.x, p.z, p.y);
+      }
+      if (ride?.sit) me.work = 'sit';
+      settle();
+      placeSacks();
+      // far things are hidden: people, parked rides
+      for (const r of rickshaws) r.t.root.visible = r.t.root.position.distanceTo(camera.position) < 160;
+      parkedBus.root.visible = parkedBus.root.position.distanceTo(camera.position) < 200;
+      for (const c of cars) c.g.visible = c.g.position.distanceTo(camera.position) < 200;
+      // NPCs idle
+      for (const a of people) {
+        a.root.getWorldPosition(tmp);
+        const far = tmp.distanceTo(camera.position) > 110;
+        a.root.visible = !far;
+        if (!far) a.update(dt, 0, 0, false);
+      }
+      utun.root.rotation.y = lerpAngle(utun.root.rotation.y, Math.atan2(-(p.x - utun.root.position.x), -(p.z - utun.root.position.z)), Math.min(1, dt * 2));
+      // subtitles
+      if (subs.length) {
+        subT += dt;
+        ui.subtitle(subs[0]);
+        if (subT > subs[0].t) { subs.shift(); subT = 0; if (!subs.length) ui.subtitle(null); }
+      }
+      // sound
+      const nearVillageRiver = Math.max(0, 1 - Math.abs(Math.abs(p.x) - 55) / 40);
+      const nearMill = Math.max(0, 1 - Math.hypot(p.x - SPOT.mill.x, p.z - SPOT.mill.z) / 40) * (phase === 'intro' || phase === 'load' ? 1 : 0.3);
+      const town = p.x > 60 ? Math.max(0, 1 - Math.hypot(p.x - 100, p.z) / 140) : 0;
+      const villageVoices = p.x < -40 ? 0.35 * Math.max(0, 1 - Math.hypot(p.x + 112, p.z) / 90) : 0;
+      sound.places(ride?.kind === 'boat' ? 0.8 : nearVillageRiver, nearMill, Math.max(town, villageVoices));
+      sound.town(town + (ride?.kind === 'bus' && busState.s > BRIDGE_S0 + 150 ? 0.5 : 0));
+      const busNear = bus.root.visible ? Math.max(0, 1 - bus.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) / 60) : 0;
+      sound.busEngine(ride?.kind === 'bus' ? 1 : busNear, busState.v / 13, busState.v);
+      const fNear = Math.max(0, 1 - ferry.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) / 50);
+      sound.ferry(ride?.kind === 'boat' ? 1 : fNear, ferryState.mode === 'crossing', ride?.kind === 'boat' ? 1 : fNear * 0.6);
+      if (ride?.kind !== 'bus' && sound.musicOn) sound.music(false);
+      sound.tick(dt);
+      // HUD
+      uiTimer -= dt;
+      if (uiTimer <= 0) {
+        uiTimer = 0.15;
+        const s = nextStep();
+        ui.next(s.my, s.en);
+        ui.top(money, minutes);
+        const pl = placeName();
+        ui.place(pl.my, pl.en);
+        const c = carried();
+        ui.cargo(c ? `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}` : plan.length ? `→ ${planLabel} · WASD ရပ်` : null);
+        ui.ride(ride?.kind === 'bus' ? { sitting: ride.sit, moving: busState.v > 0.3, getOff, music: sound.musicOn } : null);
+        // hover tag follows the mouse
+        if (hoverAt && !ui.menuOpen && !beats.length) {
+          const t = pick(hoverAt.x, hoverAt.y);
+          ui.hover(t ? { x: hoverAt.cx, y: hoverAt.cy, name: t.name(), state: t.state() } : null);
+        } else ui.hover(null);
+      }
+      drawMini(dt);
+      if (fadeTimer > 0) fadeTimer -= dt;
+      return walked;
+    },
+
+    pointer(x: number, y: number, kind: 'down' | 'move', cx = 0, cy = 0) {
+      if (kind === 'move') {
+        hoverAt = { x, y, cx, cy };
+        return !!pick(x, y);
+      }
+      if (beats.length || ui.routeOpen || ui.slipOpen) return false;
+      if (menuChoices) closeMenu();
+      return openMenu(x, y);
+    },
+
+    key(code: string): boolean {
+      if (beats.length) {
+        const n = Number(code.replace('Digit', ''));
+        if (code.startsWith('Digit') && n >= 1) { choose(n - 1, ui.dialogInput); return true; }
+        if (code === 'Enter' || code === 'Space') { choose(0, ui.dialogInput); return true; }
+        return false;
+      }
+      if (ui.routeOpen) {
+        if (code === 'Digit1') { chooseRoute('bus'); return true; }
+        if (code === 'Digit2') { chooseRoute('ferry'); return true; }
+        if (code === 'Escape') { ui.route(null); return true; }
+        return false;
+      }
+      if (menuChoices) {
+        const n = Number(code.replace('Digit', ''));
+        if (code.startsWith('Digit') && n >= 1) { chooseMenu(n - 1); return true; }
+        if (code === 'Escape') { closeMenu(); return true; }
+      }
+      if (ride?.kind === 'bus') {
+        const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
+        if (map[code]) { busPress(map[code]); return true; }
+      }
+      if (code === 'KeyM') {
+        mapBig = !mapBig;
+        mini.classList.toggle('big', mapBig);
+        miniTimer = 0;
+        return true;
+      }
+      if (plan.length && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape'].includes(code)) { cancelPlan(); return code === 'Escape'; }
+      if (me.work === 'sit' && !ride && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) { me.work = 'none'; timeScale = 1; }
+      return false;
+    },
+
+    camera(): CameraMode {
+      if (ride?.kind === 'bus') {
+        me.head.getWorldPosition(tmp);
+        const h = bus.root.rotation.y;
+        return { kind: 'eye', pos: tmp.clone().add(v3(0, 0.08, 0)), yaw: h + (ride.sit ? 1.15 : 0.2), pitch: ride.sit ? -0.06 : -0.1 };
+      }
+      if (ride?.kind === 'boat') return { kind: 'follow', lift: 0.5, distance: 7 };
+      if (ride?.kind === 'trishaw') return { kind: 'follow', lift: 0.3, distance: 5.5 };
+      if (phase === 'lead') return { kind: 'follow', lift: 0.4, distance: 7.5 };
+      return { kind: 'follow' };
+    },
+
+    setLook(yaw: number, pitch: number) { lookYaw = yaw; lookPitch = pitch; },
+    get look() { return { yaw: lookYaw, pitch: lookPitch }; },
+    get rideKind() { return ride?.kind ?? null; },
+    devJump,
+    setFast(on: boolean) { timeScale = on ? 8 : 1; },
+
+    debug: {
+      get phase() { return phase; },
+      get sacks() { return sacks.map((s) => s.at.on); },
+      get money() { return money; },
+      get minutes() { return minutes; },
+      get bus() { return { ...busState }; },
+      get ferry() { return { ...ferryState }; },
+      get ledger() { return ledger; },
+      get plan() { return plan.map((s) => s.label); },
+      get beats() { return beats.map((b) => b.my); },
+      get menu() { return menuChoices?.map((c) => c.my) ?? null; },
+      get test() { return test; },
+      things: () => things.map((t) => ({ id: t.id, pos: t.pos(), name: t.name(), state: t.state(), menu: t.menu().map((m) => `${m.ok ? '' : '✗'}${m.my}`) })),
+      act(id: string, i = 0) { const t = things.find((x) => x.id === id); const m = t?.menu() ?? []; const c = m[i]; if (c?.ok) c.go?.(); return m.map((x) => x.my); },
+      choose,
+      skip(m: number) { minutes += m; },
+      ride: () => ride && { kind: ride.kind, sit: ride.sit },
+      busPress,
+      openRoute,
+      chooseRoute,
+    },
+  };
+}
+
+export type Chapter = ReturnType<typeof createChapter>;

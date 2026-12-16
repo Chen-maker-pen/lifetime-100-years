@@ -14,7 +14,8 @@ export const PLOT = {
 /** Field shelter beside the plot, where the tutorial tools are left. */
 export const HUT = { x0: -22.6, x1: -20.4, z0: 16.9, z1: 19.3 };
 
-export const RIVER = { x: -37, amp: 1.6, freq: 0.06, half: 3.4, bank: 3, water: -0.55, bed: -1.35 };
+/** The village bank of the Ayeyarwady: `x + half` is the water's edge; the river runs ~280 m west to Mandalay. */
+export const RIVER = { x: -37, amp: 1.6, freq: 0.06, half: 3.4, bank: 3, water: -0.55, bed: -1.35, deep: -3.6, width: 280 };
 export function riverCenter(z: number) {
   return RIVER.x + Math.sin(z * RIVER.freq) * RIVER.amp;
 }
