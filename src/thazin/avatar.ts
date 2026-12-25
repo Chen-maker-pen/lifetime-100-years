@@ -238,6 +238,8 @@ export class Avatar {
   hold: Hold = 'none';
   /** The job being done, if any. */
   work: Work = 'none';
+  /** Sitting at pedals: how far round they are, rad; null when there are none. */
+  pedal: number | null = null;
   private workTime = 0;
   private bend = 0;
   private sit = 0;
@@ -615,6 +617,11 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
       leg.hip.rotation.x = leg.hip.rotation.x * (1 - this.sit) + this.sit * 1.45;
       leg.knee.rotation.x = leg.knee.rotation.x * (1 - this.sit) - this.sit * 1.35;
       leg.ankle.rotation.x *= 1 - this.sit;
+      if (this.pedal !== null && w === 'sit') {
+        const turn = this.pedal + leg.phase * Math.PI * 2;
+        leg.hip.rotation.x += (Math.sin(turn) * 0.3 - 0.35) * this.sit;
+        leg.knee.rotation.x += (0.25 - Math.cos(turn) * 0.32) * this.sit;
+      }
     }
     this.body.position.y -= 0.04 * this.bend + this.sit * (LEG - 0.12);
     const [left, right] = this.arms;

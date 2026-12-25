@@ -15,6 +15,8 @@ export interface MapOptions {
   player?: P2 & { heading: number };
   highlight?: 'bus' | 'ferry' | null;
   marker?: P2 | null;
+  /** The player's own parked vehicles. */
+  garage?: P2[];
   /** Corner map: centre on the player and zoom in. */
   zoom?: number;
 }
@@ -169,6 +171,15 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.lineWidth = 3;
     c.beginPath();
     c.arc(X(o.marker.x), Z(o.marker.z), 9, 0, Math.PI * 2);
+    c.stroke();
+  }
+  for (const g of o.garage ?? []) {
+    c.fillStyle = '#7fd0ff';
+    c.strokeStyle = '#10202a';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(X(g.x) - 6, Z(g.z) - 6, 12, 12, 3);
+    c.fill();
     c.stroke();
   }
   if (o.player) {
