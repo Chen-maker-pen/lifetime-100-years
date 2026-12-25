@@ -333,6 +333,10 @@ export function createChapter(env: ChapterEnv) {
   let stuck = 0;
   let lastD = Infinity;
   let nudge = 0;
+  /** Times stepped aside for whatever is in the way; each goes further, so a parked car is passed too. */
+  let detours = 0;
+  /** The rest of the last carry, to take up again after stopping on the way. */
+  let carryOn: (() => void) | null = null;
   let side = 1;
   type Ride = { kind: 'bus' | 'coach' | 'boat' | 'trishaw' | 'cart'; local: THREE.Vector3; sit: boolean; yaw: number };
   let ride: Ride | null = null;
@@ -405,6 +409,8 @@ export function createChapter(env: ChapterEnv) {
     plan = steps;
     planLabel = label;
     stuck = 0;
+    nudge = 0;
+    detours = 0;
     lastD = Infinity;
   }
 
@@ -435,11 +441,12 @@ export function createChapter(env: ChapterEnv) {
 
   /** Walk to a sack, lift it, carry it somewhere and set it down. */
   function carryPlan(s: Sack, from: () => P2 | null, to: () => P2 | null, put: () => SackAt, label: string, via: P2[] = []): Step[] {
-    return [
-      go('အိတ်ဆီ / To the sack', from, 0.9, () => { if (!carried()) pickSack(s); }),
+    const onward = () => [
       ...via.map((v) => go(label, () => v, 1.2)),
       go(label, to, 0.7, () => { if (s.at.on === 'carried') { const at = to(); if (at) face(at); putSack(s, put()); } }),
     ];
+    carryOn = () => startPlan(label, onward());
+    return [go('အိတ်ဆီ / To the sack', from, 0.9, () => { if (!carried()) pickSack(s); }), ...onward()];
   }
 
   function sackSpot(s: Sack): P2 | null {
@@ -476,13 +483,16 @@ export function createChapter(env: ChapterEnv) {
       const after = dist(at, pos());
       if (after > lastD - speed * dt * 0.25) stuck += dt; else stuck = Math.max(0, stuck - dt);
       lastD = after;
-      if (stuck > 0.7 && nudge <= 0) { nudge = 0.6; side = -side; }
-      if (stuck > 5) { cancelPlan(false); ui.toast('လမ်းပိတ်နေတယ် · Can’t get there. Walk closer and try again', false); }
+      if (stuck > 0.7 && nudge <= 0) { nudge = Math.min(4, 0.6 * 1.7 ** detours++); side = -side; }
+      if (stuck === 0) detours = 0;
+      if (stuck > 15) { cancelPlan(false); ui.toast('လမ်းပိတ်နေတယ် · Can’t get there. Walk closer and try again', false); }
       return true;
     }
     if (step.wait && !step.wait()) return false;
     plan.shift();
     stuck = 0;
+    nudge = 0;
+    detours = 0;
     lastD = Infinity;
     p.vx = p.vz = 0;
     const more = step.run?.();
@@ -1115,8 +1125,8 @@ export function createChapter(env: ChapterEnv) {
         go: () => startPlan('ဆန်အိတ် ချယူ / Unload', carryPlan(s, () => sackSpot(s), () => ({ x: SPOT.cityGhatTop.x + 0.5, z: SPOT.cityGhatTop.z + s.n * 0.8 }), () => ({ on: 'ground', x: SPOT.cityGhatTop.x + 1.2, z: SPOT.cityGhatTop.z + s.n * 0.8, h: 1.2 }), 'ဆိပ်အပေါ် / Up the ghat', [{ x: SPOT.cityJetty.x0 + 2, z: 0.4 }, { x: SPOT.cityJetty.x1 - 0.5, z: 0.4 }])) });
     }
     if (s.at.on === 'ground' && (phase === 'cityGhat' || phase === 'toScale' || phase === 'trishawAsk')) {
-      out.push({ my: 'ပွဲရုံအထိ ကိုယ်တိုင်သယ်', en: 'Carry it to the brokerage yourself (no fare)', ...busy2, ...(route === 'bus' ? { ok: false, reason: 'ကားဂိတ်က ဝေးတယ် · Too far from the bus station' } : {}),
-        go: () => { if (phase === 'cityGhat') phase = 'toScale'; startPlan('ပွဲရုံအထိ သယ် / Carry to the brokerage', carryPlan(s, () => sackSpot(s), () => SPOT.scale, () => ({ on: 'scale' }), 'ဆန်ပွဲရုံ / To the brokerage', WALK_GHAT_TO_SCALE.slice(1, -1))); } });
+      out.push({ my: 'ပွဲရုံအထိ ကိုယ်တိုင်သယ်', en: 'Carry it to the brokerage yourself (no fare)', ...busy2, ...(route === 'bus' && dist(sackSpot(s) ?? p, SPOT.scale) > 45 ? { ok: false, reason: 'ကားဂိတ်က ဝေးတယ် · Too far from the bus station' } : {}),
+        go: () => { if (phase === 'cityGhat') phase = 'toScale'; startPlan('ပွဲရုံအထိ သယ် / Carry to the brokerage', carryPlan(s, () => sackSpot(s), () => SPOT.scale, () => ({ on: 'scale' }), 'ဆန်ပွဲရုံ / To the brokerage', route === 'bus' ? [] : WALK_GHAT_TO_SCALE.slice(1, -1))); } });
     }
     if (s.at.on === 'ground' && phase === 'trishawLoad' && hired) {
       out.push({ my: 'ဆိုက်ကားပေါ်တင်', en: 'Load behind the trishaw seat', ...busy2,
@@ -1126,6 +1136,7 @@ export function createChapter(env: ChapterEnv) {
       out.push({ my: 'ချိန်ခွင်ဘေး သယ်', en: 'Carry it to the scale', ...busy2,
         go: () => startPlan('ချိန်ခွင်ဆီ / To the scale', carryPlan(s, () => sackSpot(s), () => SPOT.scale, () => ({ on: 'scale' }), 'ချိန်ခွင် / To the scale')) });
     }
+    if (s.at.on === 'carried' && carryOn && !plan.length) out.push({ my: 'ဆက်သယ်', en: 'Carry on', ok: true, go: carryOn });
     if (s.at.on === 'carried') out.push({ my: 'ဒီမှာ ချထား', en: 'Put it down here', ok: true, go: () => { cancelPlan(false); putSack(s, { on: 'ground', x: p.x - Math.sin(p.heading) * 0.7, z: p.z - Math.cos(p.heading) * 0.7, h: p.heading }); } });
     if (s.at.on === 'ground' && !['cityGhat', 'toScale', 'trishawLoad', 'trishawAsk'].includes(phase)) {
       out.push({ my: 'ပြန်ထမ်း', en: 'Shoulder it again', ...busy2, go: () => startPlan('ပြန်ထမ်း / Pick up', [go('အိတ်ဆီ', () => sackSpot(s), 0.9, () => pickSack(s))]) });
@@ -1291,7 +1302,7 @@ export function createChapter(env: ChapterEnv) {
       name: () => 'ကိုယ်တိုင် · You', state: () => (carried() ? 'ဆန်အိတ် ထမ်းထား · carrying a sack' : `ငွေအိတ် · purse ${kyat(money)}`),
       menu: () => {
         const c = carried();
-        const out: Choice[] = c ? sackMenu(c).filter((x) => x.my === 'ဒီမှာ ချထား') : [];
+        const out: Choice[] = c ? sackMenu(c) : [];
         if (phase === 'free') out.push({ my: 'ရွာပြန်', en: 'Go home the other way', ok: true, go: () => goHome() });
         return out;
       },
