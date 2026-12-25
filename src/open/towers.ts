@@ -65,16 +65,16 @@ function rng(seed: number) {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-/** Each texture is four bays (3.2 m each) wide and four floors high. */
-const BAYS = 4;
+/** Each texture is eight bays (3.2 m each) wide and eight floors high. */
+const BAYS = 8;
 const BAY = 3.2;
 function facade(style: TowerStyle) {
   const r = rng(style === 'glass' ? 11 : style === 'flats' ? 23 : 37);
-  return canvas(512, 512, (c) => {
-    const u = 512 / BAYS;
+  return canvas(1024, 1024, (c) => {
+    const u = 1024 / BAYS;
     c.fillStyle = style === 'glass' ? '#6d8794' : '#f3efe6';
-    c.fillRect(0, 0, 512, 512);
-    for (let j = 0; j < 4; j++) for (let i = 0; i < BAYS; i++) {
+    c.fillRect(0, 0, 1024, 1024);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < BAYS; i++) {
       const x = i * u;
       const y = j * u;
       if (style === 'glass') {
@@ -105,7 +105,7 @@ function facade(style: TowerStyle) {
           c.fillRect(x + 26, y + 26, u - 52, u - 40);
           c.fillStyle = '#f0ece2';
           c.fillRect(x + u / 2 - 2, y + 26, 4, u - 40);
-          if (r() < 0.6) for (let k = 0; k < 4; k++) { c.fillStyle = `hsl(${r() * 360},45%,62%)`; c.fillRect(x + 16 + k * 24, y + 46, 16, 28); }
+          if (r() < 0.6) for (let k = 0; k < 4; k++) { c.fillStyle = ['#b06a62', '#6d86a6', '#d9cfae', '#7d9a80', '#e6e0d2', '#8a6f8c', '#c99a5e'][Math.floor(r() * 7)]; c.fillRect(x + 16 + k * 24, y + 46, 16, 28); }
           c.fillStyle = '#d6cfc0';
           c.fillRect(x + 4, y + u - 44, u - 8, 34);
           c.fillStyle = '#8f8878';
@@ -136,22 +136,22 @@ function facade(style: TowerStyle) {
       }
     }
     // rain streaks below the slabs
-    if (style !== 'glass') for (let i = 0; i < 90; i++) {
-      c.fillStyle = `rgba(80,72,60,${0.03 + r() * 0.06})`;
-      c.fillRect(r() * 512, r() * 512, 2 + r() * 5, 30 + r() * 90);
+    if (style !== 'glass') for (let i = 0; i < 420; i++) {
+      c.fillStyle = `rgba(80,72,60,${0.03 + r() * 0.09})`;
+      c.fillRect(r() * 1024, r() * 1024, 2 + r() * 7, 30 + r() * 130);
     }
   });
 }
 
 /** A box whose side texture is measured in metres. */
-function walls(w: number, h: number, d: number, x: number, y: number, z: number, tint: THREE.Color) {
+function walls(w: number, h: number, d: number, x: number, y: number, z: number, tint: THREE.Color, bays = BAYS, rows = BAYS) {
   const g = new THREE.BoxGeometry(w, h, d);
   const uv = g.attributes.uv as THREE.BufferAttribute;
   for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) {
     const i = f * 4 + j;
     if (f === 2 || f === 3) { uv.setXY(i, 0.004, 0.004); continue; }
     const span = Math.max(1, Math.round((f < 2 ? d : w) / BAY));
-    uv.setXY(i, uv.getX(i) * span / BAYS, uv.getY(i) * Math.round(h / FLOOR) / 4);
+    uv.setXY(i, uv.getX(i) * span / bays, uv.getY(i) * (rows === 1 ? 1 : Math.round(h / FLOOR) / rows));
   }
   g.translate(x, y + h / 2, z);
   const n = g.attributes.position.count;
@@ -166,27 +166,49 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
   const by: Record<TowerStyle | 'trim' | 'shop', THREE.BufferGeometry[]> = { glass: [], flats: [], bands: [], trim: [], shop: [] };
   const white = new THREE.Color('#ffffff');
   const trim = (w: number, h: number, d: number, x: number, y: number, z: number, tone = '#cfc9bc') => by.trim.push(walls(w, h, d, x, y, z, new THREE.Color(tone)));
+  /** Real balconies over the painted ones: a floor slab and a parapet on every other bay. */
+  const balconies = (w: number, h: number, d: number, x: number, y: number, z: number, tint: string) => {
+    const slab = new THREE.Color(tint).multiplyScalar(0.92);
+    const wall = new THREE.Color(tint).multiplyScalar(1.04);
+    for (let side = 0; side < 4; side++) {
+      const across = side % 2 ? d : w, out = (side % 2 ? w : d) / 2 + 0.45;
+      const n = Math.max(1, Math.round(across / BAY)), bay = across / n;
+      const a = side * Math.PI / 2;
+      for (let i = 0; i < n; i += 2) for (let j = 0; j < Math.round(h / FLOOR); j++) {
+        const u = -across / 2 + bay * (i + 0.5);
+        const cx = x + Math.cos(a) * u + Math.sin(a) * out, cz = z - Math.sin(a) * u + Math.cos(a) * out;
+        const [bw, bd] = side % 2 ? [0.9, bay * 0.92] : [bay * 0.92, 0.9];
+        by.trim.push(walls(bw, 0.16, bd, cx, y + j * FLOOR, cz, slab));
+        const [pw, pd] = side % 2 ? [0.1, bd] : [bw, 0.1];
+        by.trim.push(walls(pw, 0.85, pd, cx + Math.sin(a) * 0.4, y + j * FLOOR + 0.16, cz + Math.cos(a) * 0.4, wall));
+      }
+    }
+  };
   list.forEach((t, n) => {
     const tint = new THREE.Color(t.tint);
+    const body = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      by[t.style].push(walls(w, h, d, x, y, z, tint));
+      if (t.style === 'flats' && sign) balconies(w, h, d, x, y, z, t.tint);
+    };
     const H = (t.floors - 1) * FLOOR;
     const top = y0 + PODIUM + H;
     // a glazed lobby on a stone base with a canopy
-    by.shop.push(walls(t.w, PODIUM - 0.6, t.d, t.x, y0, t.z, white));
+    by.shop.push(walls(t.w, PODIUM - 0.6, t.d, t.x, y0, t.z, white, 4, 1));
     trim(t.w + 1.2, 0.6, t.d + 1.2, t.x, y0 + PODIUM - 0.6, t.z, '#e4ded0');
     trim(t.w + 0.8, 0.25, t.d + 0.8, t.x, y0, t.z, '#9a948a');
     const shape = n % 3;
     if (shape === 0 || t.floors < 10) {
-      by[t.style].push(walls(t.w, H, t.d, t.x, y0 + PODIUM, t.z, tint));
+      body(t.w, H, t.d, t.x, y0 + PODIUM, t.z);
     } else if (shape === 1) {
       // steps back above two thirds
       const h1 = Math.round((t.floors - 1) * 0.66) * FLOOR;
-      by[t.style].push(walls(t.w, h1, t.d, t.x, y0 + PODIUM, t.z, tint));
+      body(t.w, h1, t.d, t.x, y0 + PODIUM, t.z);
       trim(t.w + 0.4, 0.9, t.d + 0.4, t.x, y0 + PODIUM + h1 - 0.1, t.z);
-      by[t.style].push(walls(t.w * 0.72, H - h1, t.d * 0.72, t.x, y0 + PODIUM + h1, t.z, tint));
+      body(t.w * 0.72, H - h1, t.d * 0.72, t.x, y0 + PODIUM + h1, t.z);
     } else {
       // two slabs of different height
-      by[t.style].push(walls(t.w * 0.55, H, t.d, t.x - t.w * 0.225, y0 + PODIUM, t.z, tint));
-      by[t.style].push(walls(t.w * 0.45, H - 2 * FLOOR, t.d * 0.86, t.x + t.w * 0.275, y0 + PODIUM, t.z, tint));
+      body(t.w * 0.55, H, t.d, t.x - t.w * 0.225, y0 + PODIUM, t.z);
+      body(t.w * 0.45, H - 2 * FLOOR, t.d * 0.86, t.x + t.w * 0.275, y0 + PODIUM, t.z);
       trim(t.w * 0.45 + 0.3, 1, t.d * 0.86 + 0.3, t.x + t.w * 0.275, top - 2 * FLOOR, t.z);
     }
     // roof: parapet, lift house, tanks and a mast

@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compact, hullGeometry } from './vehicles';
 import { makePeople } from './people';
-import { plantTrees } from './trees';
+import { bySquare, plantTrees } from './trees';
 import { blocked as farmBlocked, homeField as farmHomes, surfaceAt as farmSurface } from '../thazin/physics';
 import { createWorld as createFarmWorld } from '../thazin/world';
 import type { Textures } from '../thazin/textures';
 import { HomeBuilder } from '../open/homes';
 import { Landmarks } from '../open/landmarks';
+import { buildCity } from '../city/city';
 import { buildTowers, towerHeight, TOWERS } from '../open/towers';
 import { FarmScene } from '../thazin/farm/scene';
 import { Avatar } from '../thazin/avatar';
@@ -221,104 +222,6 @@ function laneTexture() {
       c.fillStyle = 'rgba(110,88,60,0.35)';
       c.fillRect(u * 128 - 9, 0, 18, 256);
     }
-  });
-}
-
-/** One storey of a Mandalay shophouse front: stucco, three shuttered windows with grilles, a balcony ledge. */
-function facadeTexture() {
-  const rr = rng(515);
-  return canvasTexture(512, 256, (c) => {
-    c.fillStyle = '#f4efe4';
-    c.fillRect(0, 0, 512, 256);
-    // weathered stucco and monsoon streaks
-    for (let i = 0; i < 2200; i++) {
-      const v = 200 + rr() * 50;
-      c.fillStyle = `rgba(${v},${v - 6},${v - 16},0.25)`;
-      c.fillRect(rr() * 512, rr() * 256, 2 + rr() * 6, 2 + rr() * 6);
-    }
-    for (let i = 0; i < 26; i++) {
-      const x = rr() * 512;
-      const g = c.createLinearGradient(0, 200, 0, 256);
-      g.addColorStop(0, 'rgba(60,50,40,0)');
-      g.addColorStop(1, 'rgba(60,50,40,0.22)');
-      c.fillStyle = g;
-      c.fillRect(x, 150 + rr() * 50, 3 + rr() * 8, 106);
-    }
-    for (const x of [44, 204, 364]) {
-      // window recess, glass, timber shutters folded open, an iron grille
-      c.fillStyle = '#3a2e24';
-      c.fillRect(x, 50, 104, 120);
-      c.fillStyle = '#5c7482';
-      c.fillRect(x + 8, 58, 88, 104);
-      c.fillStyle = 'rgba(255,255,255,0.18)';
-      c.fillRect(x + 12, 62, 30, 96);
-      c.fillStyle = '#6b4a2e';
-      c.fillRect(x - 26, 54, 24, 112);
-      c.fillRect(x + 106, 54, 24, 112);
-      c.fillStyle = '#7d5a3a';
-      for (let y = 60; y < 164; y += 9) { c.fillRect(x - 24, y, 20, 4); c.fillRect(x + 108, y, 20, 4); }
-      c.strokeStyle = '#2b2b2b';
-      c.lineWidth = 3;
-      for (let gx = x + 14; gx < x + 100; gx += 14) { c.beginPath(); c.moveTo(gx, 58); c.lineTo(gx, 162); c.stroke(); }
-      c.fillStyle = '#e6dccb';
-      c.fillRect(x - 6, 40, 116, 10);
-      c.fillRect(x - 6, 170, 116, 8);
-    }
-    // an air conditioner box and its drip stain
-    c.fillStyle = '#e8e8e2';
-    c.fillRect(170, 120, 28, 22);
-    c.fillStyle = '#9a9a92';
-    c.fillRect(172, 124, 24, 2);
-    // the balcony ledge and railing along the bottom of the storey
-    c.fillStyle = '#cfc5b2';
-    c.fillRect(0, 226, 512, 14);
-    c.fillStyle = '#3d3d3d';
-    c.fillRect(0, 196, 512, 3);
-    for (let x = 4; x < 512; x += 12) c.fillRect(x, 196, 3, 30);
-  });
-}
-
-/** A ground-floor shop front: open roller shutter, a dark shop with shelves of goods. */
-function shopTexture(seed: number) {
-  const rr = rng(seed);
-  return canvasTexture(512, 256, (c) => {
-    c.fillStyle = '#2a231c';
-    c.fillRect(0, 0, 512, 256);
-    // shelves and goods
-    for (let y = 70; y < 230; y += 40) {
-      c.fillStyle = '#5a4632';
-      c.fillRect(20, y, 472, 6);
-      for (let x = 24; x < 490; x += 10 + rr() * 14) {
-        c.fillStyle = `hsl(${rr() * 360},${40 + rr() * 40}%,${35 + rr() * 30}%)`;
-        const h = 12 + rr() * 22;
-        c.fillRect(x, y - h, 8 + rr() * 8, h);
-      }
-    }
-    // a strip light inside
-    c.fillStyle = 'rgba(255,248,220,0.7)';
-    c.fillRect(120, 20, 260, 6);
-    // the rolled-up shutter and its rails
-    c.fillStyle = '#8e9091';
-    c.fillRect(0, 0, 512, 30);
-    c.fillStyle = '#6d6f70';
-    for (let y = 3; y < 30; y += 6) c.fillRect(0, y, 512, 2);
-    c.fillStyle = '#7a7c7d';
-    c.fillRect(0, 0, 14, 256);
-    c.fillRect(498, 0, 14, 256);
-  });
-}
-
-/** A painted shop sign. */
-function shopSign(my: string, en: string, bg: string, fg: string) {
-  return canvasTexture(512, 128, (c) => {
-    c.fillStyle = bg;
-    c.fillRect(0, 0, 512, 128);
-    c.fillStyle = fg;
-    c.textAlign = 'center';
-    c.font = `700 52px ${FONT}`;
-    c.fillText(my, 256, 66);
-    c.font = `600 26px ${FONT}`;
-    c.fillText(en, 256, 108);
   });
 }
 
@@ -829,40 +732,13 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     reserve(SPOT.timber.x, SPOT.timber.z, 14, 14);
   }
 
-  // more named shops on Merchant Street
-  const namedShop = (x: number, z: number, facing: 1 | -1, my: string, en: string, color: string, sign: string) => {
-    const g = new THREE.Group();
-    g.position.set(x, BANK_Y, z);
-    box(mat(color, 0.9), 8, 6.5, 8, 0, 3.25, 0, g);
-    box(mat('#4f4237', 0.9), 8.6, 0.25, 8.6, 0, 6.6, 0, g);
-    box(mat('#c9b48a', 0.8), 8.2, 0.12, 2.4, 0, 3, facing * 5, g).rotation.x = facing * 0.18;
-    const s = signBoard(my, en, sign, '#fff3cf', 5, 1.2);
-    s.position.set(0, 4.6, facing * 4.02);
-    if (facing < 0) s.rotation.y = Math.PI;
-    g.add(s);
-    compact(g, [s]);
-    scene.add(g);
-    block(x, z, 8, 8);
-    colliders[colliders.length - 1].h = 6.7;
-    reserve(x, z, 9, 9);
-  };
-  namedShop(142, -7, 1, 'ကိရိယာဆိုင်', 'Tools', '#cfd4c8', '#3a4a5a');
-  namedShop(132, -7, 1, 'အဝတ်အထည်ဆိုင်', 'Clothing', '#e0c9cf', '#7a2a52');
-  namedShop(SPOT.teaShop.x, SPOT.teaShop.z + 1, -1, 'ရွှေမြင့် လက်ဖက်ရည်', 'Tea Shop', '#e8dcb8', '#2f5a3a');
-  {
-    // teashop stools and low tables out front
-    const t = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 10), mat('#2f6c8f', 0.6), 6);
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < 6; i++) { m4.makeTranslation(SPOT.teaShop.x - 3 + (i % 3) * 3, BANK_Y + 0.25, SPOT.teaShop.z - 5 + Math.floor(i / 3) * 1.5); t.setMatrixAt(i, m4); }
-    scene.add(t);
-  }
-
   // riverside market above the city ghat: rows of stalls with tarps
   {
     const n = 18;
     const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.08, 3), mat('#ffffff', 0.8), n);
-    const tables = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.9, 1.4), mat('#6d5034', 0.9), n);
-    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 5), darkWood, n);
+    const tables = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.9, 1.4), mat('#ffffff', 0.95), n);
+    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.04, 2.5, 5), bamboo, n * 4);
+    const skirt = ['#7a5636', '#a8453a', '#3d6a8c', '#8a6a44', '#4f7a55', '#6d5034'];
     const tarp = ['#2f6aa8', '#c4462f', '#e0a43a', '#3d8a5a', '#8a3f8c'];
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -877,22 +753,30 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       tops.setColorAt(i, new THREE.Color(tarp[i % tarp.length]));
       m4.makeTranslation(x, BANK_Y + 0.45, zz);
       tables.setMatrixAt(i, m4);
-      m4.makeTranslation(x - 1.4, BANK_Y + 1.25, zz + 1.3);
-      posts.setMatrixAt(i, m4);
+      tables.setColorAt(i, new THREE.Color(skirt[(i * 5) % skirt.length]));
+      for (let k = 0; k < 4; k++) {
+        const back = k > 1;
+        m4.makeTranslation(x + (k % 2 ? 1.5 : -1.5), BANK_Y + (back ? 1.38 : 1.05), zz + (back ? -1.4 : 1.4));
+        posts.setMatrixAt(i * 4 + k, m4);
+      }
       block(x, zz, 2.8, 1.6, 0.1);
     }
     for (const m of [tops, tables, posts]) { m.castShadow = true; scene.add(m); }
     // produce on the tables
-    const veg = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 5), mat('#ffffff', 0.7), n * 6);
-    const vc = ['#d94a2b', '#e8b33a', '#5c9a3c', '#8a4a2a', '#f0e6c8'];
-    for (let i = 0; i < n * 6; i++) {
-      const s = Math.floor(i / 6);
-      const row = Math.floor(s / 6);
-      const x = 72 + (s % 6) * 3.6 - 0.9 + (i % 6) * 0.36;
-      const zz = row === 2 ? 15 : -6 - row * 4.6;
-      m4.makeTranslation(x, BANK_Y + 1.0, zz + (i % 2) * 0.3);
-      veg.setMatrixAt(i, m4);
-      veg.setColorAt(i, new THREE.Color(vc[s % vc.length]));
+    // three heaps a stall, stacked like cannon balls, one kind of fruit or vegetable to a heap
+    const PILE: [number, number, number][] = [];
+    for (let level = 0, side = 4; side > 1; side--, level++) for (let i = 0; i < side; i++) for (let k = 0; k < side; k++) PILE.push([(i - (side - 1) / 2) * 0.17, level * 0.12, (k - (side - 1) / 2) * 0.17]);
+    const veg = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.092, 1), mat('#ffffff', 0.6), n * 3 * PILE.length);
+    const vc = ['#c4402a', '#d99a2e', '#5f8a3a', '#7a3b2a', '#dcd0a8', '#6a2f55', '#8fa84a', '#c96a2a'];
+    let vi = 0;
+    for (let s = 0; s < n; s++) for (let heap = 0; heap < 3; heap++) {
+      const zz = s >= 12 ? 15 : -6 - Math.floor(s / 6) * 4.6;
+      const tint = new THREE.Color(vc[(s * 3 + heap * 2 + (s >> 2)) % vc.length]);
+      for (const [px, py, pz] of PILE) {
+        m4.makeTranslation(72 + (s % 6) * 3.6 - 0.85 + heap * 0.85 + px + (r() - 0.5) * 0.03, BANK_Y + 0.97 + py, zz + pz + (r() - 0.5) * 0.03);
+        veg.setMatrixAt(vi, m4);
+        veg.setColorAt(vi++, tint.clone().multiplyScalar(0.85 + r() * 0.3));
+      }
     }
     scene.add(veg);
     // big market umbrellas, and baskets of produce on the ground between the stalls
@@ -1021,235 +905,15 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     reserve(P.x, P.z, (P.half + moatW) * 2 + 6, (P.half + moatW) * 2 + 6);
   }
 
-  // shophouses along every street: stuccoed fronts, a shop on the ground
-  // floor under an awning and a painted sign, flat roofs with water tanks
-  {
-    interface House { rr: Rect; k: number; face: 'x+' | 'x-' | 'z+' | 'z-' | null; color: THREE.Color; }
-    const houses: House[] = [];
-    const palette = ['#f1e6cf', '#e3cdb0', '#cfe0d6', '#ead5c4', '#f5edd8', '#ddd0a8', '#c4d3e2', '#ecd9ae', '#e8b89a', '#b7d1b0', '#f0d0d8', '#d8e8f0'];
-    // every way a wheel or a loaded walker takes through town, as points with a half width
-    const ways: { x: number; z: number; w: number }[] = [];
-    const way = (a: P2, b: P2, w: number) => {
-      const n = Math.ceil(dist(a, b) / 1.5);
-      for (let i = 0; i <= n; i++) ways.push({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n, w });
-    };
-    for (const s of STREETS) way(s.a, s.b, s.w / 2 + 1.6);
-    for (let i = 1; i < BUS_ROUTE.length; i++) if (BUS_ROUTE[i].z < 170 && BUS_ROUTE[i].x > 60) way(BUS_ROUTE[i - 1], BUS_ROUTE[i], 6.5);
-    for (const path of [TRISHAW_FROM_STATION, TRISHAW_FROM_GHAT, WALK_GHAT_TO_SCALE]) for (let i = 1; i < path.length; i++) way(path[i - 1], path[i], 1.8);
-    const clearOfRoads = (rr: Rect) => ways.every((p) => Math.hypot(Math.max(rr.x0 - p.x, 0, p.x - rr.x1), Math.max(rr.z0 - p.z, 0, p.z - rr.z1)) > p.w);
-    const ok = (rr: Rect) => {
-      if (rr.x0 < 64) return false;
-      for (const s of special) if (rr.x1 > s.x0 && rr.x0 < s.x1 && rr.z1 > s.z0 && rr.z0 < s.z1) return false;
-      for (const h of houses) { const p = h.rr; if (rr.x1 > p.x0 - 0.2 && rr.x0 < p.x1 + 0.2 && rr.z1 > p.z0 - 0.2 && rr.z0 < p.z1 + 0.2) return false; }
-      return clearOfRoads(rr);
-    };
-    // the tall buildings of the business quarter take their lots first
-    for (const t of TOWERS) {
-      const rr = { x0: t.x - t.w / 2 - 0.6, x1: t.x + t.w / 2 + 0.6, z0: t.z - t.d / 2 - 0.6, z1: t.z + t.d / 2 + 0.6 };
-      if (!clearOfRoads(rr)) console.warn(`tower on a road: ${t.en}`);
-      special.push({ x0: rr.x0 - 0.8, x1: rr.x1 + 0.8, z0: rr.z0 - 0.8, z1: rr.z1 + 0.8 });
-      colliders.push({ ...rr, h: towerHeight(t) });
-    }
-    buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
-    for (const s of STREETS) {
-      const L = dist(s.a, s.b);
-      const ux = (s.b.x - s.a.x) / L;
-      const uz = (s.b.z - s.a.z) / L;
-      for (const side of [-1, 1]) {
-        let t = 3;
-        while (t < L - 3) {
-          const w = 5.5 + r() * 3;
-          const d = 9 + r() * 3;
-          // taller toward the business quarter, low by the palace moat
-          const mid = { x: s.a.x + ux * t, z: s.a.z + uz * t };
-          const tall = mid.z < -50 ? 0 : Math.max(0, Math.min(1, (mid.x - 90) / 130));
-          const k = Math.min(6, 2 + Math.floor(r() * (2.2 + tall * 2.8)));
-          const off = s.w / 2 + 2.6 + d / 2;
-          const cx = s.a.x + ux * (t + w / 2) + -uz * off * side;
-          const cz = s.a.z + uz * (t + w / 2) + ux * off * side;
-          const along = Math.abs(ux) > 0.5;
-          const rr: Rect = along ? { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 } : { x0: cx - d / 2, x1: cx + d / 2, z0: cz - w / 2, z1: cz + w / 2 };
-          // the side that faces the street
-          const nx = uz * side;
-          const nz = -ux * side;
-          const face = along ? (nz > 0 ? 'z+' : 'z-') : (nx > 0 ? 'x+' : 'x-');
-          if (ok(rr)) {
-            houses.push({ rr, k, face, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
-            colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2, h: 3.5 + (k - 1) * 3.1 });
-          }
-          t += w + 0.15;
-        }
-      }
-    }
-    // back blocks fill the town behind the street fronts
-    for (let i = 0; i < 700; i++) {
-      const cx = 70 + r() * 244;
-      const cz = -150 + r() * 256;
-      const w = 7 + r() * 5;
-      const d = 7 + r() * 5;
-      const rr = { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 };
-      if (!ok(rr)) continue;
-      const k = 1 + Math.floor(r() * (cz < -60 ? 3 : cx > 160 ? 6 : 4));
-      houses.push({ rr, k, face: null, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
-      colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2, h: 3.5 + (k - 1) * 3.1 });
-    }
-    const facade = facadeTexture();
-    facade.wrapS = facade.wrapT = THREE.RepeatWrapping;
-    const wallM = new THREE.MeshStandardMaterial({ map: facade, roughness: 0.92 });
-    const storeyH = 3.1;
-    const ground = 3.5;
-    const bodies = [1, 2, 3, 4, 5, 6].map((k) => {
-      const g = new THREE.BoxGeometry(1, 1, 1);
-      const uv = g.attributes.uv as THREE.BufferAttribute;
-      // faces 0-1 are ±x, 4-5 are ±z; tile one storey per 3.1 m, two bays wide
-      for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) {
-        const i = f * 4 + j;
-        if (f === 2 || f === 3) { uv.setXY(i, 0.02, 0.98); continue; }
-        uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * (k - 1 + 0.001) + 0.0);
-      }
-      return new THREE.InstancedMesh(g, wallM, houses.filter((h) => h.k === k).length);
-    });
-    const plinth = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#d8d0c0', 0.95), houses.length);
-    const roofs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#8a8478', 0.9), houses.length);
-    const parapets = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#efe8da', 0.9), houses.length);
-    const tanks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.6, 1.3, 12), mat('#ffffff', 0.6), houses.length);
-    const fronts = houses.filter((h) => h.face);
-    const shopTex = [shopTexture(31), shopTexture(32), shopTexture(33)];
-    const shopMeshes = shopTex.map((t) => new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), fronts.length));
-    const awnings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.05, 1), mat('#ffffff', 0.8, { side: THREE.DoubleSide }), fronts.length);
-    const signs = [
-      shopSign('ရွှေဆိုင်', 'Gold Shop', '#7a1f1a', '#ffd76a'), shopSign('ဆေးဆိုင်', 'Pharmacy', '#1f6a4a', '#ffffff'),
-      shopSign('အထည်ဆိုင်', 'Cloth', '#2a3f7a', '#ffe9b0'), shopSign('ဖုန်းဆိုင်', 'Mobile Phones', '#d8441e', '#ffffff'),
-      shopSign('ကုန်စုံဆိုင်', 'General Store', '#3a2a1a', '#ffd27a'), shopSign('ထမင်းဆိုင်', 'Rice Shop', '#8a5a1a', '#fff4d8'),
-      shopSign('စက်ဘီးပြင်', 'Bicycle Repair', '#30505a', '#f0f0e0'), shopSign('လက်ဖက်ရည်', 'Tea', '#5a2a3a', '#ffe0b0'),
-    ].map((t) => new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), fronts.length));
-    // balconies on the upper storeys of street fronts: a slab and a grille
-    const balconyMax = fronts.length * 5;
-    const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#ece4d4', 0.9), balconyMax);
-    const grilleTex = canvasTexture(128, 64, (c) => {
-      c.clearRect(0, 0, 128, 64);
-      c.fillStyle = '#2b2b2b';
-      c.fillRect(0, 0, 128, 5);
-      c.fillRect(0, 60, 128, 4);
-      for (let x = 2; x < 128; x += 8) c.fillRect(x, 0, 2, 64);
-      c.strokeStyle = '#2b2b2b';
-      c.lineWidth = 2;
-      for (let x = 0; x < 128; x += 16) { c.beginPath(); c.arc(x + 8, 32, 6, 0, Math.PI * 2); c.stroke(); }
-    });
-    grilleTex.wrapS = THREE.RepeatWrapping;
-    const grilleG = new THREE.PlaneGeometry(1, 1);
-    const rails = new THREE.InstancedMesh(grilleG, new THREE.MeshStandardMaterial({ map: grilleTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 }), balconyMax);
-    const awningColors = ['#2f6aa8', '#c4462f', '#3d8a5a', '#d9a23a', '#8c8c8c', '#7a3f8c', '#e0e0d8'];
-    const counts = new Map<THREE.InstancedMesh, number>();
-    const put = (m: THREE.InstancedMesh, m4: THREE.Matrix4, color?: THREE.Color | string) => {
-      const i = counts.get(m) ?? 0;
-      m.setMatrixAt(i, m4);
-      if (color) m.setColorAt(i, typeof color === 'string' ? new THREE.Color(color) : color);
-      counts.set(m, i + 1);
-    };
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const yAxis = new THREE.Vector3(0, 1, 0);
-    for (const h of houses) {
-      const { rr, k } = h;
-      const cx = (rr.x0 + rr.x1) / 2;
-      const cz = (rr.z0 + rr.z1) / 2;
-      const w = rr.x1 - rr.x0;
-      const d = rr.z1 - rr.z0;
-      const upper = (k - 1) * storeyH;
-      const H = ground + upper;
-      // the ground floor is a plain plinth; upper storeys carry the window texture
-      m4.compose(new THREE.Vector3(cx, BANK_Y + ground / 2, cz), q.identity(), new THREE.Vector3(w, ground, d));
-      put(plinth, m4, h.color);
-      if (k > 1) {
-        m4.compose(new THREE.Vector3(cx, BANK_Y + ground + upper / 2, cz), q.identity(), new THREE.Vector3(w, upper, d));
-        put(bodies[k - 1], m4, h.color);
-      } else {
-        m4.compose(new THREE.Vector3(cx, BANK_Y + ground + 0.01, cz), q.identity(), new THREE.Vector3(0.001, 0.001, 0.001));
-        put(bodies[0], m4, h.color);
-      }
-      m4.compose(new THREE.Vector3(cx, BANK_Y + H + 0.1, cz), q.identity(), new THREE.Vector3(w - 0.3, 0.2, d - 0.3));
-      put(roofs, m4);
-      m4.compose(new THREE.Vector3(cx, BANK_Y + H + 0.35, cz), q.identity(), new THREE.Vector3(w + 0.15, 0.7, d + 0.15));
-      put(parapets, m4, h.color);
-      if (r() < 0.55) {
-        m4.compose(new THREE.Vector3(cx + (r() - 0.5) * w * 0.5, BANK_Y + H + 0.9, cz + (r() - 0.5) * d * 0.5), q.identity(), new THREE.Vector3(1, 1, 1));
-        put(tanks, m4, r() < 0.5 ? '#2a2a2a' : '#3a6aa8');
-      }
-      if (!h.face) continue;
-      // street side: shop front, awning and sign
-      const ang = h.face === 'z+' ? 0 : h.face === 'z-' ? Math.PI : h.face === 'x+' ? Math.PI / 2 : -Math.PI / 2;
-      q.setFromAxisAngle(yAxis, ang);
-      const nx = Math.sin(ang);
-      const nz = Math.cos(ang);
-      const halfDepth = h.face[0] === 'z' ? d / 2 : w / 2;
-      const span = (h.face[0] === 'z' ? w : d) - 0.5;
-      const fx = cx + nx * (halfDepth + 0.02);
-      const fz = cz + nz * (halfDepth + 0.02);
-      m4.compose(new THREE.Vector3(fx, BANK_Y + 1.45, fz), q, new THREE.Vector3(span - 0.4, 2.9, 1));
-      put(shopMeshes[Math.floor(r() * shopMeshes.length)], m4);
-      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.28);
-      m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 1.1), BANK_Y + 3.0, cz + nz * (halfDepth + 1.1)), q.clone().multiply(tilt), new THREE.Vector3(span, 1, 2.2));
-      put(awnings, m4, awningColors[Math.floor(r() * awningColors.length)]);
-      for (let j = 1; j < k; j++) {
-        if (r() < 0.25) continue;
-        const fy = BANK_Y + ground + (j - 1) * storeyH + (j === 1 ? 0.15 : 0);
-        m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 0.45), fy, cz + nz * (halfDepth + 0.45)), q, new THREE.Vector3(span, 0.14, 0.9));
-        put(slabs, m4);
-        m4.compose(new THREE.Vector3(cx + nx * (halfDepth + 0.88), fy + 0.5, cz + nz * (halfDepth + 0.88)), q, new THREE.Vector3(span, 0.9, 1));
-        put(rails, m4);
-      }
-      if (r() < 0.8) {
-        m4.compose(new THREE.Vector3(fx + nx * 0.03, BANK_Y + ground + 0.55 + (k > 1 ? 0 : -0.05), fz + nz * 0.03), q, new THREE.Vector3(Math.min(span - 0.4, 4.6), 1.1, 1));
-        put(signs[Math.floor(r() * signs.length)], m4);
-      }
-    }
-    const flat = new Set<THREE.InstancedMesh>([awnings, ...shopMeshes, ...signs]);
-    for (const m of [...bodies, plinth, roofs, parapets, tanks, ...shopMeshes, awnings, ...signs, slabs, rails] as THREE.InstancedMesh[]) {
-      m.count = counts.get(m) ?? 0;
-      m.castShadow = !flat.has(m);
-      m.receiveShadow = true;
-      scene.add(m);
-    }
-    // power poles and sagging wires along the main streets
-    const poles: THREE.BufferGeometry[] = [];
-    const wire: number[] = [];
-    for (const s of STREETS.slice(0, 4)) {
-      const L = dist(s.a, s.b);
-      const ux = (s.b.x - s.a.x) / L;
-      const uz = (s.b.z - s.a.z) / L;
-      let prev: THREE.Vector3 | null = null;
-      for (let t = 4; t < L; t += 28) {
-        const x = s.a.x + ux * t - uz * (s.w / 2 + 1);
-        const z = s.a.z + uz * t + ux * (s.w / 2 + 1);
-        poles.push(new THREE.CylinderGeometry(0.1, 0.14, 8, 6).translate(x, BANK_Y + 4, z));
-        poles.push(new THREE.BoxGeometry(1.4, 0.1, 0.1).rotateY(Math.atan2(-uz, ux)).translate(x, BANK_Y + 7.6, z));
-        const top = new THREE.Vector3(x, BANK_Y + 7.7, z);
-        if (prev) {
-          for (const off of [-0.6, 0, 0.6]) {
-            const ox = -uz * 0;
-            void ox;
-            const a = prev.clone().add(new THREE.Vector3(ux * 0, 0, 0)).add(new THREE.Vector3(uz * off, 0, -ux * off).multiplyScalar(-1));
-            const b = top.clone().add(new THREE.Vector3(uz * off, 0, -ux * off).multiplyScalar(-1));
-            for (let i = 0; i < 8; i++) {
-              const t0 = i / 8;
-              const t1 = (i + 1) / 8;
-              const sag = (t: number) => -1.1 * 4 * t * (1 - t);
-              wire.push(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0 + sag(t0), a.z + (b.z - a.z) * t0);
-              wire.push(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1 + sag(t1), a.z + (b.z - a.z) * t1);
-            }
-          }
-        }
-        prev = top;
-      }
-    }
-    const pm = new THREE.Mesh(mergeGeometries(poles)!, mat('#8f8a80', 0.9));
-    pm.castShadow = true;
-    scene.add(pm);
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#1e1e1e' })));
+  // the tall buildings of the business quarter take their lots first, then
+  // the streets fill up round them: shophouses, pavements, wires, stalls
+  for (const t of TOWERS) {
+    const rr = { x0: t.x - t.w / 2 - 0.6, x1: t.x + t.w / 2 + 0.6, z0: t.z - t.d / 2 - 0.6, z1: t.z + t.d / 2 + 0.6 };
+    special.push({ x0: rr.x0 - 0.8, x1: rr.x1 + 0.8, z0: rr.z0 - 0.8, z1: rr.z1 + 0.8 });
+    colliders.push({ x0: rr.x0 + 0.3, x1: rr.x1 - 0.3, z0: rr.z0 + 0.3, z1: rr.z1 - 0.3, h: towerHeight(t) });
   }
+  buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
+  const city = buildCity(scene, { taken: special, colliders, paving });
 
   // -------------------------------------------------------------------
   // Trees: broadleaf and palms, thick on the hills, sparse in town
@@ -1378,12 +1042,19 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
         n++;
       }
     }
+    for (const t of city.trees) {
+      const wide = t.height * (0.8 + r() * 0.2);
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
+      const list = r() < 0.6 ? rain : tamarind;
+      list.push(new THREE.Matrix4().compose(new THREE.Vector3(t.x, BANK_Y, t.z), q, new THREE.Vector3(wide, t.height, wide)));
+      (list === rain ? rainTint : tamarindTint).push(new THREE.Color(leafTints[Math.floor(r() * leafTints.length)]));
+    }
     trunks.count = crowns.count = n;
     palms.count = palmTrunks.count = np;
     plantTrees(scene, 'rain', rain, rainTint);
     plantTrees(scene, 'tamarind', tamarind, tamarindTint);
     plantTrees(scene, 'toddy', toddy);
-    for (const m of [trunks, crowns, palms, palmTrunks]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+    for (const m of [trunks, crowns, palms, palmTrunks]) { m.castShadow = true; m.receiveShadow = true; scene.add(...bySquare(m, 220)); m.dispose(); }
   }
 
   // -------------------------------------------------------------------
@@ -1450,7 +1121,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     }
     // the bridge deck and its approaches
     if (Math.abs(z - BRIDGE.z) < 4.2 && x > BRIDGE.x0 && x < BRIDGE.x1) return BRIDGE.y + 0.06;
-    return Math.max(groundHeight(x, z), homeField.surface(x, z, feet));
+    return Math.max(city.kerb(x, z) ?? groundHeight(x, z), homeField.surface(x, z, feet));
   }
 
   function walkable(x: number, z: number, feet = 0) {
@@ -1477,7 +1148,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';
   }
 
-  return { waterMaterial, colliders, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  return { city, waterMaterial, colliders, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

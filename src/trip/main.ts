@@ -11,6 +11,7 @@ import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
 import { BUS_ROUTE, homeField, SPOT } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
+import { DetailCuller } from '../city/detail';
 import './trip.css';
 
 // Chapter 3 page: its own map (village, river, bridge, Mandalay) with the
@@ -252,6 +253,7 @@ function updateCamera(dt: number) {
   camera.lookAt(pivot);
 }
 
+const detail = new DetailCuller(scene);
 let stats = params.has('stats');
 const turbo = dev && params.has('turbo') ? Number(params.get('turbo')) || 6 : 1;
 const statsEl = document.querySelector<HTMLElement>('#stats')!;
@@ -286,13 +288,16 @@ renderer.setAnimationLoop((now) => {
   me.root.rotation.y = player.heading;
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
+  world.city.update(dt, player.x, player.z);
   // the same light for the hour as on the farm
   const light = lightFor((ui.minutes % 1440) / 60);
+  world.city.setNight(light === 'night' ? 1 : light === 'sunset' ? 0.45 : 0);
   if (light !== shownLight) { shownLight = light; lighting.set(light); sound.setMode(light === 'night' ? 'night' : 'day'); }
   lighting.update(dt, elapsed, focus);
   lighting.fog.density = 0.0019;
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
+  detail.update(dt, camera.position);
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps
   frameAvg += (raw - frameAvg) * 0.05;
