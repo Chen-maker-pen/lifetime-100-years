@@ -127,13 +127,13 @@ export function createChapter(env: ChapterEnv) {
   // People
   const people: Avatar[] = [];
   function person(look: Look, x: number, z: number, heading: number, female = false) {
-    const a = new Avatar(female ? { ...look, model: 'woman' } : look);
+    const a = new Avatar(female ? { ...look, model: 'auntie' } : look);
     a.root.position.set(x, world.surface(x, z), z);
     a.root.rotation.y = heading;
     if (female) {
       // the rigged woman wears her hair in a bun; a flower goes in it
-      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), new THREE.MeshStandardMaterial({ color: '#ffd23f' }));
-      flower.position.set(0.06, 0.12, 0.12);
+      const flower = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 1), new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.7 }));
+      flower.position.set(0.045, 0.115, 0.13);
       a.head.add(flower);
     }
     scene.add(a.root);

@@ -84,7 +84,7 @@ def raster(size, tris_uv, tris_val):
     return out
 
 
-def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, seed=1):
+def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, brows=False, seed=1):
     """(colour, normal) for one skin; face_uv/face_pos are the head's triangles, eye the left eye's centre."""
     img = to_linear(load(path, size))
     pos = raster(size, face_uv, face_pos)
@@ -108,9 +108,14 @@ def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mout
         cheek = np.exp(-((((np.abs(x) - 0.43) / 0.19) ** 2 + ((y - (ey - 0.4)) / 0.19) ** 2) ** 3))
         nose = 0.55 * np.exp(-(((x / 0.06) ** 2 + ((y - (ey - 0.22)) / 0.24) ** 2) ** 2))
         brow = 0.3 * np.exp(-(((x / 0.3) ** 2 + ((y - (ey + 0.52)) / 0.12) ** 2) ** 2))
-        a = np.clip((cheek + nose + brow) * (z > eye[2] - 0.75), 0, 1) * np.clip(streak, 0, 1) * thanaka
+        a = np.clip((cheek + nose + brow) * np.clip((z - eye[2] + 0.75) / 0.3, 0, 1), 0, 1) * np.clip(streak, 0, 1) * thanaka
         paste = np.array([0.72, 0.58, 0.36]) / np.array([0.434, 0.195, 0.091])
         ratio = ratio * (1 - a[..., None]) + paste * a[..., None]
+    if brows:  # the crowd has no separate brow hair
+        t = (np.abs(x) - eye[0]) / 0.26
+        arch = y - (eye[1] + 0.25 - 0.05 * t * t)
+        a = np.clip(1.5 - np.abs(arch) / 0.03, 0, 1) * np.clip((1.15 - np.abs(t)) * 4, 0, 1) * (z > eye[2] - 0.5)
+        ratio *= 1 - 0.8 * a[..., None]
     grey = to_srgb(np.clip(luma[..., 0] * 0.35, 0, 1)).astype(np.float32)
     height = grey - blur(grey, size / 220)
     pores = noise(size, size // 3, seed + 9) - 0.5
@@ -207,14 +212,14 @@ def printed_cloth(size, seed):
     rng = np.random.default_rng(seed)
     c = np.full((size, size, 3), 0.8)
     y, x = np.mgrid[0:size, 0:size] / size
-    for k in range(420):
+    for k in range(900):
         cx, cy, turn = rng.random(), rng.random(), rng.random() * 6.28
         w = 0.016
         x0, x1 = int(max(0, (cx - w) * size)), int(min(size, (cx + w) * size))
         y0, y1 = int(max(0, (cy - w) * size)), int(min(size, (cy + w) * size))
         dx, dy = x[y0:y1, x0:x1] - cx, y[y0:y1, x0:x1] - cy
         r, th = np.hypot(dx, dy), np.arctan2(dy, dx) + turn
-        petal = np.clip((0.0095 * (0.6 + 0.4 * np.cos(5 * th)) - r) * size / 1.5, 0, 1)[..., None]
+        petal = np.clip((0.0085 * (0.6 + 0.4 * np.cos(5 * th)) - r) * size / 1.5, 0, 1)[..., None]
         heart = np.clip((0.0026 - r) * size / 1.5, 0, 1)[..., None]
         shade = np.array([(0.2, 0.1, 0.13), (0.95, 0.9, 0.86), (0.3, 0.34, 0.2)][k % 3])
         t = c[y0:y1, x0:x1]

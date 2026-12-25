@@ -60,7 +60,7 @@ PEOPLE = {
         gender='male', old=0.08, weight=-0.25, muscle=0.25, ethnic=(('asian', 0.72), ('caucasian', 0.12), ('african', 0.16)),
         face=(('nose/nose-width3-incr', 0.25), ('mouth/mouth-upperlip-volume-incr', 0.2), ('cheek/x-cheek-bones-incr', 0.3),
               ('chin/chin-width-incr', 0.2), ('eyes/x-eye-height2-incr', 0.35), ('head/head-oval', 0.3)),
-        skin='young_asian_male', stubble=0.22, hair='short01', brow='eyebrow012', top='shirt', cloth='plain', sleeve=0.8, bottom='check'),
+        skin='young_asian_male', stubble=0.22, hair='short01', brow='eyebrow012', top='shirt', cloth='plain', sleeve=0.82, bottom='check'),
     'farmer': dict(
         gender='male', old=0.42, weight=-0.45, muscle=0.35, ethnic=(('asian', 0.6), ('african', 0.25), ('caucasian', 0.15)),
         face=(('nose/nose-width2-incr', 0.35), ('nose/nose-hump-incr', 0.35), ('cheek/x-cheek-volume-decr', 0.6), ('head/head-rectangular', 0.55),
@@ -70,12 +70,12 @@ PEOPLE = {
         gender='male', old=0.85, weight=-0.3, muscle=-0.2, ethnic=(('asian', 0.75), ('caucasian', 0.25)),
         face=(('cheek/x-cheek-volume-decr', 0.5), ('cheek/x-cheek-bones-incr', 0.4), ('head/head-triangular', 0.3), ('nose/nose-width3-incr', 0.3),
               ('ears/x-ear-lobe-incr', 0.7), ('eyes/x-eye-bag-incr', 0.5), ('mouth/mouth-angles-up', 0.4)),
-        skin='old_asian_male', stubble=0.0, hair='short04', grey=0.62, brow='eyebrow009', top='taikpon', cloth='plain', sleeve=1.9, bottom='check'),
+        skin='old_asian_male', stubble=0.0, hair='short04', grey=0.62, brow='eyebrow009', top='taikpon', collar='stand', cloth='plain', sleeve=1.5, bottom='check'),
     'woman': dict(
         gender='female', old=0.05, weight=-0.1, muscle=-0.1, ethnic=(('asian', 0.78), ('caucasian', 0.12), ('african', 0.1)),
         face=(('head/head-oval', 0.5), ('mouth/mouth-upperlip-volume-incr', 0.2), ('mouth/mouth-lowerlip-volume-incr', 0.2),
               ('eyes/x-eye-height2-incr', 0.4), ('nose/nose-width3-incr', 0.15), ('mouth/mouth-angles-up', 0.35)),
-        skin='young_asian_female', thanaka=0.8, hair='bun', brow='eyebrow004', top='blouse', cloth='plain', sleeve=1.35, bottom='flower'),
+        skin='young_asian_female', thanaka=0.8, hair='bun', brow='eyebrow004', top='blouse', collar='stand', cloth='plain', sleeve=1.35, bottom='flower'),
     'auntie': dict(
         gender='female', old=0.45, weight=0.45, muscle=0.0, ethnic=(('asian', 0.7), ('african', 0.18), ('caucasian', 0.12)),
         face=(('head/head-round', 0.55), ('cheek/x-cheek-volume-incr', 0.45), ('nose/nose-width2-incr', 0.4), ('nose/nose-scale-horiz-incr', 0.25),
@@ -85,7 +85,7 @@ PEOPLE = {
         gender='female', old=0.92, weight=-0.35, muscle=-0.35, ethnic=(('asian', 0.8), ('caucasian', 0.2)),
         face=(('cheek/x-cheek-volume-decr', 0.35), ('nose/nose-width3-incr', 0.35), ('eyes/x-eye-bag-incr', 0.5), ('head/head-triangular', 0.35),
               ('mouth/mouth-scale-horiz-incr', 0.2), ('mouth/mouth-angles-up', 0.3)),
-        skin='old_asian_female', hair='bun', grey=0.5, brow='eyebrow007', top='blouse', cloth='plain', sleeve=1.8, bottom='check'),
+        skin='old_asian_female', hair='bun', grey=0.5, brow='eyebrow007', top='blouse', collar='stand', cloth='plain', sleeve=1.3, bottom='check'),
 }
 GARMENT = {  # (asset, how the shirt is told from the trousers or skirt in the same file)
     'shirt': 'male_casualsuit03', 'taikpon': 'male_casualsuit03', 'blouse': 'female_elegantsuit01',
@@ -148,6 +148,21 @@ def keep_faces(q, keep):
                 weights=[q['weights'][i] for i in used])
 
 
+def collar_pieces(q):
+    """Face numbers of the shirt pattern's two collar pieces: (the fold, the stand)."""
+    key, corner = {}, []
+    for t in q['uv']:
+        corner.append([key.setdefault((round(u, 4), round(v, 4)), len(key)) for u, v in t])
+    piece = parts(corner, len(key))
+    faces = defaultdict(list)
+    for k, c in enumerate(corner):
+        faces[piece[c[0]]].append(k)
+    top = q['pos'][:, 1].max()
+    collar = [fs for fs in faces.values() if min(q['pos'][i][1] for k in fs for i in q['faces'][k]) > top - 1.3]
+    collar.sort(key=len)
+    return set(collar[-1]), set(collar[0])
+
+
 def slice_mesh(o, point, normal, pick):
     """Cuts with a plane and removes what lies on the normal's side, among faces whose centre passes pick."""
     bm = bmesh.new()
@@ -158,7 +173,20 @@ def slice_mesh(o, point, normal, pick):
     n = Vector(normal)
     gone = [f for f in bm.faces if pick(f.calc_center_median()) and (f.calc_center_median() - Vector(point)).dot(n) > 1e-5]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    # scraps that are no longer sewn to anything (the inside of a cut-off cuff) go too
+    left, best = set(bm.verts), set()
+    while left:
+        piece, stack = set(), [left.pop()]
+        while stack:
+            v = stack.pop()
+            piece.add(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.remove(w)
+                    stack.append(w)
+        best = max(best, piece, key=len)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in best], context='VERTS')
     bm.to_mesh(o.data)
     bm.free()
 
@@ -377,7 +405,7 @@ class Person:
                     tri_pos.append(self.v[[f[0], f[k], f[k + 1]]])
         mouth = (self.joint('oris05')[1] + self.joint('oris01')[1]) / 2 if 'oris01' in H.skel['bones'] else self.joint('oris05')[1]
         colour, normal = T.skin_maps(os.path.join(ASSETS, 'skins', s['skin'] + '.jpg'), self.size, np.array(tri_uv), np.array(tri_pos), self.eye,
-                                     s.get('thanaka', 0), s.get('stubble', 0), mouth, seed=len(self.name))
+                                     s.get('thanaka', 0), s.get('stubble', 0), mouth, brows=CROWD, seed=len(self.name))
         tone = (0.434, 0.195, 0.091)
         mat = material('Skin', tuple(min(1, c / T.SKIN_MID) for c in tone), 0.56, colour, None if CROWD else normal[::2, ::2], 0.32)
         return make_object('Body', bl(self.v[used]), [[new[i] for i in f] for f, _ in faces], [H.uvs[t] for _, t in faces],
@@ -464,6 +492,10 @@ class Person:
         comp = parts(q['faces'], len(q['pos']))
         upper = max(set(comp), key=lambda c: q['pos'][comp == c][:, 1].max())
         q = keep_faces(q, lambda k: comp[q['faces'][k][0]] == upper)
+        fold, stand = collar_pieces(q)
+        if s.get('collar') == 'stand':
+            # a Burmese eingyi (အင်္ကျီ) has a small standing collar, no fold
+            q = keep_faces(q, lambda k: k not in fold)
         file = self.tex('clothes', GARMENT[kind])
         size = 1024
         if s['cloth'] == 'stripe':
@@ -477,10 +509,6 @@ class Person:
         o = make_object('Shirt', bl(q['pos']), q['faces'], q['uv'], q['weights'], mat)
         self.ease(o, 0.007 if kind in ('shirt', 'taikpon') else 0.004)
         self.cut_sleeves(o, s['sleeve'])
-        neck = bl(self.joint('neck01'))
-        if kind == 'taikpon':
-            # the eingyi under a taikpon has a small standing collar
-            slice_mesh(o, (0, 0, neck[2] + 0.024), (0, 0.25, 1), lambda c: c.z > neck[2] - 0.05 and abs(c.x) < 0.12)
         return o
 
     def make_jacket(self, shirt):
@@ -497,12 +525,18 @@ class Person:
         for u in uv:
             u.uv = u.uv * (size / 256 * 3)
         neck = bl(self.joint('neck01'))
-        slice_mesh(o, (0, 0, neck[2] - 0.004), (0, 0.55, 1), lambda c: c.z > neck[2] - 0.12 and abs(c.x) < 0.14)
+        slice_mesh(o, (0, 0, neck[2] + 0.004), (0, -0.4, 1), lambda c: c.z > neck[2] - 0.12 and abs(c.x) < 0.14)
         self.ease(o, 0.014)
         front = neck[1] - 0.02
         for sx in (1, -1):
-            slice_mesh(o, (sx * 0.024, 0, neck[2] - 0.1), (-sx, 0, 0.13), lambda c: c.y < front and -0.0001 < c.x * sx < 0.09)
-        self.cut_sleeves(o, 1.84)
+            slice_mesh(o, (sx * 0.034, 0, neck[2] - 0.1), (-sx, 0, 0.13), lambda c: c.y < front and -0.0001 < c.x * sx < 0.09)
+        self.cut_sleeves(o, 1.88)
+        self.sew_sleeves(o, 1.84)
+        # cut longer than the shirt
+        p = coords(o)
+        low = p[:, 2].min()
+        p[:, 2] -= 0.04 * np.clip((low + 0.2 - p[:, 2]) / 0.2, 0, 1) * (np.abs(p[:, 0]) < 0.2)
+        set_coords(o, p)
         return o
 
     def ease(self, o, by):
@@ -517,12 +551,26 @@ class Person:
         set_coords(o, p + n * (by * k)[:, None])
 
     def cut_sleeves(self, o, length):
-        """length 0 at the shoulder, 1 at the elbow, 2 at the wrist."""
+        """length 0 at the shoulder, 1 at the elbow, 2 at the wrist (as sewn)."""
+        if length >= 2:
+            return
         for side, sx in (('L', 1), ('R', -1)):
             a, b, c = (bl(self.joint(f'{n}.{side}')) for n in ('upperarm01', 'lowerarm01', 'wrist'))
             p, d = (a + (b - a) * length, b - a) if length < 1 else (b + (c - b) * (length - 1), c - b)
             d = d / np.linalg.norm(d)
             slice_mesh(o, tuple(p), tuple(d), lambda f: f.x * sx > a[0] * sx + 0.03)
+
+    def sew_sleeves(self, o, end):
+        """Closes the slit that a shirt sleeve has above its cuff."""
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        for side, sx in (('L', 1), ('R', -1)):
+            b, c = (Vector(bl(self.joint(f'{n}.{side}'))) for n in ('lowerarm01', 'wrist'))
+            d = c - b
+            vs = [v for v in bm.verts if v.is_boundary and v.co.x * sx > b.x * sx - 0.05 and (v.co - b).dot(d) / d.length_squared < end - 1]
+            bmesh.ops.remove_doubles(bm, verts=vs, dist=0.014)
+        bm.to_mesh(o.data)
+        bm.free()
 
     def outline(self, y, pad, seg):
         """The convex outline of the body at a height (dm), as radii by angle, and its centre depth."""
@@ -821,12 +869,20 @@ class Person:
         set_coords(o, p)
 
     def smooth(self, o, factor, times):
-        """Relaxes a garment, open edges left alone."""
+        """Relaxes a garment; hems and cuffs only along their own line, so they stay long but lose their notches."""
+        waist = bl(self.joint('upperleg01.L'))[2] + 0.12
+        neck = Vector(bl(self.joint('neck01')))
         bm = bmesh.new()
         bm.from_mesh(o.data)
         vs = [v for v in bm.verts if not v.is_boundary]
         for _ in range(times):
             bmesh.ops.smooth_vert(bm, verts=vs, factor=factor, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        rim = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary] for v in bm.verts if v.is_boundary}
+        for _ in range(8 if times else 0):
+            new = {v: v.co.lerp((n[0].co + n[1].co) / 2, 0.5) for v, n in rim.items()
+                   if len(n) == 2 and (n[0].co - v.co).angle(n[1].co - v.co, 0) > (1.9 if (v.co - neck).length < 0.2 and v.co.z > waist else 0.25)}
+            for v, c in new.items():
+                v.co = c
         bm.to_mesh(o.data)
         bm.free()
 
@@ -835,47 +891,46 @@ class Person:
         bm = bmesh.new()
         bm.from_mesh(o.data)
         bm.normal_update()
-        edges = [e for e in bm.edges if e.is_boundary]
-        inward = {}
-        for e in edges:
-            f = e.link_faces[0]
-            c = f.calc_center_median()
-            for v in e.verts:
-                inward.setdefault(v.index, Vector())
-                mid = (e.verts[0].co + e.verts[1].co) / 2
-                d = c - mid
-                axis = (e.verts[1].co - e.verts[0].co).normalized()
-                inward[v.index] += (d - axis * d.dot(axis)).normalized()
-        old = {v.index: v for v in bm.verts}
         layer = bm.loops.layers.uv.active
-        had = set(bm.faces)
-        uv_at = {}
-        for v in inward:
-            uv_at[v] = old[v].link_loops[0][layer].uv.copy()
-        normals = {i: old[i].normal.copy() for i in inward}
-        for w, t in ((0.0, thick), (width, thick)):
-            r = bmesh.ops.extrude_edge_only(bm, edges=edges)
-            new_v = [g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)]
-            edges = [g for g in r['geom'] if isinstance(g, bmesh.types.BMEdge) and g.is_boundary]
-            for v in new_v:
-                src = min(inward, key=lambda i: (old[i].co - v.co).length_squared) if w == 0 else back[v.co.to_tuple(6)]
-                v.co = old[src].co - normals[src] * t + inward[src].normalized() * w
-            if w == 0:
-                back = {}
-                for v in new_v:
-                    src = min(inward, key=lambda i: (old[i].co - normals[i] * t - v.co).length_squared)
-                    back[v.co.to_tuple(6)] = src
-        spots = [(old[i].co.copy(), uv_at[i]) for i in inward]
-        for f in bm.faces:
-            if f not in had:
-                c = f.calc_center_median()
-                u = min(spots, key=lambda s: (s[0] - c).length_squared)[1]
-                for loop in f.loops:
-                    loop[layer].uv = u + Vector((loop.vert.co.z - c.z, loop.vert.co.x - c.x)) * 0.3
+        edges = [e for e in bm.edges if e.is_boundary]
+        inward = defaultdict(Vector)
+        for e in edges:
+            p, q = e.verts
+            axis = (q.co - p.co).normalized()
+            d = e.link_faces[0].calc_center_median() - (p.co + q.co) / 2
+            d = (d - axis * d.dot(axis)).normalized()
+            for v in e.verts:
+                inward[v] += d
+        rows = {}
+        for v, d in inward.items():
+            under = v.co - v.normal * thick
+            rows[v] = [v, bm.verts.new(under, v), bm.verts.new(under + d.normalized() * width, v)]
+        for e in edges:
+            loop = e.link_loops[0]
+            face, p, q = loop.face, loop.vert, loop.link_loop_next.vert
+            up, uq = loop[layer].uv.copy(), loop.link_loop_next[layer].uv.copy()
+            for k in (0, 1):
+                f = bm.faces.new((rows[q][k], rows[p][k], rows[p][k + 1], rows[q][k + 1]), face)
+                f.smooth = True
+                for lp, uv in zip(f.loops, (uq, up, up, uq)):
+                    lp[layer].uv = uv + Vector((0.004, 0.004)) * k
         bm.to_mesh(o.data)
         bm.free()
 
     # ---- finishing
+
+    def hide_lining(self, shirt, jacket):
+        """Drops the shirt where the jacket hides it, all but a margin at the openings."""
+        tree = BVHTree.FromObject(jacket, bpy.context.evaluated_depsgraph_get())
+        bm = bmesh.new()
+        bm.from_mesh(shirt.data)
+        arm = abs(bl(self.joint('upperarm01.L'))[0]) - 0.01
+        show = {v for v in bm.verts if abs(v.co.x) < arm and tree.ray_cast(v.co - v.normal * 0.004, v.normal, 0.08)[0] is None}
+        for _ in range(4):
+            show |= {e.other_vert(v) for v in show for e in v.link_edges}
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in show], context='VERTS')
+        bm.to_mesh(shirt.data)
+        bm.free()
 
     def hide_covered_skin(self, body, cloths):
         """Deletes skin that is well under cloth, so it can never poke through."""
@@ -888,7 +943,7 @@ class Person:
                 if t.ray_cast(v.co + v.normal * -0.002, v.normal, 0.16)[0] is not None:
                     covered[v.index] = True
                     break
-        neck = bl(self.joint('neck01'))[2] - 0.02
+        neck = bl(self.joint('neck01'))[2] + 0.005
         ankle = bl(self.joint('foot.L'))[2]
         co = coords(body)
         covered &= co[:, 2] < neck
@@ -897,7 +952,7 @@ class Person:
         edges = np.empty(len(me.edges) * 2, dtype=int)
         me.edges.foreach_get('vertices', edges)
         edges = edges.reshape(-1, 2)
-        for _ in range(3):  # keep a margin of skin inside the openings
+        for _ in range(1):  # keep a margin of skin inside the openings
             hit = grow[edges[:, 0]] | grow[edges[:, 1]]
             grow[edges[hit].ravel()] = True
         bm = bmesh.new()
@@ -926,7 +981,7 @@ class Person:
             for a in list(me.color_attributes):
                 me.color_attributes.remove(a)
             ca = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
-            amount = {'Eyes': 0.9, 'Body': 0.85}.get(o.name.split('.')[0], 1.0)
+            amount = {'Eyes': 0.9, 'Body': 0.85}.get(o.name.split('.')[0], 0.8)
             for v in me.vertices:
                 q = v.normal.to_track_quat('Z', 'Y')
                 start = v.co + v.normal * 0.0025
@@ -937,20 +992,21 @@ class Person:
                         if dist is not None:
                             shut += (1 - dist / reach) ** 0.7
                     shut /= rays
-                a = max(0.16, 1 - shut * amount * 1.05)
+                a = max(0.3, 1 - shut * amount * 1.05)
                 ca.data[v.index].color = (a, a * (0.985 if a < 0.9 else 1), a * (0.97 if a < 0.9 else 1), 1)
 
     def build(self, pose=None):
         s = self.s
         self.make_rig()
         body = self.make_body()
-        extras = [self.make_eyes(), self.make_hair(), self.make_card('eyebrows', s['brow'], 'Brows')]
+        extras = [self.make_eyes(), self.make_hair()]
         if not CROWD:
+            extras.append(self.make_card('eyebrows', s['brow'], 'Brows'))
             extras.append(self.make_card('eyelashes', 'eyelashes03' if s['gender'] == 'female' else 'eyelashes01', 'Lashes'))
         longyi = self.make_longyi()
         shirt = self.make_top()
         jacket = self.make_jacket(shirt) if s['top'] == 'taikpon' else None
-        hat = [self.make_hat(), self.make_tie()] if s['gender'] == 'male' and not CROWD else []
+        hat = [self.make_hat(), self.make_tie()] if not CROWD else [self.make_hat()]
 
         # the longyi falls first, over the still legs
         sc = bpy.context.scene
@@ -960,7 +1016,8 @@ class Person:
         self.drape([(longyi, 'pin', dict(bend=0.35 if s['gender'] == 'male' else 0.25, stretch=25, mass=0.3, self=True))], frames=60)
         body.modifiers.clear()
         self.push_out(longyi, body, 0.004)
-        self.push_out(extras[2], body, 0.0007)
+        if not CROWD:
+            self.push_out(extras[2], body, 0.0007)
         self.smooth(longyi, 0.4, 2)
 
         self.hang_over(shirt, longyi, 0.008)
@@ -997,9 +1054,9 @@ class Person:
             modifier(o, 'Collision', 'COLLISION')
             o.collision.thickness_outer = 0.003
             o.collision.cloth_friction = 4
-        jobs = [(shirt, 'pin', dict(bend=0.1, stretch=16, collide=bool(jacket)))]
+        jobs = [(shirt, 'pin', dict(bend=0.1, stretch=16))]
         if jacket:
-            jobs.append((jacket, 'pin', dict(bend=0.6, stretch=25, mass=0.35)))
+            jobs.append((jacket, 'pin', dict(bend=1.2, stretch=30, mass=0.35)))
         self.drape(jobs, frames=72)
         longyi.modifiers.clear()
         self.finish_pose([body, *extras, *hat])
@@ -1010,7 +1067,7 @@ class Person:
             self.push_out(jacket, body, 0.009)
             self.push_out(jacket, longyi, 0.009)
             self.push_out(jacket, shirt, 0.005)
-            self.smooth(jacket, 0.35, 1)
+            self.smooth(jacket, 0.4, 3)
         self.longyi_weights(longyi)
         buttons = []
         if s['top'] == 'shirt' and s['cloth'] == 'plain':
@@ -1024,6 +1081,8 @@ class Person:
             if 'pin' in o.vertex_groups:
                 o.vertex_groups.remove(o.vertex_groups['pin'])
         self.shade(objects, rays=16 if CROWD else 28)
+        if jacket:
+            self.hide_lining(shirt, jacket)
         for c in cloths:  # after the shading, so the turned-in edge is as light as the cloth it belongs to
             self.hem(c, 0.008, 0.0018)
             c.data.shade_smooth()
@@ -1034,8 +1093,47 @@ class Person:
             if not pose:
                 select(o)
                 bpy.ops.object.vertex_group_limit_total(limit=4)
+        if pose:
+            self.bake_pose(pose, objects)
         print(self.name, {o.name: len(o.data.vertices) for o in objects})
         return objects
+
+
+    # ---- still figures for the crowds
+
+    def bake_pose(self, pose, objects):
+        select(self.rig)
+        for bone, tip, target in pose:
+            for side, sx in (('L', 1), ('R', -1)):
+                self.aim(f'{bone}.{side}', f'{tip}.{side}', (target[0] * sx, target[1], target[2]))
+        for o in objects:
+            apply_all(o)
+            keep = CROWD_KEEP.get(o.name.split('.')[0], 1)
+            if keep < 1:
+                g = o.vertex_groups.new(name='detail')  # spend the triangles on the face
+                if o.name.startswith('Body'):
+                    top = coords(o)[:, 2].max()
+                    for v in o.data.vertices:
+                        if v.co.z > top - 0.27:
+                            g.add([v.index], 0.75 if v.co.y < self.eye[2] * -SCALE + 0.09 else 0.2, 'REPLACE')
+                    modifier(o, 'Decimate', 'DECIMATE', ratio=keep, vertex_group='detail', vertex_group_factor=4, invert_vertex_group=True)
+                else:
+                    modifier(o, 'Decimate', 'DECIMATE', ratio=keep)
+                apply_all(o)
+            o.parent = None
+            o.vertex_groups.clear()
+        bpy.data.objects.remove(self.rig)
+
+
+# Bones to turn, parents first: (bone, the bone at its far end, where it points on the
+# figure's left side in Blender space: x outward, -y forward, z up).
+POSES = {
+    'stand': [('upperarm01', 'lowerarm01', (0.13, 0.05, -1)), ('lowerarm01', 'wrist', (0.02, -0.34, -1))],
+    'sit': [('upperleg01', 'lowerleg01', (0.12, -1, 0.02)), ('lowerleg01', 'foot', (0.0, -0.1, -1)), ('foot', 'toe2-1', (0.05, -1, -0.3)),
+            ('upperarm01', 'lowerarm01', (0.16, -0.32, -1)), ('lowerarm01', 'wrist', (-0.24, -1, -0.42))],
+}
+CROWD_KEEP = {'Body': 0.17, 'Shirt': 0.4, 'Jacket': 0.35, 'Longyi': 0.13, 'Hair': 0.6, 'Eyes': 0.3, 'Hat': 0.45}
+CROWD_PEOPLE = ('man', 'farmer', 'woman', 'auntie')
 
 
 def export(path, skins):
@@ -1045,8 +1143,13 @@ def export(path, skins):
     print('wrote', path, os.path.getsize(path) // 1024, 'KB')
 
 
-if __name__ == '__main__' and not CROWD:
+if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for who in ONLY or PEOPLE:
-        Person(who).build()
-        export(os.path.join(OUT, f'villager-{who}.glb'), True)
+    for who in ONLY or (CROWD_PEOPLE if CROWD else PEOPLE):
+        if CROWD:
+            for kind, pose in POSES.items():
+                Person(who).build(pose)
+                export(os.path.join(OUT, f'crowd-{kind}-{who}.glb'), False)
+        else:
+            Person(who).build()
+            export(os.path.join(OUT, f'villager-{who}.glb'), True)
