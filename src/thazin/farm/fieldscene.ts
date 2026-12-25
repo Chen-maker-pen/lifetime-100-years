@@ -6,6 +6,7 @@ import { LOOKS } from '../looks';
 import { clumpGeometry, swaying, type World } from '../world';
 import { LOOSE } from './layout';
 import { hillCount, ownStage, rowLine, planted } from './chapter';
+import { setFurrows } from '../lawn';
 import { OWN } from './rules';
 import { Cart, CART, makePlough, makeYoke, Ox, PLOUGH } from './rigs';
 import { panicleGeometry, potGeometry } from './scene';
@@ -315,6 +316,7 @@ export class ChapterScene {
     const key = f ? `${f.rows.length}:${f.side}:${f.x.toFixed(2)}:${f.z.toFixed(2)}:${f.length.toFixed(2)}` : '';
     if (key === this.fieldKey) return;
     this.fieldKey = key;
+    setFurrows(f ? f.rows.map((_, i) => rowLine(f, i)) : []);
     for (const r of this.rowMeshes) {
       r.soil.geometry.dispose();
       r.wet.geometry.dispose();

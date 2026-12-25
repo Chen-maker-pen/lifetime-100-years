@@ -6,6 +6,11 @@ import { plantTrees } from './trees';
 import { blocked as farmBlocked, homeField as farmHomes, surfaceAt as farmSurface } from '../thazin/physics';
 import { createWorld as createFarmWorld } from '../thazin/world';
 import type { Textures } from '../thazin/textures';
+import { farmLawn } from '../thazin/lawn';
+import { roadMaterial, terrainMaterial } from '../sky/ground';
+import { paintCover } from './cover';
+import type { Lamp } from '../sky/lamps';
+import { drawPosts, greenLamps, porchBulbs, postLamp, postsAlong, type Post } from '../open/lampposts';
 import { HomeBuilder } from '../open/homes';
 import { Landmarks } from '../open/landmarks';
 import { buildTowers, towerHeight, TOWERS } from '../open/towers';
@@ -136,20 +141,13 @@ function noiseTexture(seed: number, base = 200, spread = 55) {
 }
 
 /**
- * A country tarmac road, across the width (u) and along 14 m (v): grey chip
- * seal, darker wheel tracks and oil, patches and cracks, white edge lines,
- * a broken centre line and crumbling, dusty edges.
+ * What is on a country tarmac road, across the width (u) and along 14 m (v):
+ * wheel tracks and oil, patches and cracks, white edge lines and a broken
+ * centre line. Clear elsewhere; the road material supplies the asphalt.
  */
 function tarmacTexture() {
   const r = rng(77);
   return canvasTexture(256, 512, (c) => {
-    c.fillStyle = '#6a6862';
-    c.fillRect(0, 0, 256, 512);
-    for (let i = 0; i < 14000; i++) {
-      const v = 80 + r() * 60;
-      c.fillStyle = `rgba(${v},${v - 2},${v - 6},0.45)`;
-      c.fillRect(r() * 256, r() * 512, 1 + r() * 2, 1 + r() * 2);
-    }
     // wheel tracks, two per lane, polished darker
     for (const u of [0.2, 0.36, 0.64, 0.8]) {
       const g = c.createLinearGradient(u * 256 - 14, 0, u * 256 + 14, 0);
@@ -168,7 +166,7 @@ function tarmacTexture() {
     }
     // patched potholes
     for (let i = 0; i < 5; i++) {
-      c.fillStyle = r() < 0.5 ? 'rgba(48,46,44,0.8)' : 'rgba(120,116,108,0.7)';
+      c.fillStyle = r() < 0.5 ? 'rgba(38,37,36,0.6)' : 'rgba(96,93,88,0.45)';
       const w = 20 + r() * 50;
       c.fillRect(20 + r() * 180, r() * 480, w, 15 + r() * 40);
     }
@@ -187,40 +185,9 @@ function tarmacTexture() {
     c.fillStyle = 'rgba(236,232,220,0.85)';
     for (const u of [0.07, 0.93]) c.fillRect(u * 256 - 3, 0, 6, 512);
     for (let y = 0; y < 512; y += 128) c.fillRect(125, y + 10, 6, 70);
-    for (let i = 0; i < 900; i++) { c.fillStyle = 'rgba(100,98,92,0.6)'; c.fillRect(r() * 256, r() * 512, 2, 2); }
-    // dusty, broken edges where the seal meets the shoulder
-    for (let i = 0; i < 700; i++) {
-      const side = r() < 0.5;
-      const d = Math.pow(r(), 2) * 22;
-      c.fillStyle = `rgba(${150 + r() * 30},${125 + r() * 25},${90 + r() * 20},${0.5 + r() * 0.4})`;
-      c.fillRect(side ? d - 2 : 256 - d - 2, r() * 512, 2 + r() * 5, 2 + r() * 6);
-    }
-  });
-}
-
-/** A cart track: two bare ruts, a grass crown between them and grassy verges. */
-function laneTexture() {
-  const r = rng(91);
-  return canvasTexture(128, 256, (c) => {
-    c.fillStyle = '#a58a62';
-    c.fillRect(0, 0, 128, 256);
-    for (let i = 0; i < 4000; i++) {
-      const v = r();
-      c.fillStyle = `rgba(${130 + v * 60},${105 + v * 50},${70 + v * 40},0.5)`;
-      c.fillRect(r() * 128, r() * 256, 1 + r() * 3, 1 + r() * 3);
-    }
-    // tufts on the crown and at the verges
-    for (let i = 0; i < 1600; i++) {
-      const u = r();
-      const where = u < 0.4 ? 64 + (r() - 0.5) * 22 : (u < 0.7 ? r() * 16 : 128 - r() * 16);
-      c.fillStyle = `rgba(${70 + r() * 40},${100 + r() * 40},${40 + r() * 20},0.7)`;
-      c.fillRect(where, r() * 256, 1 + r() * 2, 2 + r() * 4);
-    }
-    // the ruts, darker and smooth
-    for (const u of [0.3, 0.7]) {
-      c.fillStyle = 'rgba(110,88,60,0.35)';
-      c.fillRect(u * 128 - 9, 0, 18, 256);
-    }
+    // worn away in flecks
+    c.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(0,0,0,${0.3 + r() * 0.7})`; c.fillRect(r() * 256, r() * 512, 1 + r() * 2, 1 + r() * 2); }
   });
 }
 
@@ -433,6 +400,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   // -------------------------------------------------------------------
   // Ground: one big sheet, coloured by what is on it. Inside the farm world's
   // rectangle it sits a hand lower, so the village's own ground shows.
+  const cover = paintCover();
+  let sheet = { cols: 1, rows: 1, y: null as unknown as THREE.BufferAttribute };
   const paddyAt = (x: number, z: number, pad = 0) => PADDIES.some(([px, pz, w, d]) => Math.abs(x - px) < w / 2 + pad && Math.abs(z - pz) < d / 2 + pad);
   {
     const W = WORLD.x1 - WORLD.x0;
@@ -440,44 +409,29 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     const g = new THREE.PlaneGeometry(W, D, Math.round(W / 4.5), Math.round(D / 4.5)).rotateX(-Math.PI / 2);
     g.translate((WORLD.x0 + WORLD.x1) / 2, 0, (WORLD.z0 + WORLD.z1) / 2);
     const p = g.attributes.position as THREE.BufferAttribute;
-    const colors = new Float32Array(p.count * 3);
-    const c = new THREE.Color();
-    const grass = new THREE.Color('#6f8a42');
-    const dryGrass = new THREE.Color('#9a9a5a');
-    const forest = new THREE.Color('#3a5528');
-    const rock = new THREE.Color('#7c7466');
-    const sand = new THREE.Color('#bba77c');
-    const mud = new THREE.Color('#5f5a46');
-    const town = new THREE.Color('#a59882');
-    const yard = new THREE.Color('#a8885e');
-    const paddy = new THREE.Color('#5d7a3a');
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const z = p.getZ(i);
       let h = groundHeight(x, z);
       if (farmOutside(x, z) < -1.5) h -= 0.3;
       p.setY(i, h);
-      const ax = Math.abs(x - RIVER.cx);
-      c.copy(grass).lerp(dryGrass, 0.5 + 0.5 * Math.sin(x * 0.021 + Math.cos(z * 0.017) * 2) * Math.sin(z * 0.013));
-      c.offsetHSL((Math.sin(x * 0.13) * Math.cos(z * 0.11)) * 0.02, 0, (r() - 0.5) * 0.05);
-      if (h > BANK_Y + 4) c.lerp(forest, Math.min(1, (h - BANK_Y - 4) / 8));
-      if (h > 55) c.lerp(rock, Math.min(0.85, (h - 55) / 40));
-      if (x > 60 && x < 318 && z < 110 && z > -255) c.lerp(town, 0.85);
-      for (const v of VILLAGES) {
-        const vd = Math.hypot(x - v.x, z - v.z);
-        if (vd < v.r + 10) c.lerp(yard, vd < 15 ? 0.85 : 0.35 * Math.min(1, (v.r + 10 - vd) / 14));
-      }
-      if (paddyAt(x, z, 2)) c.lerp(paddy, 0.8);
-      if (ax < RIVER.half + RIVER.bank + 3) c.lerp(sand, Math.min(1, (RIVER.half + RIVER.bank + 3 - ax) / 6));
-      if (h < 0.2) c.lerp(mud, 0.7);
-      colors.set([c.r, c.g, c.b], i * 3);
+      r(); // the town's layout follows this sequence of numbers
     }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.computeVertexNormals();
-    const detail = noiseTexture(3, 215, 70);
-    detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-    detail.repeat.set(W / 6, D / 6);
-    const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 1 }));
+    sheet = { cols: Math.round(W / 4.5), rows: Math.round(D / 4.5), y: p };
+    const groundM = terrainMaterial('trip', cover, `
+      float bank = abs(ww.x - (${RIVER.cx.toFixed(1)}));
+      float y = vGWorld.y;
+      float beach = 1.0 - smoothstep(${(RIVER.half + 1).toFixed(1)}, ${(RIVER.half + RIVER.bank + 4).toFixed(1)}, bank + (patchy - 0.5) * 7.0);
+      wEarth = max(smoothstep(0.2, 0.75, cover.r + (patchy - 0.5) * 0.45), beach);
+      wEarth = max(wEarth, smoothstep(0.35, 0.7, cover.g + (patchy - 0.5) * 0.3));
+      earthTint = mix(earthTint, vec3(0.52, 0.58, 0.64), cover.g * 0.95);
+      earthTint = mix(earthTint, vec3(0.98, 0.98, 0.92), beach);
+      wMud = 1.0 - smoothstep(0.1, 0.75, y + (patchy - 0.5) * 0.7);
+      wEarth *= 1.0 - wMud;
+      wRock = clamp(smoothstep(0.10, 0.22, slope + (patchy - 0.5) * 0.08) * smoothstep(8.0, 22.0, y) + smoothstep(56.0, 96.0, y + patchy * 24.0), 0.0, 1.0) * (1.0 - wEarth) * (1.0 - wMud);
+      wLitter = smoothstep(4.5, 11.0, y + (patchy - 0.5) * 5.0) * 0.62;`);
+    const ground = new THREE.Mesh(g, groundM);
     ground.receiveShadow = true;
     scene.add(ground);
     // beyond the map: a far plain so the horizon never shows an edge
@@ -553,13 +507,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   const tarmacMap = tarmacTexture();
   tarmacMap.wrapS = tarmacMap.wrapT = THREE.RepeatWrapping;
   tarmacMap.repeat.set(1, 0.5);
-  const tarmac = new THREE.MeshStandardMaterial({ roughness: 0.92, map: tarmacMap });
-  const laneMap = laneTexture();
-  laneMap.wrapS = laneMap.wrapT = THREE.RepeatWrapping;
-  laneMap.repeat.set(1, 0.5);
-  const dirtRoad = new THREE.MeshStandardMaterial({ roughness: 1, map: laneMap });
-  const shoulder = new THREE.MeshStandardMaterial({ color: '#b39a72', roughness: 1, map: noiseTexture(12, 200, 70) });
-  const paving = new THREE.MeshStandardMaterial({ color: '#8f8778', roughness: 0.95, map: noiseTexture(13, 200, 50) });
+  const tarmac = roadMaterial('tarmac', tarmacMap);
+  const dirtRoad = roadMaterial('lane');
+  const shoulder = roadMaterial('shoulder');
+  const paving = roadMaterial('street');
   const bridgeAt = BUS_ROUTE.findIndex((q) => q.y === BRIDGE.y);
   scene.add(ribbon(BUS_ROUTE.slice(0, bridgeAt + 1), 7, tarmac, 0.06));
   scene.add(ribbon(BUS_ROUTE.slice(bridgeAt + 1), 7, tarmac, 0.06));
@@ -1477,7 +1428,56 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';
   }
 
-  return { waterMaterial, colliders, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  // -------------------------------------------------------------------
+  // Lamps: village lanes and porches, and posts along the town streets
+  const lampGlow = farm.lanternGlow;
+  const lamps: Lamp[] = [];
+  {
+    const at = (x: number, z: number) => groundHeight(x, z);
+    const posts: Post[] = [];
+    for (const v of VILLAGES) {
+      posts.push(...v.lanes.flatMap((l) => postsAlong(l, 36, 2.4, at, false, (x, z) => !solid(x, z) && !homeField.blocked(x, z, at(x, z)))));
+      lamps.push(...porchBulbs(v.homes, at), ...greenLamps(v.pagoda, v.well, v.tea, at));
+    }
+    for (const s of STREETS) posts.push(...postsAlong([s.a, s.b], 18, s.w / 2 + 0.7, at, true, (x, z) => !solid(x, z) && STREETS.every((o) => segDistance({ x, z }, o.a, o.b).d > o.w / 2 + 0.3)));
+    scene.add(drawPosts(posts, lampGlow));
+    lamps.push(...posts.map(postLamp));
+    for (const l of farm.lamps) {
+      const q = F(l.x, l.z);
+      lamps.push({ ...l, x: q.x, z: q.z, y: l.y + VILLAGE.y, ground: l.ground + VILLAGE.y });
+    }
+  }
+
+  /** Height of the drawn ground sheet, whose facets are 4.5 m wide. */
+  function sheetHeight(x: number, z: number) {
+    const u = (x - WORLD.x0) / (WORLD.x1 - WORLD.x0) * sheet.cols;
+    const v = (z - WORLD.z0) / (WORLD.z1 - WORLD.z0) * sheet.rows;
+    const i = Math.max(0, Math.min(sheet.cols - 1, Math.floor(u)));
+    const j = Math.max(0, Math.min(sheet.rows - 1, Math.floor(v)));
+    const fu = u - i;
+    const fv = v - j;
+    const y = (a: number, b: number) => sheet.y.getY(b * (sheet.cols + 1) + a);
+    const b = y(i, j + 1);
+    const d = y(i + 1, j);
+    return fu + fv <= 1 ? y(i, j) + (d - y(i, j)) * fu + (b - y(i, j)) * fv
+      : y(i + 1, j + 1) + (b - y(i + 1, j + 1)) * (1 - fu) + (d - y(i + 1, j + 1)) * (1 - fv);
+  }
+  /** Where grass grows, over the whole map. */
+  function lawn(x: number, z: number) {
+    if (x < WORLD.x0 || x > WORLD.x1 || z < WORLD.z0 || z > WORLD.z1) return null;
+    const out = farmOutside(x, z);
+    if (out < -1) {
+      const f = toFarm(x, z);
+      const at = farmLawn(f.x, f.z);
+      return at && { h: at.h + VILLAGE.y, d: at.d };
+    }
+    const h = sheetHeight(x, z);
+    if (h < 0.75 || Math.abs(x - RIVER.cx) < RIVER.half + RIVER.bank + 1 || h > 70) return { h, d: 0 };
+    const [bare, town, none] = cover.at(x, z);
+    return { h, d: Math.max(0, 1 - bare * 1.5) * Math.max(0, 1 - town * 1.6) * Math.max(0, 1 - none * 2) };
+  }
+
+  return { waterMaterial, colliders, lawn, lamps, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

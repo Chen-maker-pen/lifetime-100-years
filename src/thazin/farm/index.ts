@@ -1,6 +1,5 @@
 import type { EngineContext, Extension } from '../engine';
 import type { Work as Pose } from '../avatar';
-import { lightFor, type LightName } from '../lighting';
 import { FARM_START, PLACES, TARGETS, type Target, type TargetId } from './layout';
 import { actionFor, apply, advance, check, currentStep, hourOf, type Command } from './logic';
 import { REAL_SECONDS_PER_GAME_MINUTE, SHOP, WORK_SECONDS } from './rules';
@@ -57,7 +56,6 @@ export function farmExtension(ctx: EngineContext): Extension {
   let task: Task | null = null;
   let shopOpen = false;
   let near: { target: Target; label: string; ok: boolean; reason: string } | null = null;
-  let lightBucket: LightName | null = null;
   let saveTimer = 0;
   let uiTimer = 0;
   let sleeping = 0;
@@ -347,12 +345,7 @@ export function farmExtension(ctx: EngineContext): Extension {
       near = task ? null : findTarget();
       if (shopOpen && near?.target.id !== 'market:supply') closeShop();
 
-      const hour = hourOf(village.minutes);
-      const bucket = lightFor(hour);
-      if (bucket !== lightBucket) {
-        lightBucket = bucket;
-        ctx.setLight(bucket);
-      }
+      ctx.setClock(village.minutes);
 
       const own = story.step();
       const step = own ?? currentStep(player, village);

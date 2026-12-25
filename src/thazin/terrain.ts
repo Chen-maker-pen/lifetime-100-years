@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PADS, PLOT, RIVER, riverCenter } from './farm/layout';
-import { GREEN, GROUND, PADDY, THAZIN_LANES } from '../open/thazin';
+import { GREEN, GROUND, PADDY, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
 
 // Layout of the Thazin Village street slice, in metres. +x is east (paddies),
 // -x is west (house and yard), -z is north along the village path.
@@ -197,6 +197,21 @@ export function groundMask() {
       data[k + 1] = Math.round(wet * 255);
       data[k + 2] = 0;
       data[k + 3] = 255;
+    }
+  }
+  // the ground round each house of the new quarters is trodden bare
+  for (const h of THAZIN_HOMES) {
+    const reach = 6;
+    const i0 = Math.max(0, Math.floor((h.x - reach - MASK.x0) / MASK.width * MASK.cols));
+    const i1 = Math.min(MASK.cols - 1, Math.ceil((h.x + reach - MASK.x0) / MASK.width * MASK.cols));
+    const j0 = Math.max(0, Math.floor((h.z - reach - MASK.z0) / MASK.depth * MASK.rows));
+    const j1 = Math.min(MASK.rows - 1, Math.ceil((h.z + reach - MASK.z0) / MASK.depth * MASK.rows));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = MASK.x0 + (i + 0.5) / MASK.cols * MASK.width;
+      const z = MASK.z0 + (j + 0.5) / MASK.rows * MASK.depth;
+      const bare = 0.8 * (1 - smooth(3, reach, Math.hypot(x - h.x, z - h.z)));
+      const k = (j * MASK.cols + i) * 4;
+      data[k] = Math.max(data[k], Math.round(bare * 255));
     }
   }
   const texture = new THREE.DataTexture(data, MASK.cols, MASK.rows);

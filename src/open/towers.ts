@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { litWindows } from '../sky/lamps';
 
 // The tall buildings of Mandalay's business quarter, south and east of the
 // market and well short of the palace, whose surroundings stay low. The list
@@ -235,6 +236,9 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
     shop: new THREE.MeshStandardMaterial({ map: lobby, vertexColors: true, roughness: 0.4 }),
   };
+  litWindows(mats.glass, [8, 4], 0.3, 'step(0.05, at.x) * step(0.22, at.y)');
+  litWindows(mats.flats, [4, 4], 0.45, 'step(0.12, at.x) * step(at.x, 0.88) * step(0.3, at.y) * step(at.y, 0.8) * smoothstep(0.3, 0.05, texel.r)');
+  litWindows(mats.bands, [8, 4], 0.34, 'step(0.08, at.x) * step(0.27, at.y) * step(at.y, 0.72)');
   for (const [k, parts] of Object.entries(by)) {
     if (!parts.length) continue;
     const m = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!, mats[k]);
