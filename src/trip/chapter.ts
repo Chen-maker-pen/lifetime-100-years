@@ -255,6 +255,7 @@ export function createChapter(env: ChapterEnv) {
 
   // -----------------------------------------------------------------------
   // The living city: street life, stories, parcel work and things to buy
+  let posed = false;
   const living = createLiving({
     scene, camera, ground: world, folk: roam.folk, p,
     free: () => free() && !ride,
@@ -271,6 +272,15 @@ export function createChapter(env: ChapterEnv) {
     saving: () => !test, persist: () => persistRoam(),
     toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
+    vehicle: () => drive.state,
+    saying: () => beats.length > 0 || !!menuChoices,
+    pose: (work) => { if (work) me.work = work; else if (posed) me.work = 'none'; posed = !!work; },
+    sound: (name, at) => {
+      if (name === 'bigbell') audio.play('bell.temple', at ?? null, { range: 1500 });
+      else if (name === 'bell') audio.play('bell.small', at ?? null);
+      else if (name === 'gold') audio.play('bell.small', at ?? null, { level: 0.35, rate: 2.4 });
+      else sound.thud(name === 'kick' ? 0.35 : 0.2);
+    },
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
   // drivers brake for people crossing, and people look round at a horn
@@ -1914,7 +1924,7 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || phase === 'lead' || phase === 'end'; },
+    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0; },
 
     update(dt: number, time: number) {

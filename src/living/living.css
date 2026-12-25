@@ -15,3 +15,20 @@
 .bark { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; display: grid; gap: 1px; max-width: 240px; padding: 5px 10px 6px; border-radius: 10px; background: #fbf4e2ee; color: #2a2218; text-align: center; will-change: transform; }
 .bark b { font-size: .86rem; font-weight: 600; line-height: 1.55; }
 .bark small { font-size: .7rem; opacity: .75; }
+.journal .row.main { background: #3a2c14; }
+.ringgame { position: fixed; inset: 0; z-index: 28; display: grid; place-items: end; padding: 0 20px 84px 20px; cursor: pointer; }
+.ringgame[hidden] { display: none; }
+.ringgame .panel { display: grid; justify-items: center; gap: 4px; width: min(290px, calc(100vw - 40px)); padding: 10px 16px 12px; border-radius: 12px; background: #1b1610cc; border: 1px solid #ffd27a66; text-align: center; user-select: none; }
+.ringgame .title { color: #ffe2a0; font-size: .95rem; line-height: 1.6; }
+.ringgame .how { font-size: .78rem; line-height: 1.6; opacity: .85; }
+.ringgame .count { font-size: .84rem; }
+.ringgame .dial { position: relative; width: 170px; height: 170px; display: grid; place-items: center; }
+.ringgame .dial i { position: absolute; width: 62px; height: 62px; border-radius: 50%; }
+.ringgame .aim { background: #ffd27a22; border: 3px solid #ffd27a; }
+.ringgame .ring { border: 3px solid #8fe3c8; will-change: transform; }
+.ringgame .note { position: absolute; bottom: 0; font-size: .84rem; font-weight: 600; }
+.ringgame .note[data-q=miss] { color: #ff9c86; }
+.ringgame .note[data-q=best] { color: #ffe2a0; }
+.runclock { position: fixed; z-index: 11; left: 50%; top: 58px; transform: translateX(-50%); display: grid; justify-items: center; padding: 6px 16px; border-radius: 10px; background: #1b1610d9; border: 1px solid #ffd27a55; text-align: center; font-size: .84rem; line-height: 1.6; pointer-events: none; }
+.runclock[hidden] { display: none; }
+.runclock b { font-size: 1.05rem; color: #ffe2a0; }

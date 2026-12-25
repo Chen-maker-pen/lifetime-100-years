@@ -3,6 +3,10 @@ import type { TalkChoice, TalkLine, Townsman } from '../open/people';
 import { TEA, THAZIN_LANES } from '../open/thazin';
 import { homeField, F, PADDIES, SPOT, VILLAGES, type P2 } from '../trip/layout';
 import { SHAPES, toWorld, frontZ, stairLength } from '../open/homefield';
+import { createActivities, type Vehicle } from './activities';
+import { gathering, openBox, prologue, strike } from './bell';
+import { BOARD, BOARD_Y, createBellScene } from './bellscene';
+import { RingGame } from './games';
 import { Bubbles, Journal, type JournalRow } from './journal';
 import { BARKS, MISSIONS, PASSING, shopTalk, stallHours, type Ctx, type Say, type T2 } from './missions';
 import { ALMS, backAt, marketTraders, planFor } from './routines';
@@ -16,8 +20,8 @@ export interface LivingHost {
   scene: THREE.Scene;
   camera: THREE.Camera;
   ground: Ground;
-  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean };
-  p: { x: number; y: number; z: number };
+  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null };
+  p: { x: number; y: number; z: number; heading?: number };
   /** Free to take work and stories (not in the middle of the rice trip). */
   free(): boolean;
   name(): string;
@@ -38,6 +42,13 @@ export interface LivingHost {
   say(line: TalkLine): void;
   /** Hands a bought motorbike to the player, parked near `at`. Without it, nobody offers one for sale. */
   giveBike: ((at: P2) => void) | null;
+  /** What the player is driving, if anything. */
+  vehicle?(): Vehicle | null;
+  /** Holds the player's body in a pose; null lets go. */
+  pose?(work: 'hammer' | 'hand' | null): void;
+  /** A conversation or a menu is already open. */
+  saying?(): boolean;
+  sound?(name: 'gold' | 'kick' | 'splash' | 'bell' | 'bigbell', at?: { x: number; y: number; z: number }): void;
 }
 
 export interface LivingChoice { my: string; en: string; ok: boolean; reason?: string; go?: () => void; }
@@ -96,6 +107,12 @@ export function createLiving(host: LivingHost) {
     ...[...thazinLanes].sort((a, b) => span(b) - span(a)).slice(0, 1),
     ...VILLAGES.map((v) => v.lanes[0]),
   ];
+  const bell = createBellScene(scene, ground, () => s);
+  const game = new RingGame();
+  const sound: NonNullable<LivingHost['sound']> = (name, at) => host.sound?.(name, at);
+  // filled in below, once there is a ctx to hand over
+  let doing: ReturnType<typeof createActivities>;
+  stills.push(...bell.stills);
   const people = new StreetPeople(scene, ground, stills, [...thazinLanes, ...VILLAGES.flatMap((v) => v.lanes)], rounds);
   let barkRest = 0;
   const over = (w: { x: number; y: number; z: number; gone?: boolean }, up = 1.85) => () => (w.gone ? null : { x: w.x, y: w.y + up, z: w.z });
@@ -164,9 +181,20 @@ export function createLiving(host: LivingHost) {
       parkBike();
       keep();
     },
+    keep,
+    play(_game, then) {
+      doing.beatGold(() => { const line = then(); if (line) host.say(line); keep(); });
+    },
     buyHouse() { s.owned.house = true; host.chime(); keep(); },
     buyStall(keeper) { s.owned.stall = { at: host.minutes(), till: 0, rice: 0, keeper, jam: !!s.flags.jamSupply }; host.chime(); keep(); },
   };
+
+  doing = createActivities({
+    scene, ground, p, ctx, game, hour, day, clear, sound,
+    pass: host.pass, free: host.free, vehicle: () => host.vehicle?.() ?? null,
+    shout: (at, text) => bubbles.say(at, text),
+  });
+  people.add(doing.stills);
 
   // -----------------------------------------------------------------------
   // The house for sale: a quiet one at the far end of Zee Kone's lane
@@ -181,7 +209,8 @@ export function createLiving(host: LivingHost) {
   // The stall
   const stallSpot = stallAt(EMPTY_STALL);
   const stallFront = clear({ x: stallSpot.x, z: stallSpot.z + 1.7 });
-  folk.absent = (r) => (r.id === 'md5' ? !!s.owned.stall && s.missions.jam?.step !== 'sell' : r.id === 'md6' ? s.owned.stall?.keeper !== 'fair' : r.id === 'md7' ? s.owned.stall?.keeper !== 'cheap' : false);
+  folk.absent = (r) => (r.id === 'md5' ? !!s.owned.stall && s.missions.jam?.step !== 'sell' : r.id === 'md6' ? s.owned.stall?.keeper !== 'fair' : r.id === 'md7' ? s.owned.stall?.keeper !== 'cheap' : r.id === 'nl2' ? !s.flags.nlHome : r.id === 'md8' ? !!s.flags.nlHome : false);
+  folk.summon = (r) => bell.place(r.id);
 
   function stallTalk(say: Say): TalkChoice[] {
     const again = () => [...stallTalk(say), { my: 'ပြီးပါပြီ။', en: 'That’s all.', pick: () => null }];
@@ -294,6 +323,7 @@ export function createLiving(host: LivingHost) {
     return [
       ...stories().filter((m) => !s.missions[m.id]?.end || m.id === 'bike').flatMap((m) => m.talk(ctx, t.r.id, say)),
       ...shopTalk(ctx, t.r.id, say),
+      ...doing.talk(t.r.id, say),
       ...(t.r.id === 'md6' || t.r.id === 'md7' ? stallTalk(say) : []),
       ...(t.r.id === 'md4' ? parcelTalk(say, t) : []),
       ...(t.r.spot === 'keeper' ? teaTalk(say) : []),
@@ -325,6 +355,9 @@ export function createLiving(host: LivingHost) {
   const resident = (id: string) => folk.all.find((t) => t.r.id === id) ?? null;
   function whereIs(id: string): { at: P2 | null; note: T2 | null } {
     if (id === '@monks') return { at: people.lead, note: null };
+    if (id === '@board') return { at: BOARD, note: null };
+    if (id === '@frame') return { at: bell.frame, note: null };
+    if (id === '@lamps') return { at: bell.lampAt(p)?.at ?? bell.frame, note: null };
     const t = resident(id);
     if (!t) return { at: null, note: null };
     if (!t.indoors) return { at: t, note: null };
@@ -332,8 +365,13 @@ export function createLiving(host: LivingHost) {
     return { at: t, note: [`${t.r.name[0]} အိမ်ထဲမှာ။ ${hhmm(back)} မှ ထွက်မယ်`, `${t.r.name[1]} is indoors until ${hhmm(back)}`] };
   }
 
+  const stepAt = (at: string | ((c: Ctx) => string)) => (typeof at === 'string' ? at : at(ctx));
+  const stepText = (t: T2 | ((c: Ctx) => T2)) => (typeof t === 'function' ? t(ctx) : t);
+
   function next(): { my: string; en: string; at?: P2 | null } | null {
     if (!host.free()) return null;
+    if (doing.target) return doing.target;
+    if (s.tracked?.startsWith('do:')) { const g = doing.goal(s.tracked.slice(3)); if (g) return g; }
     if (s.parcel && (s.tracked === 'parcel' || !s.tracked)) {
       const d = drop()!;
       const left = Math.ceil(s.parcel.due - host.minutes());
@@ -342,8 +380,9 @@ export function createLiving(host: LivingHost) {
     const m = s.tracked ? MISSIONS.find((q) => q.id === s.tracked) : null;
     const st = m && s.missions[m.id] && !s.missions[m.id].end ? m.steps[s.missions[m.id].step] : null;
     if (st) {
-      const w = whereIs(st.at);
-      return { my: w.note ? `${st.text[0]} (${w.note[0]})` : st.text[0], en: w.note ? `${st.text[1]} (${w.note[1]})` : st.text[1], at: w.at };
+      const w = whereIs(stepAt(st.at));
+      const text = stepText(st.text);
+      return { my: w.note ? `${text[0]} (${w.note[0]})` : text[0], en: w.note ? `${text[1]} (${w.note[1]})` : text[1], at: w.at };
     }
     const open = offers().length;
     return { my: `လွတ်လွတ်လပ်လပ် လျှောက်လည်ပါ။ စကားပြောစရာရှိသူ ${open} ယောက် · J မှတ်စုစာအုပ်`, en: `Go anywhere you like. ${open} ${open === 1 ? 'person has' : 'people have'} something to ask you · J opens the journal` };
@@ -361,7 +400,7 @@ export function createLiving(host: LivingHost) {
       return [t.village === 'thazin' ? 'သဇင်ရွာ' : v?.my ?? 'မန္တလေး', t.village === 'thazin' ? 'Thazin' : v?.en ?? 'Mandalay'];
     };
     const open: JournalRow[] = MISSIONS.filter((m) => s.missions[m.id] && !s.missions[m.id].end).map((m) => ({
-      title: m.title, text: m.steps[s.missions[m.id].step].text, track: track(m.id), tracked: s.tracked === m.id }));
+      title: m.title, main: m.main, text: stepText(m.steps[s.missions[m.id].step].text), track: track(m.id), tracked: s.tracked === m.id }));
     if (s.parcel) open.unshift({ title: ['ပို့ရမယ့်အထုပ်', 'A parcel to deliver'], text: [`${drop()!.my}ကို · ${ks(s.parcel.pay)}`, `To ${drop()!.en} · ${ks(s.parcel.pay)}`], track: track('parcel'), tracked: s.tracked === 'parcel' });
     const owned: JournalRow[] = [];
     if (s.owned.motorbike) owned.push({ title: ['ဆိုင်ကယ်', 'Motorbike'], text: s.owned.motorbike.papers ? ['စာရွက်စာတမ်း အပြည့်အစုံ', 'With its papers'] : ['စာရွက်စာတမ်း မပါ', 'Without papers'] });
@@ -373,7 +412,8 @@ export function createLiving(host: LivingHost) {
     sale.push({ title: ['အထုပ်ပို့အလုပ်', 'Parcel work'], text: ['ကမ်းနားဈေးက ကိုသူရဆီမှာ အမြဲရှိတယ်', 'Ko Thura at the riverside market always has some'] });
     journal.show({
       standing: standing(s.goodwill), goodwill: s.goodwill, open,
-      offers: [...offers().map((m) => ({ title: place(m.giver), text: m.teaser })), ...sale], owned,
+      offers: [...offers().map((m) => ({ title: m.main ? m.title : place(m.giver), text: m.teaser, main: m.main })), ...sale], owned,
+      doing: doing.rows(track, s.tracked),
       done: MISSIONS.filter((m) => s.missions[m.id]?.end).map((m) => ({ title: m.title, text: m.ends[s.missions[m.id].end!] })),
     });
   }
@@ -388,6 +428,8 @@ export function createLiving(host: LivingHost) {
 
   // -----------------------------------------------------------------------
   // Things to point at
+
+  const bellHere = () => { const m = s.missions.bell; return !!m && (!!m.end || ['lamps', 'tell', 'strike'].includes(m.step)); };
 
   const things: LivingThing[] = [
     {
@@ -435,6 +477,50 @@ export function createLiving(host: LivingHost) {
       ] : []),
     },
     {
+      id: 'board', r: 0.8, pos: () => (s.missions.bell?.step === 'board' && !s.missions.bell.end ? v3(BOARD.x, BOARD_Y + 0.1, BOARD.z) : null),
+      name: () => 'ချောင်နေတဲ့ ပျဉ် · The loose board', state: () => 'အောက်မှာ တစ်ခုခု ရှိတယ် · something is under it',
+      menu: () => (host.free() ? [{ my: 'ပျဉ်ကို လှန်ကြည့်မယ်', en: 'Lift the board', ok: p.y > BOARD_Y - 0.6, reason: 'လှေကားက ဝရန်တာပေါ် တက်ပါ · Climb the stairs to the veranda', go: () => host.say(openBox(ctx)) }] : []),
+    },
+    {
+      id: 'frame', r: 1, pos: () => bell.frameAt(),
+      name: () => (bellHere() ? 'သဇင်ခေါင်းလောင်း · The bell of Thazin' : 'ခေါင်းလောင်းတိုင် · An empty bell frame'),
+      state: () => (bellHere() ? '' : 'ဆယ်နှစ် တိတ်နေခဲ့ပြီ · silent these ten years'),
+      menu: () => {
+        const m = s.missions.bell;
+        if (!host.free() || !m) return [];
+        const ringIt = () => { bell.swing(); sound('bigbell', bell.frameAt()); };
+        if (m.end) return [{ my: 'ခေါင်းလောင်း ထိုးမယ်', en: 'Strike the bell', ok: true, go: ringIt }];
+        if (m.step === 'carry') return [{ my: 'လျှာပြန်တပ်ပြီး ခေါင်းလောင်း ချိတ်မယ်', en: 'Put back its tongue and hang the bell', ok: true, go: () => {
+          s.flags.bellLamps = 0;
+          ctx.go('bell', 'lamps');
+          host.toast('သတင်းက တစ်ရွာလုံး ပြန့်သွားပြီ။ ဒီည ဆီမီးထွန်းကြမယ် · Word runs through the village: tonight, the lamps', true);
+        } }];
+        const wait = { my: 'ညနေစောင်းထိ သစ်ပင်အောက်မှာ စောင့်မယ်', en: 'Wait under the trees till dusk', ok: true, go: () => host.pass((((18 * 60 - host.minutes() % 1440) + 1440) % 1440) || 1440) };
+        if (!['lamps', 'tell', 'strike'].includes(m.step)) return [];
+        if (!bell.gathered(hour())) return [wait];
+        if (m.step === 'tell') return [{ my: 'ဦးဖိုးသာနဲ့ စကားပြောမယ်', en: 'Speak with U Phoe Thar', ok: true, go: () => host.say(gathering(ctx)) }];
+        if (m.step === 'strike') return [{ my: 'ခေါင်းလောင်း ထိုးပြီး အမျှဝေမယ်', en: 'Strike the bell and share the merit', ok: true, go: () => {
+          ringIt();
+          bubbles.say(() => ({ x: p.x, y: p.y + 2.1, z: p.z }), ['အမျှ… အမျှ… အမျှ…', 'Share in this merit…'], 3);
+          const line = strike(ctx);
+          if (line) setTimeout(() => host.say(line), 1800);
+        } }];
+        return [];
+      },
+    },
+    {
+      id: 'lampwick', r: 0.7, pos: () => { const l = s.missions.bell?.step === 'lamps' && !s.missions.bell.end && bell.gathered(hour()) ? bell.lampAt(p) : null; return l ? v3(l.at.x, l.at.y + 0.3, l.at.z) : null; },
+      name: () => 'ဆီမီးခွက် · An oil lamp', state: () => '',
+      menu: () => (host.free() ? [{ my: 'ဆီမီး ထွန်းမယ်', en: 'Light the lamp', ok: true, go: () => {
+        const l = bell.lampAt(p);
+        if (!l) return;
+        s.flags.bellLamps = (s.flags.bellLamps ?? 0) | 1 << l.i;
+        sound('bell', l.at);
+        if (bell.lampAt(p)) keep(); else ctx.go('bell', 'tell');
+      } }] : []),
+    },
+    ...doing.things,
+    {
       id: 'stall', r: 1.1, pos: () => v3(stallSpot.x, ground.surface(stallFront.x, stallFront.z) + 1.9, stallSpot.z),
       name: () => (s.owned.stall ? 'ကိုယ့်ဆိုင်ခန်း · Your stall' : 'ဒေါ်သန်းရဲ့ ဆိုင်ခန်း · Daw Than’s stall'),
       state: () => { if (s.owned.stall) { trade(s, host.minutes()); return `ရောင်းရငွေ · takings ${ks(s.owned.stall.till)} · ${stallHours}`; } return `ရောင်းမည် · for sale · ${ks(s.goodwill >= 15 ? PRICE.stallFriend : PRICE.stall)}`; },
@@ -451,6 +537,8 @@ export function createLiving(host: LivingHost) {
   let turn = 0;
   let hail = 4;
   const hailed = new Map<string, number>();
+  let told = false;
+  let settled = 0;
   let mapDots: { x: number; z: number; color: string }[] = [];
   let slow = 0;
 
@@ -477,13 +565,16 @@ export function createLiving(host: LivingHost) {
     things,
     greeting, extra, next,
     journalOpen: () => journal.isOpen,
+    /** A game of timing has the keyboard. */
+    get busy() { return game.on; },
     key(code: string) {
+      if (game.key(code)) return true;
       if (code === 'KeyJ') { if (journal.isOpen) journal.close(); else view(); return true; }
       if (code === 'Escape' && journal.isOpen) { journal.close(); return true; }
       return false;
     },
     /** Dots for the corner map: people with something to ask. */
-    dots: () => mapDots,
+    dots: () => [...mapDots, ...doing.dots()],
     /** Pedestrians, for drivers to brake for. */
     walkers: () => people.walking(),
     /** The leading monk while a round is near the player, or null. */
@@ -500,6 +591,16 @@ export function createLiving(host: LivingHost) {
       barkRest -= dt;
       people.update(dt, p.x, p.z, host.minutes(), [{ x: p.x, z: p.z, vx, vz, speed: Math.hypot(vx, vz) }, ...vehicles], rain);
       hails(dt);
+      // a new life begins with a word about how things stand
+      if (!told && host.free()) {
+        settled += dt;
+        if (settled > 2.5) { told = true; if (!s.missions.bell && !s.flags.prologue && host.saying?.() !== true) host.say(prologue(ctx)); }
+      }
+      game.update(dt);
+      host.pose?.(game.on ? doing.pose : null);
+      doing.update(dt, time, hand);
+      people.extras = doing.extras();
+      bell.update(dt, time, hour(), p, hand);
       bubbles.update(dt, camera);
       parcelMesh.visible = !!s.parcel && !!hand && host.free();
       if (parcelMesh.visible) { hand!.getWorldPosition(parcelMesh.position); }
@@ -532,7 +633,7 @@ export function createLiving(host: LivingHost) {
     },
     save: () => { if (host.saving()) saveLiving(s); },
     /** Where the player's own bed is, for tests. */
-    debug: { get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, host, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
+    debug: { doing: () => doing, bell, game, get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, host, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
   };
 }
 

@@ -47,6 +47,9 @@ export const RESIDENTS: Record<string, Resident[]> = {
       hello: ['ဘယ်လဲဟေ့။ စားပြီးပြီလား။', 'Where are you off to? Have you eaten?'], topics: [
         way('အရှေ့တန်းဘက် လမ်းလျှောက်ကြည့်။ လယ်ကွင်းကို ပတ်လို့ရတယ်။', 'Walk the east row. You can go right round the paddies.'),
         { ask: ['မြို့ကို ရောက်ဖူးလား။', 'Have you been to town?'], say: ['ရောက်ဖူးတာပေါ့။ တိုက်အမြင့်ကြီးတွေ တိုးလာလိုက်တာ၊ မော့ကြည့်ရင်း လည်ပင်းညောင်းတယ်။', 'Of course. So many tall buildings now, my neck aches from looking up.'] }] },
+    // home again once the main story brings him (src/living/bell.ts)
+    { id: 'nl2', name: ['ကိုနေလင်း', 'Ko Nay Lin'], role: ['မင်းအစ်ကို', 'your brother'], look: L.man('#c9b27a', '#3a2a3a'), spot: 'green',
+      hello: ['ဒီမြေနံ့ကို ဆယ်နှစ်လုံးလုံး လွမ်းခဲ့တာ။', 'Ten years I missed the smell of this earth.'], topics: [] },
     { id: 'nu', name: ['ဒေါ်နု', 'Daw Nu'], role: ['အိမ်ရှေ့မှာ', 'at her gate'], look: L.woman('#e0b84a', '#6a2a3a'), spot: 'yard20',
       hello: ['အိမ်ပေါ် တက်ခဲ့လေ။ တံခါး ဖွင့်ထားတယ်။', 'Go on up into the house. The door is open.'], topics: [
         { ask: ['တကယ် ဝင်လို့ရလား။', 'May I really go in?'], say: ['ရတာပေါ့။ ရွာမှာ တံခါးပိတ်ထားတဲ့အိမ် မရှိပါဘူး။', 'Of course. No house in this village keeps its door shut.'] },
@@ -143,6 +146,12 @@ export const RESIDENTS: Record<string, Resident[]> = {
       hello: ['စာရင်း ကြည့်မလား။ ဒီနေ့ ရောင်းကောင်းတယ်။', 'Want to see the book? Good sales today.'], topics: [] },
     { id: 'md7', name: ['မောင်ဖြိုး', 'Maung Phyo'], role: ['ကိုယ့်ဆိုင်ခန်းက ကောင်လေး', 'minds your stall'], look: L.man('#5a7a9a', '#4a3a2a'), spot: 'yard0', hours: [6, 18],
       hello: ['ဪ… အစ်ကို ရောက်လာပြီလား။ အိပ်မနေပါဘူး။', 'Oh… you’re here. I wasn’t asleep.'], topics: [] },
+    { id: 'md8', name: ['ကိုနေလင်း', 'Ko Nay Lin'], role: ['ရွှေဆိုင်းခတ်သမား', 'gold beater'], look: L.man('#c9b27a', '#3a2a3a'), spot: 'yard0', hours: [6, 20],
+      hello: ['(တူသံ မရပ်ဘူး။) …ပြော။', '(The hammer doesn’t stop.) …Speak.'], topics: [
+        { ask: ['ရွှေကို ဘယ်လောက်ကြာကြာ ထုရလဲ။', 'How long do you beat it for?'], say: ['ပထမ နာရီဝက်၊ နောက်တစ်ခါ နာရီဝက်၊ ပြီးရင် ငါးနာရီ။ အသက်ရှူရင် လွင့်သွားတဲ့အထိ။', 'Half an hour, then half an hour again, then five hours. Until a breath would carry it away.'] }] },
+    { id: 'md9', name: ['ဦးဘသောင်း', 'U Ba Thaung'], role: ['ရှေးဟောင်းပစ္စည်းဆိုင်ရှင်', 'curio dealer'], look: L.elder('#5a4a3a', '#2f3f5a'), spot: 'yard0', hours: [8, 19.5],
+      hello: ['ကြည့်ပါ။ မထိပါနဲ့။ ပစ္စည်းတိုင်းမှာ ပိုင်ရှင်ဟောင်း ရှိတယ်။', 'Look, don’t touch. Everything here belonged to someone.'], topics: [
+        { ask: ['ဘာတွေ ရောင်းလဲ။', 'What do you sell?'], say: ['လူတွေ မလိုတော့ဘူးလို့ ထင်တဲ့ဟာတွေ။ တစ်ချို့က နှစ်အတော်ကြာမှ ပြန်လာရှာကြတယ်။', 'Things people thought they no longer needed. Some come back for them, years later.'] }] },
   ],
 };
 

@@ -39,6 +39,8 @@ export class Townsfolk {
   talking: Townsman | null = null;
   /** Someone who is not in the world at all just now (a shop with no keeper yet). */
   absent = (_r: Resident) => false;
+  /** Called away from the day's routine to stand somewhere, or null. */
+  summon = (_r: Resident): (P2 & { heading: number }) | null => null;
   private villages = new Map<string, Village>();
 
   constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number) {}
@@ -73,7 +75,8 @@ export class Townsfolk {
     for (const t of this.all) {
       if (this.talking === t) continue;
       const away = this.absent(t.r);
-      const place = away ? 'in' : t.r.hours ? (hour >= t.r.hours[0] && hour < t.r.hours[1] ? t.r.spot : 'in') : placeAt(planFor(t.r), hour);
+      const call = away || t.r.hours ? null : this.summon(t.r);
+      const place: Place = call ? 'called' : away ? 'in' : t.r.hours ? (hour >= t.r.hours[0] && hour < t.r.hours[1] ? t.r.spot : 'in') : placeAt(planFor(t.r), hour);
       const seen = !!t.avatar?.root.visible && Math.hypot(t.x - px, t.z - pz) < 60;
       if (place === t.place && !(t.route && !seen)) continue;
       const v = this.villages.get(t.village)!;
@@ -85,7 +88,7 @@ export class Townsfolk {
         continue;
       }
       t.place = place;
-      const to = standAt(place === 'in' ? ownGate(t.r) : place, v.places);
+      const to: Standing | null = call ? { ...call, sit: false, path: null } : place === 'called' ? null : standAt(place === 'in' ? ownGate(t.r) : place, v.places);
       if (!to) { t.indoors = true; continue; }
       const start = to.path ? this.nearestOn(to.path, t) : null;
       if (start !== null) t.s = start;

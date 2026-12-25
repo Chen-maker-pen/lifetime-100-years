@@ -308,7 +308,17 @@ here is required and nothing closes the open world. Press **J** for the journal.
 - **Reactions.** People step out of the way of anyone fast, complain when they are
   knocked, and call out to someone they know. *Goodwill* (စေတနာ) rises and falls
   with what the player does, and changes greetings, prices and pay.
-- **Stories.** Told by the residents, each with a choice that has a consequence
+- **The main story, "The Bell of Thazin"** (သဇင်ခေါင်းလောင်း, `src/living/bell.ts`
+  for the words, `bellscene.ts` for what stands in the world). It starts with U
+  Phoe Thar at Thazin's tea stall and leads by the family house, the villages
+  along the bus road and Mandalay back to a festival of lamps. What the player
+  says to their brother and to the village decides which of six ways it ends. It
+  can be put down and taken up at any time.
+- **Things to do** (`activities.ts`): beat gold leaf, play chinlone on a village
+  green (15:00 to 18:30), fish from either jetty, carry passengers in town by
+  trishaw, motorbike or car, race Ko Zaw's time over the bridge, offer a lamp at a
+  pagoda. All but the last three use one timing game, `games.ts`.
+- **Side stories.** Told by the residents, each with a choice that has a consequence
   (`src/living/missions.ts`: plain data and text). Teal marks over heads and on
   the corner map show who has something to ask; the gold ring is the next step.
 - **Work and money.** Ko Thura at the riverside market pays for parcels by

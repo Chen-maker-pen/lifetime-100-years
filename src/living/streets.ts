@@ -89,6 +89,8 @@ export const between = (from: number, to: number) => (h: number) => (h >= from &
 export class StreetPeople {
   private crowd: Crowd;
   private stills: Passer[] = [];
+  /** Figures drawn just as they are given: a passenger, say. */
+  extras: Extra[] = [];
   private walkers: Passer[] = [];
   private shoppers: Passer[] = [];
   private round: { path: P2[]; L: number }[];
@@ -131,6 +133,9 @@ export class StreetPeople {
       this.monks.push(this.make({ where: 'donor', monk: true, hat: false, body: i % 2 ? 'farmer' : 'man', scale: i > 4 ? 0.78 : 1 }));
     }
   }
+
+  /** More people who keep to one spot. */
+  add(list: Still[]) { for (const s of list) this.stills.push(this.still(s, 0.3)); }
 
   private make(o: Partial<Passer>): Passer {
     const id = this.next++;
@@ -342,7 +347,7 @@ export class StreetPeople {
     }
     this.alms(dt, px, pz, minutes, list);
     this.near = list;
-    this.crowd.draw(list, px, pz);
+    this.crowd.draw(this.extras.length ? [...list, ...this.extras] : list, px, pz);
   }
 
   /** The closest unnamed person within reach, not a monk. */

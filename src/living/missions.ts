@@ -1,4 +1,5 @@
 import type { TalkChoice, TalkLine } from '../open/people';
+import { bellStory } from './bell';
 import { JARS, PRICE, STALL, type LivingState } from './state';
 
 // The stories: who has something to ask, what can be answered and what comes
@@ -23,15 +24,22 @@ export interface Ctx {
   buyBike(papers: boolean): void;
   buyHouse(): void;
   buyStall(keeper: 'fair' | 'cheap'): void;
+  /** Writes progress down. */
+  keep(): void;
+  /** Closes the talk for an activity; what `then` returns is said when it is over. */
+  play(game: 'gold', then: () => TalkLine | null): void;
 }
 
 export interface Mission {
   id: string;
+  /** The main story, listed first. */
+  main?: boolean;
   title: T2;
   giver: string;
   /** What the journal says before it is taken up. */
   teaser: T2;
-  steps: Record<string, { at: string; text: T2 }>;
+  /** Where each step leads: a resident's id, or '@' and a place index.ts knows. */
+  steps: Record<string, { at: string | ((c: Ctx) => string); text: T2 | ((c: Ctx) => T2) }>;
   ends: Record<string, T2>;
   /** What can be said to this person about it now. */
   talk(c: Ctx, who: string, say: Say): TalkChoice[];
@@ -40,15 +48,16 @@ export interface Mission {
 /** A line spoken by the person being talked with. */
 export type Say = (my: string, en: string, choices?: TalkChoice[]) => TalkLine;
 
-const opt = (my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({ my, en, pick });
+export const opt = (my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({ my, en, pick });
 /** A choice that costs money: greyed out until there is enough. */
-const cost = (c: Ctx, n: number, my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({
+export const cost = (c: Ctx, n: number, my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({
   my, en, disabled: c.money() < n, note: c.money() < n ? 'ငွေမလောက်သေး · not enough kyat yet' : undefined, pick,
 });
-const later = opt('စဉ်းစားလိုက်ဦးမယ်။', 'Let me think about it.', () => null);
-const ks = (n: number) => `${n.toLocaleString('en-US')} Ks`;
+export const later = opt('စဉ်းစားလိုက်ဦးမယ်။', 'Let me think about it.', () => null);
+export const ks = (n: number) => `${n.toLocaleString('en-US')} Ks`;
 
 export const MISSIONS: Mission[] = [
+  bellStory,
   {
     id: 'alms', giver: 'phoe',
     title: ['မနက်ဦး ဆွမ်း', 'Rice at First Light'],
