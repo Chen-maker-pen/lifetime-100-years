@@ -54,7 +54,7 @@ const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
   ['hill-foot', 'moto', '#c8641e', { x: 126, z: -372 }, 0.2],
   ['hill-foot-car', 'car', '#e8e6df', { x: 99.5, z: -356 }, 0],
   ['hill-stairs', 'moto', '#1f5a3a', { x: 254.5, z: -474 }, Math.PI / 2],
-  ['hill-top', 'moto', '#8a1c30', { x: 236.5, z: -664 }, Math.PI / 2],
+  ['hill-top', 'moto', '#8a1c30', { x: 241, z: -659.5 }, Math.PI / 2],
   ['ubein', 'moto', '#1d3f7a', { x: 198, z: 184 }, 0],
 ];
 
