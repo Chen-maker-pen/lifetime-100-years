@@ -11,3 +11,5 @@ dist/
 !.dev.vars.example
 .vercel/
 .wrangler/
+
+__pycache__/
