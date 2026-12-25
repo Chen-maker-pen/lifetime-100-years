@@ -7,8 +7,9 @@ import type { P2 } from '../trip/layout';
 import { myNum } from '../trip/ui';
 import { EMPTY_STALL, stallAt, type Still } from '../living/streets';
 import type { Ctx, Say } from '../living/missions';
-import { bargain, BETEL, BUYBACK, CARTS, good, GOODS, haggles, STALLS, stockOf, type Good, type GoodId, type T2 } from './goods';
-import { COLD, EATING, HELLO, keeperOf, LATE, THANKS, TOPICS, TOWN, type Keeper, type Trade } from './keepers';
+import { STALLS as SIGHT_STALLS } from '../mandalay/places';
+import { bargain, BETEL, BUYBACK, CARTS, good, GOODS, haggles, SIGHT, SIGHTS, STALLS, stockOf, type Good, type GoodId, type T2 } from './goods';
+import { COLD, EATING, HELLO, keeperOf, LATE, PLACES, THANKS, TOPICS, TOWN, type Keeper, type Topic, type Trade } from './keepers';
 import { Counter, type Card } from './panel';
 import { meal, Wardrobe } from './worn';
 
@@ -28,6 +29,7 @@ export interface ShopsHost {
   walkTo(label: string, at: P2, reach: number, then: () => void): void;
   /** Steps out from a wall or a parked bike to where a person can stand. */
   clear(at: P2): P2;
+  surface(x: number, z: number): number;
   chime(): void;
   radio(): void;
   /** What people in town are talking about: a story nobody has told the player yet. */
@@ -46,6 +48,10 @@ export interface Shop {
   angle: number;
   front: P2;
   stand: P2;
+  /** Opening and closing time, for a stall that is packed away at night. */
+  hours?: [number, number];
+  /** What this one can be asked, when it is not what the whole trade is asked. */
+  topics?: Topic[];
 }
 /** A line in the bag for something bought in town. */
 export interface OwnRow { id: string; n: string; my: string; en: string; act?: { label: T2; go(): void }; }
@@ -85,8 +91,13 @@ export function createShops(host: ShopsHost) {
   for (let i = 0; i < 18; i++) {
     if (i === EMPTY_STALL) continue;
     const at = stallAt(i), kind = STALLS[i % STALLS.length];
-    shops.push({ id: `stall-${i}`, name: kind.name, trade: 'stall', keeper: keeperOf(i + 5), stock: kind.stock, at: new THREE.Vector3(at.x, 2.6, at.z), r: 1.25, angle: 0, front: { x: at.x, z: at.z + 1.6 }, stand: at });
+    shops.push({ id: `stall-${i}`, name: kind.name, trade: 'stall', keeper: keeperOf(i + 5), stock: kind.stock, at: new THREE.Vector3(at.x, 2.6, at.z), r: 1.25, angle: 0, front: { x: at.x, z: at.z + 1.6 }, stand: at, hours: [5, 18] });
   }
+  // the stalls at the landmarks, whose traders stand behind them already
+  SIGHT_STALLS.forEach((q, n) => {
+    const fx = -Math.sin(q.heading), fz = -Math.cos(q.heading);
+    shops.push({ id: q.id, name: [q.my, q.en], trade: 'stall', keeper: keeperOf(n + 40), stock: SIGHT[q.id] ?? SIGHTS[q.sells], at: new THREE.Vector3(q.x, host.surface(q.x, q.z) + 1.3, q.z), r: 1.4, angle: q.heading + Math.PI, front: { x: q.x + fx * 1.9, z: q.z + fz * 1.9 }, stand: q, hours: [6, 20], topics: PLACES[q.id.split('-')[0]] });
+  });
   for (const shop of shops) shop.front = host.clear(shop.front);
 
   // -----------------------------------------------------------------------
@@ -191,7 +202,7 @@ export function createShops(host: ShopsHost) {
   function show() {
     const shop = here;
     if (!shop) return;
-    const asks = [...TOPICS[shop.trade], TOWN[shops.indexOf(shop) % TOWN.length]].filter((t) => !asked.has(t.ask[1]))
+    const asks = [...(shop.topics ?? TOPICS[shop.trade]), TOWN[shops.indexOf(shop) % TOWN.length]].filter((t) => !asked.has(t.ask[1]))
       .map((t) => ({ label: t.ask, go: () => { asked.add(t.ask[1]); says = t.say; show(); } }));
     const news = host.news();
     if (news && !asked.has('news')) asks.push({ label: ['ဘာသတင်း ထူးလဲ။', 'Any news?'], go: () => { asked.add('news'); says = news; show(); } });
@@ -209,8 +220,9 @@ export function createShops(host: ShopsHost) {
   // -----------------------------------------------------------------------
   // In the street
   const inFront = (shop: Shop) => !shop.id.startsWith('shop') || (p.x - shop.at.x) * Math.sin(shop.angle) + (p.z - shop.at.z) * Math.cos(shop.angle) > 0.2;
-  /** The riverside market packs up at dusk; the town never quite does. */
-  const shut = (shop: Shop) => shop.trade === 'stall' && (hour() < 5 || hour() >= 18);
+  /** Stalls pack up in the evening; the town never quite does. */
+  const shut = ({ hours }: Shop) => !!hours && (hour() < hours[0] || hour() >= hours[1]);
+  const clock = (h: number) => `${String(h).padStart(2, '0')}:00`;
   const visit = (shop: Shop) => host.walkTo(`${shop.name[0]} / To ${shop.name[1]}`, shop.front, 0.8, () => open(shop));
   const things = shops.map((shop) => ({
     id: shop.id, r: shop.r, yields: true as const,
@@ -220,7 +232,7 @@ export function createShops(host: ShopsHost) {
     menu: () => {
       const reason = 'လက်ရှိအလုပ် အရင်ပြီးအောင်လုပ် · Finish what you are doing first';
       const eats = shop.stock.some((id) => { const g = GOODS[id] as Good; return g.eat || g.drink; });
-      return [{ my: eats ? 'ဝယ်မယ်၊ စားမယ်၊ စကားပြောမယ်' : 'ဝယ်မယ်၊ စကားပြောမယ်', en: eats ? 'Buy, eat and talk' : 'Buy and talk', ok: host.free() && !shut(shop), reason: shut(shop) ? 'ဈေးသိမ်းသွားပြီ။ ၅ နာရီမှ ၁၈ နာရီထိ · The market is packed away. Open 05:00–18:00' : reason, go: () => visit(shop) }];
+      return [{ my: eats ? 'ဝယ်မယ်၊ စားမယ်၊ စကားပြောမယ်' : 'ဝယ်မယ်၊ စကားပြောမယ်', en: eats ? 'Buy, eat and talk' : 'Buy and talk', ok: host.free() && !shut(shop), reason: shut(shop) ? `ဈေးသိမ်းသွားပြီ။ ${myNum(shop.hours![0])} နာရီမှ ${myNum(shop.hours![1])} နာရီထိ · Packed away for the night. Open ${clock(shop.hours![0])}–${clock(shop.hours![1])}` : reason, go: () => visit(shop) }];
     },
   }));
 

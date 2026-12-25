@@ -74,7 +74,8 @@ export class Traffic {
   private pz = 0;
 
   constructor(readonly net: RoadNet, private rnd: () => number = Math.random) {
-    for (const lane of net.lanes) for (let s = 3; s < lane.len - 6; s += 5) {
+    // few cars on the side roads that go nowhere else: up Mandalay Hill, down to the lake
+    for (const lane of net.lanes) for (let s = 3; s < lane.len - 6; s += lane.country && lane.limit < 10 ? 30 : 5) {
       const p = trackAt(lane, s, 0, this.probe);
       this.spots.push({ lane, s, x: p.x, z: p.z });
     }

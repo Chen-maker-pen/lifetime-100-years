@@ -107,6 +107,19 @@ export const TOPICS: Record<Trade, Topic[]> = {
     { ask: ['ဘယ်က ယူလာတာလဲ။', 'Where does it come from?'], say: ['မြစ်ဟိုဘက်ကမ်းက။ မနက်လေးနာရီ လှေနဲ့ ရောက်တယ်။', 'Across the river. It comes by boat at four in the morning.'] }],
 };
 
+/** What the traders at the landmarks know, by where they stand. */
+export const PLACES: Record<string, Topic[]> = {
+  hill: [
+    { ask: ['တောင်ပေါ် ဘယ်လို တက်ရမလဲ။', 'How do I get up the hill?'], say: ['အမိုးပါတဲ့ လှေကားက လမ်းလျှောက်တက်။ ဆိုင်ကယ်၊ ကားနဲ့ဆို ကားလမ်းက ကွေ့တက်။', 'Walk up the covered stairway. With a motorbike or a car, take the winding road.'] },
+    { ask: ['ဘာ ဝယ်သွားသင့်လဲ။', 'What should I take up?'], say: ['ဘုရားတင်ဖို့ ပန်းနဲ့ ရေတစ်ဘူး။ လှေကားက ရှည်တယ်။', 'Flowers for the Buddha and a bottle of water. It’s a long stair.'] }],
+  top: [
+    { ask: ['ဘယ်ကနေ ကြည့်ရင် အလှဆုံးလဲ။', 'Where is the best view?'], say: ['လက်ရန်းနားသွား။ တောင်ဘက်မှာ နန်းတော်နဲ့ ကျုံး၊ အနောက်ဘက်မှာ မြစ်။', 'Go to the railing. The palace and the moat are to the south, the river to the west.'] },
+    { ask: ['ဘယ်အချိန် လာရင် ကောင်းလဲ။', 'When is the best time to come?'], say: ['နေဝင်ချိန်ပေါ့။ လေလေးကလည်း တဖြူးဖြူးနဲ့။', 'Sunset, of course, with the breeze coming up.'] }],
+  ubein: [
+    { ask: ['တံတားက ဘာနဲ့ ဆောက်ထားတာလဲ။', 'What is the bridge made of?'], say: ['ကျွန်းတိုင်တွေချည်းပဲ။ နန်းတော်ဟောင်းက သစ်တွေလို့ ပြောကြတယ်။ နှစ် ၁၇၀ လောက် ရှိပြီ။', 'All teak. They say it came from an old palace. It’s about 170 years old.'] },
+    { ask: ['နေဝင်ချိန် လှလား။', 'Is it pretty at sunset?'], say: ['အလှဆုံးပဲ။ လူရိပ်တွေ တံတားပေါ် တန်းနေတာ ကြည့်ရုံနဲ့ တန်တယ်။', 'There’s nothing like it. The people crossing turn to shadows on the bridge.'] }],
+};
+
 /** Things anyone in town can tell you. */
 export const TOWN: Topic[] = [
   { ask: ['နန်းတော်က ဘယ်မှာလဲ။', 'Where is the palace?'], say: ['မြောက်ဘက်ကို တည့်တည့်သွား။ ကျုံးရေပြင်ကြီး မြင်ရင် ရောက်ပြီ။', 'Straight north. When you see the wide moat, you’re there.'] },

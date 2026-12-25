@@ -1,4 +1,5 @@
 import type { ShopKind } from '../city/atlas';
+import type { Stall } from '../mandalay/places';
 
 // Everything the shops of Mandalay sell and do. Plain data, no three.js: add
 // a line here and it is on the shelf. Prices are in kyat, on the same scale as
@@ -65,6 +66,8 @@ export const GOODS = {
   linmayar: { my: 'မုန့်လင်မယား', en: 'Mont lin mayar, little rice cakes', price: 1000, eat: 2 },
   lonyaybaw: { my: 'မုန့်လုံးရေပေါ်', en: 'Mont lone yay baw, sticky rice balls', price: 1000, eat: 2 },
   paungdin: { my: 'ကောက်ညှင်းကျည်တောက်', en: 'Sticky rice in bamboo', price: 1200, eat: 3 },
+  fishFried: { my: 'ငါးကြော်', en: 'Fried lake fish', price: 1500, eat: 3 },
+  prawnFried: { my: 'ပုစွန်ကြော်', en: 'Prawn fritters', price: 1500, eat: 3 },
   corn: { my: 'ပြောင်းဖူးဖုတ်', en: 'Grilled corn', price: 700, eat: 2 },
   skewers: { my: 'ဝက်သားတုတ်ထိုး', en: 'Pork skewers', price: 1500, eat: 3 },
   friedMix: { my: 'အကြော်စုံ', en: 'Mixed fritters', price: 1000, eat: 2 },
@@ -270,6 +273,16 @@ export const STALLS: { name: T2; stock: GoodId[] }[] = [
   { name: ['မုန့်ဆိုင်', 'Snack stall'], stock: ['linmayar', 'paungdin', 'semolina', 'jaggery', 'teaSalad'] },
   { name: ['အမှတ်တရပစ္စည်းဆိုင်', 'Souvenir stall'], stock: ['puppet', 'marble', 'toy', 'bagShan', 'hatBamboo'] },
 ];
+/** What the stalls at the hill, the pagodas and U Bein Bridge sell, by kind and for the odd one by its id. */
+export const SIGHTS: Record<Stall['sells'], GoodId[]> = {
+  flowers: ['jasmine', 'roses', 'lotus', 'candles', 'incense', 'goldLeaf'],
+  snacks: ['friedMix', 'corn', 'teaSalad', 'paungdin', 'water'],
+  drinks: ['sugarcane', 'lime', 'coconut', 'icecream', 'water'],
+  souvenirs: ['puppet', 'marble', 'jadePendant', 'bagShan', 'hatBamboo', 'cityMap'],
+  tea: ['tea', 'teaStrong', 'coffee', 'samosa', 'ikyakway'],
+  fruit: ['bananas', 'oranges', 'melon', 'coconut'],
+};
+export const SIGHT: Record<string, GoodId[]> = { 'ubein-snacks': ['fishFried', 'prawnFried', 'gourd', 'lime', 'water'] };
 
 /** What a gold shop pays, against its own price. */
 export const BUYBACK = 0.95;
