@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addObstacle, homeField, STAIR_FOOT_Y, STAIR_RISE, surfaceAt } from './physics';
+import { addObstacle, homeField, STAIR_FOOT_Y, STAIR_RISE } from './physics';
 import {
-  bundX, FENCE, fieldFactor, GATE, groundHeight, groundKind, groundMask, HOUSE, MASK, pathDistance,
+  FENCE, fieldFactor, GATE, groundHeight, groundKind, groundMask, HOUSE, MASK, pathDistance,
   PATH_HALF, STAIRS, WATER_Y, yardDirt,
 } from './terrain';
 import type { Textures } from './textures';
 import { RIVER, riverCenter } from './farm/layout';
+import { bySquare } from '../trip/trees';
 import { leafy } from '../sky/foliage';
 import { terrainMaterial } from '../sky/ground';
 import { HomeBuilder } from '../open/homes';
@@ -187,9 +188,7 @@ export function swaying(material: THREE.MeshStandardMaterial, strength: number) 
   return material;
 }
 
-export interface Spot { position: THREE.Vector3; group: THREE.Group; taken: boolean; }
-
-export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}) {
+export function createWorld(tex: Textures) {
   const scene = new THREE.Scene();
   const occluders: THREE.Object3D[] = [];
 
@@ -303,8 +302,8 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const mesh = new THREE.InstancedMesh(geometry, riceMaterial, cells.length);
     cells.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
+    scene.add(...bySquare(mesh, 32)); // the rows behind the camera cost nothing
+    mesh.dispose();
   }
   plantRice(7, 30, 0.36, clumpGeometry(5, 0.62, 0.35, '#2f5a16', '#8cc43c', 5), 1, 21);
   plantRice(30, 64, 0.7, clumpGeometry(6, 0.62, 0.45, '#335e18', '#86bd3a', 6), 1.35, 22);
@@ -329,8 +328,8 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const reeds = new THREE.InstancedMesh(clumpGeometry(9, 1.25, 0.25, '#3c4f1d', '#a4a258', 13), reedMaterial, cells.length);
     cells.forEach((m, i) => reeds.setMatrixAt(i, m));
     reeds.receiveShadow = true;
-    reeds.computeBoundingSphere();
-    scene.add(reeds);
+    scene.add(...bySquare(reeds, 40));
+    reeds.dispose();
   }
 
   // ---------------------------------------------------------------------
@@ -746,29 +745,6 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     scene.add(hill);
   }
 
-  // ---------------------------------------------------------------------
-  // Solo match spots: ten small oil lamps along the slice.
-  const spotMaterial = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ff9d3c', emissiveIntensity: 1.6 });
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, opacity: 0.55, depthWrite: false });
-  const spotPlaces: [number, number, number][] = [
-    [1.4, 14, 0], [2.4, 3.2, 0], [-4.3, -1.6, 0], [-6.9, -2.7, 0], [-10.6, -6.4, 2],
-    [-14.5, -2.4, 2], [bundX(-8), -8, 0], [bundX(-23), -23, 0], [3.6, 16.6, 0], [-0.6, -31, 0],
-  ];
-  const spots: Spot[] = (options.soloSpots === false ? [] : spotPlaces).map(([x, z, y]) => {
-    const h = surfaceAt(x, z, y).h;
-    const group = new THREE.Group();
-    group.position.set(x, h, z);
-    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.05, 0.06, 12), clay);
-    dish.position.y = 0.03;
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 8), spotMaterial);
-    flame.position.y = 0.11;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.48, 32).rotateX(-Math.PI / 2), ringMaterial);
-    ring.position.y = 0.03;
-    group.add(dish, flame, ring);
-    scene.add(group);
-    return { position: group.position.clone(), group, taken: false };
-  });
-
   // lamp posts on the lanes and a bulb over every porch
   const { posts, lamps } = thazinLamps(groundHeight, (x, z) => groundKind(x, z) !== 'water' && !homeField.blocked(x, z, groundHeight(x, z)) && pathDistance(x, z) > PATH_HALF + 0.4);
   scene.add(drawPosts(posts, lanternGlow));
@@ -776,7 +752,9 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
 
   void yardDirt;
   return {
-    scene, occluders, gatePivot, lanterns, lanternGlow, lamps, waterMaterial, spots, ground,
+    /** Where the farm's own things are added; the open world puts its village group here. */
+    scene: scene as THREE.Object3D,
+    occluders, gatePivot, lanterns, lanternGlow, lamps, waterMaterial, ground,
     materials: { wood, darkWood, weave, bamboo, thatch, stone, bark, rattan, clay },
   };
 }

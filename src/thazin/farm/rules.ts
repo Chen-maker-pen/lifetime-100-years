@@ -74,7 +74,7 @@ export const OWN = {
   cart: { x: -9, z: 25.5, heading: Math.PI / 2 },
   plough: { x: -23.3, z: 18.2, heading: 0 },
   bahla: { x: -4.4, z: -6.6, heading: -Math.PI / 2 },
-  /** Mandalay is shown for comparison; the road is not open in this version. */
+  /** Shown beside the village price; the trip itself is in src/trip/deal.ts. */
   mandalay: { km: 32, price: 3300 },
 };
 

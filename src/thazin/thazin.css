@@ -21,11 +21,6 @@ canvas { display: block; }
   font: 600 1.15rem/1.2 Georgia, 'Times New Roman', serif; letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
 }
-.score { position: absolute; left: 0; top: 0; }
-.score svg { width: 18px; height: 18px; fill: var(--gold); }
-.timer { font-size: 1.3rem; }
-.timer.low { color: #ffb08a; }
-
 .place { position: fixed; top: 58px; left: 18px; text-shadow: 0 1px 6px #0d1a12; pointer-events: none; }
 .brand { font-weight: 800; font-size: .72rem; letter-spacing: .16em; }
 .brand span { color: #f0cf86; }
@@ -48,14 +43,6 @@ canvas { display: block; }
 }
 #minimap.hidden { opacity: 0; transform: scale(.94); }
 
-.mode { position: fixed; left: 50%; bottom: 66px; transform: translateX(-50%); pointer-events: none; }
-.mode span {
-  display: block; padding: 5px 26px; background: var(--panel); border: 1px solid var(--edge);
-  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
-  font: 500 1.05rem Georgia, serif;
-}
-#prompt { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: var(--panel); border: 1px solid #ffffff2a; max-width: calc(100% - 24px); text-align: center; }
-#prompt[hidden] { display: none; }
 #stats { position: fixed; top: 14px; right: 16px; padding: 6px 10px; border-radius: 8px; background: #000a; font: 12px ui-monospace, Menlo, monospace; }
 #stats[hidden] { display: none; }
 
@@ -68,14 +55,13 @@ footer {
 kbd, select, button { border: 1px solid #ffffff45; background: #2c3a30; color: inherit; padding: 2px 6px; border-radius: 4px; font: inherit; }
 kbd + kbd { margin-left: 2px; }
 button { cursor: pointer; }
-#aim { touch-action: none; }
 @media (max-width: 700px) {
   footer > span { display: none; }
   #minimap { width: 120px; height: 120px; bottom: 96px; }
   .place { top: 54px; }
 }
 
-/* Shared by every chapter: money, clock and time wallet pills; the Activities card and the bag. */
+/* Money, clock and time wallet pills; the Activities card and the bag. */
 .pill svg { width: 18px; height: 18px; fill: var(--gold); }
 .pill.kyat, .pill.wallet { font-size: 1.05rem; }
 .pill.clock { font-size: 1.05rem; }
@@ -91,8 +77,6 @@ button { cursor: pointer; }
 }
 .side h2 { margin: 0 0 6px; font: 700 .66rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #f0cf86; }
 .activities p { margin: 0; }
-#step-my { font-size: 1.05rem; line-height: 1.55; font-weight: 600; }
-#step-en { font-size: .78rem; opacity: .75; margin-top: 2px; }
 .activities.flash, #bag.flash { animation: flash .9s ease; }
 @keyframes flash { 0% { border-color: #ffe2a0; box-shadow: 0 0 0 3px #ffd27a55; } 100% { border-color: var(--edge); box-shadow: 0 6px 18px #0005; } }
 #bag { pointer-events: auto; }

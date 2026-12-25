@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import type { EngineContext } from '../engine';
+import type { FarmHost } from './host';
 import { blocked, STEP_UP, surfaceAt } from '../physics';
 import { groundHeight } from '../terrain';
 import { hillCount, ownStage, planted, rowLine } from './chapter';
-import { ChapterScene } from './fieldscene';
 import { GHAT_X, GHAT_Z, LOOSE, PLOT, RIVER, riverCenter, TARGETS, type Target, type TargetId } from './layout';
 import { actionFor, durationText, myNum, rowStage } from './logic';
 import { OWN } from './rules';
 import type { Drop, PlayerState, VillageState } from './state';
 import type { Story } from './story';
-import { label, type Townsfolk, type Townsman } from '../../open/people';
-import type { FarmUI, MenuItem } from './ui';
+import type { MenuItem } from '../../trip/ui';
+import type { FarmUI } from './ui';
 
 // Click to act. Clicking a thing in the world (the water pots, a row, the
 // cart, an ox, a stall) opens a menu of everything that makes sense for it
@@ -35,13 +34,12 @@ type Hit =
   | { kind: 'target'; target: Target }
   | { kind: 'ownRow'; row: number }
   | { kind: 'river'; x: number; z: number }
-  | { kind: 'person'; person: Townsman }
   | { kind: 'loose' };
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export interface AssistEnv {
-  ctx: EngineContext;
+  ctx: FarmHost;
   ui: FarmUI;
   story: Story;
   player(): PlayerState;
@@ -49,10 +47,9 @@ export interface AssistEnv {
   /** Runs the tutorial job at a farm target, as E would there. */
   farmAct(id: TargetId): void;
   farmBusy(): boolean;
-  folk: Townsfolk;
-  /** Starts a conversation with a villager. */
-  talkTo(t: Townsman): void;
   speedFactor(): number;
+  /** The character is about to walk somewhere for the farm. */
+  onPlan(): void;
 }
 
 export function assistController(env: AssistEnv) {
@@ -61,8 +58,6 @@ export function assistController(env: AssistEnv) {
   const P = () => env.player();
   const V = () => env.village();
   const me = () => ({ x: ctx.player.x, z: ctx.player.z });
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
   const tmp = new THREE.Vector3();
   let plan: PlanStep[] = [];
   let planLabel = '';
@@ -76,11 +71,8 @@ export function assistController(env: AssistEnv) {
   // -------------------------------------------------------------------
   // What is under the mouse
 
-  function pick(x: number, y: number): Hit | null {
-    ndc.set(x, y);
-    ray.setFromCamera(ndc, ctx.camera);
-    const o = ray.ray.origin;
-    const d = ray.ray.direction;
+  function pick(x: number, y: number): { hit: Hit; t: number } | null {
+    const { origin: o, direction: d } = ctx.ray(x, y);
     let best: { hit: Hit; t: number } | null = null;
     const consider = (hit: Hit, px: number, py: number, pz: number, r: number) => {
       tmp.set(px, py, pz).sub(o);
@@ -102,7 +94,6 @@ export function assistController(env: AssistEnv) {
       consider({ kind: 'bahla' }, OWN.bahla.x, gy(OWN.bahla.x, OWN.bahla.z) + 1, OWN.bahla.z, 0.6);
       if (!v.familyFloor) consider({ kind: 'loose' }, (LOOSE.x0 + LOOSE.x1) / 2, LOOSE.y + 0.1, LOOSE.z, 0.6);
     }
-    for (const person of env.folk.all) if (person.avatar?.root.visible) consider({ kind: 'person', person }, person.x, person.y + 1.1, person.z, 0.6);
     for (const t of TARGETS) {
       if (t.id.startsWith('row:') || t.id === 'river') continue;
       consider({ kind: 'target', target: t }, t.x, (t.minY ? 1.62 : gy(t.x, t.z)) + 0.8, t.z, Math.min(1.3, t.radius));
@@ -116,15 +107,15 @@ export function assistController(env: AssistEnv) {
       if (py <= Math.max(gy(px, pz), RIVER.water)) { ground = { x: px, z: pz, t }; break; }
     }
     const b = best as { hit: Hit; t: number } | null;
-    if (b && (!ground || b.t < ground.t + 0.6)) return b.hit;
+    if (b && (!ground || b.t < ground.t + 0.6)) return b;
     if (!ground) return null;
     const r = S.rowAt(ground.x, ground.z, 0.6);
-    if (r) return { kind: 'ownRow', row: r.row };
+    if (r) return { hit: { kind: 'ownRow', row: r.row }, t: ground.t };
     if (ground.x > PLOT.x0 && ground.x < PLOT.x1) {
       const i = PLOT.rows.findIndex((z) => Math.abs(z - ground!.z) < 0.7);
-      if (i >= 0) return { kind: 'target', target: TARGETS.find((t) => t.id === `row:${i}`)! };
+      if (i >= 0) return { hit: { kind: 'target', target: TARGETS.find((t) => t.id === `row:${i}`)! }, t: ground.t };
     }
-    if (Math.abs(ground.x - riverCenter(ground.z)) < RIVER.half + RIVER.bank + 0.5) return { kind: 'river', x: ground.x, z: ground.z };
+    if (Math.abs(ground.x - riverCenter(ground.z)) < RIVER.half + RIVER.bank + 0.5) return { hit: { kind: 'river', x: ground.x, z: ground.z }, t: ground.t };
     return null;
   }
 
@@ -320,10 +311,6 @@ export function assistController(env: AssistEnv) {
       case 'ox': return { title: 'နွား · Ox', items: nearbyChoices(v.oxen[hit.index], 1.2) };
       case 'plough': return { title: 'ထွန်တုံး · Plough', items: nearbyChoices(v.plough, 1.2) };
       case 'bahla': return { title: 'ဦးဘလှ · U Ba Hla', items: nearbyChoices({ x: OWN.bahla.x, z: OWN.bahla.z }, 1) };
-      case 'person': {
-        const t = hit.person;
-        return { title: `${label(t)} · ${t.r.role[1]}`, items: [{ my: 'စကားပြော', en: 'Talk', ok: true, plan: () => [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => env.talkTo(t))] }] };
-      }
       case 'loose': return { title: 'လှုပ်နေတဲ့ ပျဉ် · Loose board', items: [{ my: 'ပျဉ်ပြားတပ်', en: 'Fit the plank: open Build Mode (Q) on the veranda, then E', ok: false, reason: P().bag.plank ? 'အိမ်ပေါ်တက်ပြီး Q · Go up and press Q' : 'ပျဉ်ပြား ဝယ်ပါ · Buy a plank first' }] };
       case 'river': return { title: 'မြစ် · River', items: potChoices().filter((c) => c.my.includes('ရေဖြည့်')).concat(P().bag.yoke || poleDrop() ? [] : [{ my: 'ရေခပ်', en: 'You need the pole and pots from the hut', ok: false, reason: 'တဲနားက ထမ်းပိုး ယူပါ · Take the pole and pots by the hut' }]) };
       case 'target': {
@@ -368,15 +355,23 @@ export function assistController(env: AssistEnv) {
 
   // -------------------------------------------------------------------
 
-  function open(x: number, y: number) {
-    if (story.dialogOpen || story.driving || story.team || env.farmBusy() || story.busy) return false;
-    const hit = pick(x, y);
-    if (!hit) return false;
-    const { title, items } = choicesFor(hit);
-    if (!items.length) return false;
-    choices = items;
-    ui.menu({ x: (x + 1) / 2 * window.innerWidth, y: (1 - y) / 2 * window.innerHeight, title, items });
-    return true;
+  /** What a click at this point would offer, how far off it is, or null. */
+  function look(x: number, y: number) {
+    if (story.dialogOpen || story.driving || story.team || env.farmBusy() || story.busy) return null;
+    const found = pick(x, y);
+    if (!found) return null;
+    const { title, items } = choicesFor(found.hit);
+    if (!items.length) return null;
+    const ready = items.filter((c) => c.ok);
+    return {
+      distance: found.t,
+      title: title || items[0].my,
+      state: ready.length ? `Click · ${ready.slice(0, 2).map((c) => c.my).join(' / ')}${ready.length > 2 ? ' …' : ''}` : (items[0].reason ?? items[0].en),
+      open() {
+        choices = items;
+        ui.menu({ x: (x + 1) / 2 * window.innerWidth, y: (1 - y) / 2 * window.innerHeight, title, items });
+      },
+    };
   }
 
   function close() {
@@ -392,6 +387,7 @@ export function assistController(env: AssistEnv) {
     if (!c.plan) return;
     plan = c.plan();
     planLabel = c.my;
+    env.onPlan();
     stuck = 0;
     lastD = Infinity;
     ui.toast(`${c.my} · WASD နဲ့ ရပ်နိုင် · Any walking key stops it`, true);
@@ -412,23 +408,8 @@ export function assistController(env: AssistEnv) {
     get active() { return plan.length > 0; },
     get menuOpen() { return choices !== null; },
 
-    pointer(x: number, y: number, kind: 'down' | 'move') {
-      if (kind === 'move') {
-        if (story.dialogOpen || story.driving || story.team || choices) { ui.hover(null); return false; }
-        const hit = pick(x, y);
-        const found = hit ? choicesFor(hit) : null;
-        if (!found || !found.items.length) { ui.hover(null); return false; }
-        const ready = found.items.filter((c) => c.ok);
-        const state = ready.length
-          ? `Click · ${ready.slice(0, 2).map((c) => c.my).join(' / ')}${ready.length > 2 ? ' …' : ''}`
-          : (found.items[0].reason ?? found.items[0].en);
-        ui.hover({ x: (x + 1) / 2 * window.innerWidth, y: (1 - y) / 2 * window.innerHeight, title: found.title || found.items[0].my, state });
-        return true;
-      }
-      ui.hover(null);
-      if (choices) close();
-      return open(x, y);
-    },
+    look,
+    close,
 
     key(code: string): boolean {
       if (choices) {
@@ -507,10 +488,8 @@ export function assistController(env: AssistEnv) {
 
     cancel,
     get debug() { return { plan: plan.map((s) => s.label), choices: choices?.map((c) => c.my) ?? null }; },
-    open,
     choose,
   };
 }
 
 export type Assist = ReturnType<typeof assistController>;
-void ChapterScene;
