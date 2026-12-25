@@ -59,7 +59,7 @@ function string(f: number, s: number, soft: number, ring: number, r: Rng) {
   for (let i = 0; i < out.length; i++) {
     const a = buf[k];
     const b = buf[(k + 1) % (N + 1)];
-    const y = a * (1 - frac) + b * frac;
+    const y = a * frac + b * (1 - frac);
     out[i] = y;
     buf[k] = loss * (0.5 * y + 0.5 * prev);
     prev = y;
