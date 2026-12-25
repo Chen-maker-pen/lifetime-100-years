@@ -1,11 +1,14 @@
 import { SHAPES, type Home } from '../open/homefield';
 import { PADDY, PAGODA, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
+import { AVENUE, HILL, LAKE, NEW_ROADS, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, SPOT, STREETS, VILLAGE_LANE, VILLAGES, type P2 } from './layout';
 
 // The drawn map (like the reference sketch): village left, the wide river,
 // Mandalay right, the South Bridge far below. Used for the route choice and
 // the corner map.
 
+/** The big map: everything, Mandalay Hill and Taungthaman Lake included. */
+const WHOLE = { x0: -900, x1: 700, z0: -880, z1: 720 };
 const VIEW = { x0: -720, x1: 330, z0: -250, z1: 720 };
 /** Width in metres the corner map's zoom is measured against. */
 const ZOOM_BASE = 530;
@@ -20,13 +23,15 @@ export interface MapOptions {
   dots?: (P2 & { color: string })[];
   /** Corner map: centre on the player and zoom in. */
   zoom?: number;
+  /** The whole land instead of the trip's half of it. */
+  whole?: boolean;
 }
 
 export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   const c = canvas.getContext('2d')!;
   const W = canvas.width;
   const H = canvas.height;
-  let view = VIEW;
+  let view = o.whole ? WHOLE : VIEW;
   if (o.zoom && o.player) {
     const half = ZOOM_BASE / 2 / o.zoom;
     view = { x0: o.player.x - half, x1: o.player.x + half, z0: o.player.z - half * H / W, z1: o.player.z + half * H / W };
@@ -77,7 +82,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   // palace
   const P = SPOT.palace;
   c.fillStyle = '#3f5f63';
-  c.fillRect(X(P.x - P.half - P.moat), Z(P.z - P.half - P.moat), (P.half + P.moat) * 2 * sx, (P.half + P.moat) * 2 * sz);
+  c.fillRect(X(P.x - P.outer), Z(P.z - P.outer), P.outer * 2 * sx, P.outer * 2 * sz);
   c.fillStyle = '#4c5a3a';
   c.fillRect(X(P.x - P.half), Z(P.z - P.half), P.half * 2 * sx, P.half * 2 * sz);
   c.strokeStyle = '#9c5338';
@@ -87,6 +92,34 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   c.beginPath();
   c.arc(X(P.x), Z(P.z - 6), 6, 0, Math.PI * 2);
   c.fill();
+  // Taungthaman Lake, Mandalay Hill and the temples at its foot
+  c.fillStyle = '#3f5f63';
+  c.beginPath();
+  c.ellipse(X(LAKE.x), Z(LAKE.z), LAKE.rx * sx, LAKE.rz * sz, 0, 0, Math.PI * 2);
+  c.fill();
+  {
+    c.save();
+    c.translate(X(HILL.x), Z(HILL.z));
+    c.scale(HILL.rx * sx, HILL.rz * sz);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, '#9a8b62');
+    g.addColorStop(0.5, '#5f7040');
+    g.addColorStop(1, '#3a523000');
+    c.fillStyle = g;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+  for (const t of Object.values(TEMPLES)) {
+    c.fillStyle = '#e9e6da';
+    c.fillRect(X(t.x - t.hx), Z(t.z - t.hz), t.hx * 2 * sx, t.hz * 2 * sz);
+    c.fillStyle = '#d1a640';
+    c.beginPath();
+    c.arc(X(t.x), Z(t.z), Math.max(2.5, 8 * sx), 0, Math.PI * 2);
+    c.fill();
+  }
+  for (const r of NEW_ROADS) line(r.line, '#d8c48f', Math.max(1.5, r.w * sx * 0.7));
+  line([AVENUE[0], { x: STAIR.x, z: STAIR.z1 }], '#e6d9b8', Math.max(1, 3 * sx), [5, 4]);
+  line(UBEIN, '#a8794e', Math.max(2, 2.4 * sx));
   // river
   c.fillStyle = '#3d5d55';
   c.fillRect(X(RIVER.cx - RIVER.half), 0, (RIVER.half * 2) * sx, H);
@@ -154,6 +187,9 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   dot(SPOT.brokerage, '#ff8a5a', 'ဆန်ပွဲရုံ', 'Rice Brokerage', 'left', 8);
   dot(SPOT.busStation, '#4a8cff', 'မြို့ကားဂိတ်', 'Bus Station', 'left');
   dot({ x: P.x, z: P.z + P.half }, '#d1a640', 'နန်းတော်', 'Palace', 'center', 16);
+  dot(SUMMIT, '#d1a640', 'မန္တလေးတောင်', 'Mandalay Hill', 'center', -26);
+  dot({ x: UBEIN[2].x, z: UBEIN[2].z }, '#c98a55', 'ဦးပိန်တံတား', 'U Bein Bridge', 'center', 16);
+  if (o.whole || o.zoom) dot({ x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z }, '#f4f1e6', 'ကုသိုလ်တော် · စန္ဒာမုနိ', 'Kuthodaw · Sandamuni', 'center', 16);
   dot({ x: RIVER.cx, z: BRIDGE.z }, '#d9dcd9', 'တောင်တံတား', 'South Bridge', 'center', 14);
   if (!o.zoom || o.zoom < 1.6) for (const v of VILLAGES) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
   if (!o.zoom || o.zoom < 1.6) {
