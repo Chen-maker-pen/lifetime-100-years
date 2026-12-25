@@ -8,6 +8,9 @@
 
 import { groundHeight as farmGround } from '../thazin/terrain';
 import { RIVER as FARM_RIVER } from '../thazin/farm/layout';
+import { HomeField, pathGap } from '../open/homefield';
+import { GROUND } from '../open/thazin';
+import { makeVillage, VILLAGE_SPECS, type Village } from '../open/villages';
 
 export interface P2 { x: number; z: number; }
 export interface P3 extends P2 { y: number; }
@@ -22,7 +25,7 @@ export const VILLAGE = { x: -258.6, z: -36, y: -FARM_RIVER.water };
 export const F = (fx: number, fz: number): P2 => ({ x: VILLAGE.x - fx, z: VILLAGE.z - fz });
 export const toFarm = (x: number, z: number): P2 => ({ x: VILLAGE.x - x, z: VILLAGE.z - z });
 /** The farm world's ground sheet, in chapter-3 coordinates. */
-export const FARM_RECT = { x0: VILLAGE.x - 100, x1: VILLAGE.x + 60, z0: VILLAGE.z - 80, z1: VILLAGE.z + 80 };
+export const FARM_RECT = { x0: VILLAGE.x - GROUND.x1, x1: VILLAGE.x - GROUND.x0, z0: VILLAGE.z - GROUND.z1, z1: VILLAGE.z - GROUND.z0 };
 export function farmOutside(x: number, z: number) {
   return Math.max(FARM_RECT.x0 - x, x - FARM_RECT.x1, FARM_RECT.z0 - z, z - FARM_RECT.z1);
 }
@@ -70,45 +73,6 @@ export const SPOT = {
   teaShop: { x: 128, z: 15 },
 };
 
-/** Other villages the bus passes: name, centre, radius and how many houses. */
-export const ROADSIDE = [
-  { my: 'ညောင်ပင်ရွာ', en: 'Nyaung Pin Village', x: -462, z: 92, r: 34, n: 16 },
-  { my: 'ကျောက်တိုင်ရွာ', en: 'Kyauk Taing Village', x: -548, z: 445, r: 30, n: 14 },
-  { my: 'ကန်ဦးရွာ', en: 'Kan Oo Village', x: -372, z: 535, r: 26, n: 10 },
-  { my: 'ရွာသစ်', en: 'Ywa Thit', x: 148, z: 455, r: 30, n: 14 },
-  { my: 'ဇီးကုန်းရွာ', en: 'Zee Kone Village', x: 140, z: 280, r: 26, n: 11 },
-];
-/** Village houses along the bus road (stilts and thatch). */
-export const HUTS: (P2 & { r: number; s: number })[] = [];
-{
-  let seed = 9173;
-  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  for (const v of ROADSIDE) {
-    for (let i = 0; i < v.n * 3 && HUTS.filter((h) => Math.hypot(h.x - v.x, h.z - v.z) < v.r + 2).length < v.n; i++) {
-      const a = rnd() * Math.PI * 2;
-      const d = 9 + rnd() * v.r;
-      const x = v.x + Math.cos(a) * d;
-      const z = v.z + Math.sin(a) * d;
-      if (HUTS.some((h) => Math.hypot(h.x - x, h.z - z) < 9)) continue;
-      HUTS.push({ x, z, r: rnd() * Math.PI * 2, s: 0.85 + rnd() * 0.3 });
-    }
-  }
-}
-
-/** Paddy fields beside the road (x, z, width, depth, angle). */
-export const PADDIES: [number, number, number, number, number][] = [];
-{
-  const blocks: [number, number, number, number, number, number][] = [
-    // x0, z0, cols, rows, cell w, cell d
-    [-372, 18, 5, 2, 18, 15], [-430, 120, 4, 3, 17, 15], [-520, 40, 3, 3, 16, 15], [-505, 470, 5, 3, 16, 14],
-    [-470, 560, 6, 2, 17, 14], [-330, 570, 4, 3, 16, 14], [70, 380, 2, 4, 15, 16], [140, 330, 5, 4, 16, 15],
-    [150, 160, 5, 3, 16, 15], [180, 490, 4, 3, 17, 15], [-300, 470, 4, 2, 17, 15], [-640, 360, 2, 4, 15, 15],
-  ];
-  for (const [x0, z0, cols, rows, w, d] of blocks) {
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) PADDIES.push([x0 + i * (w + 1.2) + w / 2, z0 + j * (d + 1.2) + d / 2, w, d, 0]);
-  }
-}
-
 /** Mountain ranges and hills: centre, radius, height. */
 export const MOUNTAINS: [number, number, number, number][] = [
   [-800, 270, 200, 175], [-720, 90, 150, 115], [-770, 490, 180, 150], [-660, 640, 130, 95], [-860, -80, 180, 120],
@@ -130,8 +94,33 @@ export const BUS_ROUTE: RoadPoint[] = [
   R(-545, 170, A), R(-575, 240, A), R(-588, 300, A), R(-574, 362, A), R(-536, 420, A), R(-474, 470, A), R(-400, 510, A),
   R(-318, 538, 3.6), R(-262, 556, 8.4), R(-240, 560, BRIDGE.y), R(70, 560, BRIDGE.y), R(90, 552, 8.4), R(112, 528, 4),
   R(122, 470, A), R(122, 390, A), R(116, 300, A), R(110, 220, A), R(104, 150, A), R(100, 118, A),
-  R(104, 92), R(124, 72), R(140, 60), R(148, 56), R(154, 55),
+  R(104, 92), R(114, 75), R(125, 61), R(137, 55.6), R(154, 55),
 ];
+/** The villages along the bus road, each off to one side of it. */
+export const VILLAGES: Village[] = VILLAGE_SPECS.map((v) => makeVillage(v, BUS_ROUTE));
+
+/** Paddy fields beside the road (x, z, width, depth, angle), clear of the road, the villages and Thazin. */
+export const PADDIES: [number, number, number, number, number][] = [];
+{
+  const blocks: [number, number, number, number, number, number][] = [
+    // x0, z0, cols, rows, cell w, cell d
+    [-372, 78, 6, 3, 18, 15], [-430, 130, 5, 3, 17, 15], [-430, 6, 3, 3, 18, 15], [-505, 480, 5, 3, 16, 14], [-540, 330, 3, 4, 15, 15],
+    [-330, 570, 4, 3, 16, 14], [70, 380, 2, 4, 15, 16], [140, 330, 5, 3, 16, 15],
+    [150, 160, 5, 3, 16, 15], [140, 496, 5, 3, 17, 15], [-300, 470, 4, 2, 17, 15], [-640, 360, 2, 4, 15, 15],
+  ];
+  for (const [x0, z0, cols, rows, w, d] of blocks) {
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = x0 + i * (w + 1.2) + w / 2;
+      const z = z0 + j * (d + 1.2) + d / 2;
+      const reach = Math.hypot(w, d) / 2;
+      if (pathGap(x, z, BUS_ROUTE) < reach + 6) continue;
+      if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 16 + reach)) continue;
+      if (farmOutside(x, z) < reach + 2) continue;
+      PADDIES.push([x, z, w, d, 0]);
+    }
+  }
+}
+
 /** The hill-pass halt where the bus picks up a passenger. */
 export const FOREST_HALT = 7; // index into BUS_ROUTE (the bus pauses as it passes this point)
 export const BUS_STOP_INDEX = 1;
@@ -152,6 +141,16 @@ export const STREETS: { a: P2; b: P2; w: number }[] = [
   { a: { x: 150, z: -60 }, b: { x: 238, z: -60 }, w: 6 },
   { a: { x: 86, z: 4 }, b: { x: 86, z: -50 }, w: 5 },
   { a: { x: 180, z: 4 }, b: { x: 180, z: 54 }, w: 5 },
+  // the new business quarter east and south-east of the market
+  { a: { x: 160, z: 54 }, b: { x: 306, z: 54 }, w: 9 },
+  { a: { x: 238, z: 4 }, b: { x: 238, z: 96 }, w: 10 },
+  { a: { x: 238, z: 4 }, b: { x: 306, z: 4 }, w: 9 },
+  { a: { x: 306, z: 4 }, b: { x: 306, z: 96 }, w: 7 },
+  { a: { x: 272, z: 4 }, b: { x: 272, z: -60 }, w: 6 },
+  { a: { x: 238, z: -60 }, b: { x: 306, z: -60 }, w: 6 },
+  { a: { x: 306, z: 4 }, b: { x: 306, z: -60 }, w: 6 },
+  { a: { x: 200, z: 54 }, b: { x: 200, z: 96 }, w: 6 },
+  { a: { x: 200, z: 96 }, b: { x: 306, z: 96 }, w: 7 },
 ];
 
 /** Trishaw lanes to the brokerage. */
@@ -231,12 +230,18 @@ function riverShape(x: number, h: number) {
   return -3.6 + (h + 3.6) * t;
 }
 
-/** The land before roads: hills, the flat town, the river, and the farm world around the village. */
-function land(x: number, z: number) {
+/** The land before roads: hills, the flat town, the levelled villages, the river, and the farm world around Thazin. */
+function land(x: number, z: number, pads = true) {
   let h = BANK_Y + hills(x, z);
-  const flatTown = (x > 60 && x < 280 && z < 120 && z > -260) ? 1 : 0;
-  const flat = flatTown * smooth(140, 100, z) * smooth(-260, -240, z);
+  const flat = smooth(56, 64, x) * smooth(350, 318, x) * smooth(150, 116, z) * smooth(-285, -262, z);
   h = h * (1 - flat) + BANK_Y * flat;
+  if (pads) for (const v of VILLAGES) {
+    const d = Math.hypot(x - v.x, z - v.z);
+    if (d > v.r + 60) continue;
+    const roll = Math.sin(x * 0.09 + z * 0.05) * 0.14 + Math.sin(z * 0.11 - x * 0.04) * 0.12;
+    const level = padLevel(v) + roll;
+    h = level + (h - level) * smooth(v.r + 8, v.r + 58, d);
+  }
   h = riverShape(x, h);
   const out = farmOutside(x, z);
   if (out < 60) {
@@ -245,6 +250,19 @@ function land(x: number, z: number) {
     h = fh + (h - fh) * smooth(4, 60, out);
   }
   return h;
+}
+
+const padLevels = new Map<string, number>();
+/** A village stands level with the land where its lane meets the road. */
+function padLevel(v: Village) {
+  let y = padLevels.get(v.id);
+  if (y === undefined) {
+    y = 0;
+    for (const k of [-24, -12, 0, 12, 24]) y += land(v.gate.x + v.t.x * k, v.gate.z + v.t.z * k, false) / 5;
+    y = Math.max(BANK_Y * 0.8, y);
+    padLevels.set(v.id, y);
+  }
+  return y;
 }
 
 for (const p of BUS_ROUTE) {
@@ -284,6 +302,9 @@ export function groundHeight(x: number, z: number) {
   }
   return h;
 }
+
+/** Every roadside house: walls, floors, steps and yard fences. */
+export const homeField = new HomeField(VILLAGES.flatMap((v) => v.homes), groundHeight);
 
 /** Map bounds of the walkable, drawn world. */
 export const WORLD = { x0: -980, x1: 560, z0: -620, z1: 860 };

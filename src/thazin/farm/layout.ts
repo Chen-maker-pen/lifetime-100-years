@@ -88,6 +88,11 @@ export const PLACES = [
   { name: 'ရွာဈေး', en: 'Village market', x: -9.5, z: -44, radius: 10 },
   { name: 'အိမ်ဆောက်မယ့်ကွက်', en: 'House lot', x: -26.5, z: -10, radius: 8 },
   { name: 'အိမ်', en: 'Family house', x: -13.5, z: -4, radius: 7 },
+  { name: 'တောင်ပိုင်း စေတီ', en: 'South quarter pagoda', x: 32, z: 138, radius: 16 },
+  { name: 'ကားလမ်းမကြီး ထွက်ပေါက်', en: 'Way out to the main road', x: -6.2, z: -73, radius: 9 },
+  { name: 'အရှေ့တန်း', en: 'East row', x: 72, z: -5, radius: 24 },
+  { name: 'အရှေ့တန်း', en: 'East row', x: 72, z: 45, radius: 24 },
+  { name: 'တောင်ပိုင်း', en: 'South quarter', x: 25, z: 125, radius: 95 },
 ];
 
 /** The loose board on the family house veranda (floor at 1.62 m), mended in chapter 2. */

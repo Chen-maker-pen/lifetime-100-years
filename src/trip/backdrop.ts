@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildTowers, TOWERS } from '../open/towers';
 import { BRIDGE, RIVER, SPOT, VILLAGE } from './layout';
 
 // Mandalay as seen from Thazin Village across the Ayeyarwady: the far bank,
@@ -64,7 +65,8 @@ export function addMandalayView(scene: THREE.Scene) {
     if (Math.abs(z) < 10 && x < east + 26) continue; // the ghat
     const w = 6 + r() * 6;
     const d = 6 + r() * 6;
-    const h = 4 + Math.floor(r() * 3) * 3 + (x > east + 90 && r() < 0.15 ? 12 : 0);
+    if (TOWERS.some((t) => Math.abs(x - t.x) < t.w / 2 + 6 && Math.abs(z - t.z) < t.d / 2 + 6)) continue;
+    const h = 5 + Math.floor(r() * (z < -60 ? 3 : 5)) * 3.1;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (r() - 0.5) * 0.1);
     m4.compose(new THREE.Vector3(x, 1.1, z), q, new THREE.Vector3(w, h, d));
     blocks.setMatrixAt(k, m4);
@@ -74,6 +76,7 @@ export function addMandalayView(scene: THREE.Scene) {
     k++;
   }
   blocks.count = roofs.count = k;
+  buildTowers(root, TOWERS, 1.1, null);
   root.add(blocks, roofs);
 
   // trees along the bank and between the blocks

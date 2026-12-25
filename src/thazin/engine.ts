@@ -4,10 +4,11 @@ import { Avatar } from './avatar';
 import { PLAYER_LOOK } from './looks';
 import { Hud } from './hud';
 import { LIGHTS, Lighting, type LightName } from './lighting';
-import { blocked, GATE_CENTER, setObstacle, STEP_UP, surfaceAt } from './physics';
+import { blocked, GATE_CENTER, homeField, setObstacle, STEP_UP, surfaceAt } from './physics';
 import { GATE, START } from './terrain';
 import { createTextures } from './textures';
 import { createWorld, wind } from './world';
+import { cameraReach } from '../open/homefield';
 import { addMandalayView } from '../trip/backdrop';
 import './thazin.css';
 
@@ -420,7 +421,7 @@ export function runThazin(options: EngineOptions = {}) {
       raycaster.set(pivot, target.copy(forward).negate());
       raycaster.far = wanted + 0.3;
       const hits = raycaster.intersectObjects(world.occluders, false);
-      const allowed = hits.length ? Math.max(0.35, hits[0].distance - 0.3) : wanted;
+      const allowed = Math.min(hits.length ? Math.max(0.35, hits[0].distance - 0.3) : wanted, cameraReach(homeField, pivot, target, wanted));
       if (allowed < cameraDistance) cameraDistance = allowed;
       else cameraDistance += (Math.min(allowed, wanted) - cameraDistance) * (1 - Math.exp(-dt * 4));
       camera.position.copy(pivot).addScaledVector(forward, -cameraDistance);
