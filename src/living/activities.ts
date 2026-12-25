@@ -69,7 +69,7 @@ export function createActivities(host: ActivityHost) {
   let stand: P2 | null = null;
 
   // ----- Gold leaf
-  const bench = host.clear({ x: 156.6, z: -33 });
+  const bench = host.clear({ x: 156.6, z: -28.2 });
   {
     const g = new THREE.Group();
     const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.5, 10), new THREE.MeshStandardMaterial({ color: '#77716a', roughness: 0.9 }));
