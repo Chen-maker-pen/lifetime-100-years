@@ -100,7 +100,6 @@ const fwd = (h: number) => ({ x: -Math.sin(h), z: -Math.cos(h) });
 const lerpAngle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** Which engine each sort of town vehicle has. */
-const ENGINE_OF: Record<string, Runner['kind']> = { moto: 'motorbike', car: 'car', van: 'car', truck: 'truck' };
 
 const NAME_KEY = 'lifetime.v1.trip.name';
 const TRIP_KEY = 'lifetime.v1.trip.solo';
@@ -1341,15 +1340,17 @@ export function createChapter(env: ChapterEnv) {
         roam.dismount();
         startPlan(`${v.name[0]}ဆီ / To the ${v.name[1].toLowerCase()}`, [go(v.name[0], () => ({ x: v.body.x, z: v.body.z }), v.kind === 'car' ? 2.7 : 1.4, () => {
           drive.mount(v);
+          if (v.kind === 'moto') audio.play('bike.start', { x: p.x, y: p.y + 0.5, z: p.z });
           ui.toast('W သွား · S ဘရိတ် · A D ကွေ့ · Space လက်ဘရိတ် · H ဟွန်း · E ဆင်း — W go, S brake, A D steer, H horn, E get off', true);
         })]);
       } }];
     },
   });
   drive.onRide = (v) => things.push(vehicleThing(v));
-  drive.hud.onPress = (b) => { if (b === 'off') drive.dismount(); else if (b === 'horn') drive.horn(); else drive.toggleView(); };
+  drive.hud.onPress = (b) => { if (b === 'off') drive.dismount(); else if (b === 'horn') drive.horn(); else if (b === 'radio') tuneRadio(); else drive.toggleView(); };
   drive.onHorn((h) => {
-    audio.play(h.kind === 'trishaw' ? 'bell.bicycle' : h.kind === 'moto' ? 'horn.motorbike' : h.kind === 'truck' ? 'horn.truck' : 'horn.car', { x: h.x, y: p.y + 1, z: h.z });
+    const name = h.kind === 'trishaw' ? 'bell.bicycle' : h.kind === 'moto' ? 'horn.motorbike' : h.kind === 'truck' ? 'horn.truck' : 'horn.car';
+    audio.play(name, { x: h.x, y: p.y + 1, z: h.z });
   });
 
   // -----------------------------------------------------------------------
@@ -1705,7 +1706,8 @@ export function createChapter(env: ChapterEnv) {
     const hour = (minutes % 1440) / 60;
     drive.update(dt, { hour, lamps: sky.lamps, wet: sky.wet }, [bus.root, roam.coach.root], camera.position, !ride);
     const knock = drive.knock();
-    if (knock > 0) sound.thud(knock);
+    if (knock > 0.35) audio.play('crash', { x: p.x, y: p.y + 0.5, z: p.z });
+    else if (knock > 0) sound.thud(knock);
   }
 
   // -----------------------------------------------------------------------
@@ -1839,8 +1841,10 @@ export function createChapter(env: ChapterEnv) {
   const soundscape = createSoundscape();
   const facing = v3();
   /** Everything that can be heard from where the player is. */
+  const ENGINE_OF: Partial<Record<string, Runner['kind']>> = { moto: 'motorbike', truck: 'truck' };
+  let skidWait = 0;
   function hear(dt: number) {
-    const aboard = ride?.kind === 'bus' || ride?.kind === 'coach';
+    const aboard = ride?.kind === 'bus' || ride?.kind === 'coach' || drive.riding?.kind === 'car';
     const runners: Runner[] = [];
     const add = (id: string, kind: Runner['kind'], root: THREE.Object3D, speed: number, top: number, riding = false) => {
       if (root.visible) runners.push({ id, kind, x: root.position.x, y: root.position.y + 1, z: root.position.z, speed, top, riding });
@@ -1848,9 +1852,13 @@ export function createChapter(env: ChapterEnv) {
     if (busState.mode !== 'away' && busState.mode !== 'terminal') add('bus', 'bus', bus.root, busState.v, 16, ride?.kind === 'bus');
     add('coach', 'bus', roam.coach.root, roam.run.v, 20, ride?.kind === 'coach');
     if (ferryState.mode === 'crossing') add('ferry', 'boat', ferry.root, 5, 9, ride?.kind === 'boat');
-    for (const e of drive.engines(8)) if (e.d < 140) runners.push({ id: e.id, kind: ENGINE_OF[e.kind], x: e.x, y: p.y + 0.6, z: e.z, speed: e.speed, top: 16 });
+    for (const e of drive.engines(6)) runners.push({ id: `car${e.id}`, kind: ENGINE_OF[e.kind] ?? 'car', x: e.x, z: e.z, speed: e.speed, top: 16 });
     const own = drive.state;
-    if (own && own.kind !== 'trishaw') runners.push({ id: 'own', kind: ENGINE_OF[own.kind], x: own.x, y: p.y + 0.6, z: own.z, speed: Math.abs(own.speed), top: own.kind === 'moto' ? 22 : 26, riding: true });
+    if (own && own.kind !== 'trishaw') runners.push({ id: own.id, kind: ENGINE_OF[own.kind] ?? 'car', x: own.x, y: p.y + 0.5, z: own.z, speed: Math.abs(own.speed), top: own.top, riding: true });
+    // tyres cry out as the vehicle starts to slide
+    const sliding = !!own && own.kind !== 'trishaw' && Math.abs(own.slide) > 1;
+    skidWait -= dt;
+    if (sliding && skidWait <= 0) { audio.play('skid', { x: own.x, y: p.y, z: own.z }); skidWait = 1.2; }
     if (!aboard) audio.radio.power(false);
     camera.getWorldDirection(facing);
     soundscape.update(dt, {
@@ -1988,6 +1996,7 @@ export function createChapter(env: ChapterEnv) {
       if (code === 'KeyE') return useNearest();
       if (drive.riding && code === 'KeyH') { drive.horn(); return true; }
       if (drive.riding && code === 'KeyV') { drive.toggleView(); return true; }
+      if (drive.riding?.kind === 'car' && code === 'Digit4') { tuneRadio(); return true; }
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
         if (map[code]) { busPress(map[code]); return true; }

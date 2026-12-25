@@ -292,7 +292,7 @@ Shared motorbikes, trishaws and cars stand in every village and around town.
   `tools/vehicles.html` (on the dev server) shows the models up close.
 - Other code uses `chapter.drive`: `give({ id, kind, at })` hands the player a
   vehicle of their own (kept in the browser), `state` is what they are driving,
-  `engines(n)` and `onHorn(fn)` are for sound, and functions pushed on
+  `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
   `obstacles` name anyone else drivers must brake for.
 
 #### The living city
@@ -342,7 +342,7 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
   which also gives every bus, ferry, car and motorbike its engine and horn.
 - The radio has four stations and eight original songs (`music.ts`), played on
   models of the harp, drum circle, hne, bamboo xylophone and a small town band.
-  Press **Radio** (**4**) on a bus to change station; tea shops have their own.
+  Press **Radio** (**4**) on a bus or in a car to change station; tea shops have their own.
 
 #### One village for every chapter
 
