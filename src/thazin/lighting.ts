@@ -54,8 +54,8 @@ const DAY: [number, Look][] = [
     fog: '#dca672', haze: 1.3, exposure: 1.0, environment: 0.58, water: '#6b5648',
   }],
   [18.15, {
-    sun: '#ff6a2c', sunIntensity: 2.0, hemiSky: '#a496a6', hemiGround: '#43332c', hemi: 0.62,
-    top: '#33457f', horizon: '#ff8a4a', bottom: '#5c4038', band: '#ff5f24', glow: 1.5, cloud: '#ff8558', shade: '#6a4c70',
+    sun: '#ff8748', sunIntensity: 1.9, hemiSky: '#a3a0b4', hemiGround: '#43332c', hemi: 0.62,
+    top: '#33457f', horizon: '#ff9656', bottom: '#5c4038', band: '#ff6e30', glow: 1.5, cloud: '#ff8558', shade: '#6a4c70',
     fog: '#c07a62', haze: 1.4, exposure: 1.08, environment: 0.5, water: '#5b4850',
   }],
   [18.75, {
