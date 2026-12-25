@@ -9,6 +9,7 @@ import { actionFor, durationText, myNum, rowStage } from './logic';
 import { OWN } from './rules';
 import type { Drop, PlayerState, VillageState } from './state';
 import type { Story } from './story';
+import { label, type Townsfolk, type Townsman } from '../../open/people';
 import type { FarmUI, MenuItem } from './ui';
 
 // Click to act. Clicking a thing in the world (the water pots, a row, the
@@ -34,6 +35,7 @@ type Hit =
   | { kind: 'target'; target: Target }
   | { kind: 'ownRow'; row: number }
   | { kind: 'river'; x: number; z: number }
+  | { kind: 'person'; person: Townsman }
   | { kind: 'loose' };
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -47,6 +49,9 @@ export interface AssistEnv {
   /** Runs the tutorial job at a farm target, as E would there. */
   farmAct(id: TargetId): void;
   farmBusy(): boolean;
+  folk: Townsfolk;
+  /** Starts a conversation with a villager. */
+  talkTo(t: Townsman): void;
   speedFactor(): number;
 }
 
@@ -97,6 +102,7 @@ export function assistController(env: AssistEnv) {
       consider({ kind: 'bahla' }, OWN.bahla.x, gy(OWN.bahla.x, OWN.bahla.z) + 1, OWN.bahla.z, 0.6);
       if (!v.familyFloor) consider({ kind: 'loose' }, (LOOSE.x0 + LOOSE.x1) / 2, LOOSE.y + 0.1, LOOSE.z, 0.6);
     }
+    for (const person of env.folk.all) if (person.avatar?.root.visible) consider({ kind: 'person', person }, person.x, person.y + 1.1, person.z, 0.6);
     for (const t of TARGETS) {
       if (t.id.startsWith('row:') || t.id === 'river') continue;
       consider({ kind: 'target', target: t }, t.x, (t.minY ? 1.62 : gy(t.x, t.z)) + 0.8, t.z, Math.min(1.3, t.radius));
@@ -314,6 +320,10 @@ export function assistController(env: AssistEnv) {
       case 'ox': return { title: 'နွား · Ox', items: nearbyChoices(v.oxen[hit.index], 1.2) };
       case 'plough': return { title: 'ထွန်တုံး · Plough', items: nearbyChoices(v.plough, 1.2) };
       case 'bahla': return { title: 'ဦးဘလှ · U Ba Hla', items: nearbyChoices({ x: OWN.bahla.x, z: OWN.bahla.z }, 1) };
+      case 'person': {
+        const t = hit.person;
+        return { title: `${label(t)} · ${t.r.role[1]}`, items: [{ my: 'စကားပြော', en: 'Talk', ok: true, plan: () => [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => env.talkTo(t))] }] };
+      }
       case 'loose': return { title: 'လှုပ်နေတဲ့ ပျဉ် · Loose board', items: [{ my: 'ပျဉ်ပြားတပ်', en: 'Fit the plank: open Build Mode (Q) on the veranda, then E', ok: false, reason: P().bag.plank ? 'အိမ်ပေါ်တက်ပြီး Q · Go up and press Q' : 'ပျဉ်ပြား ဝယ်ပါ · Buy a plank first' }] };
       case 'river': return { title: 'မြစ် · River', items: potChoices().filter((c) => c.my.includes('ရေဖြည့်')).concat(P().bag.yoke || poleDrop() ? [] : [{ my: 'ရေခပ်', en: 'You need the pole and pots from the hut', ok: false, reason: 'တဲနားက ထမ်းပိုး ယူပါ · Take the pole and pots by the hut' }]) };
       case 'target': {

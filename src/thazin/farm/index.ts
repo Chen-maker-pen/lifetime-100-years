@@ -10,9 +10,13 @@ import { ChapterScene } from './fieldscene';
 import { storyController } from './story';
 import { assistController } from './assist';
 import { landAt } from './land';
-import { blocked } from '../physics';
+import { blocked, surfaceAt } from '../physics';
 import { newPlayer, newVillage, type PlayerState, type VillageState } from './state';
 import { FarmUI } from './ui';
+import { label, talk, Townsfolk, type TalkLine, type Townsman } from '../../open/people';
+import { RESIDENTS } from '../../open/residents';
+import { GREEN, NORTH_GATE, PAGODA, TEA, THAZIN_HOMES, THAZIN_LANES, WELL } from '../../open/thazin';
+import { groundHeight } from '../terrain';
 
 // Glue between the street slice, the farming rules, the 3D farm and the HUD.
 // Jobs take real seconds on screen; the rules are applied once, at the end.
@@ -241,7 +245,32 @@ export function farmExtension(ctx: EngineContext): Extension {
     return true;
   }
 
+  // the villagers of the wider Thazin: the same people chapter 3 shows
+  const folk = new Townsfolk(ctx.scene, (x, z) => surfaceAt(x, z, groundHeight(x, z)).h);
+  folk.add('thazin', RESIDENTS.thazin, { lanes: THAZIN_LANES, homes: THAZIN_HOMES, pagoda: PAGODA, well: WELL, tea: TEA, green: GREEN });
+
+  function talkTo(t: Townsman) {
+    folk.talking = t;
+    const dx = t.x - ctx.player.x;
+    const dz = t.z - ctx.player.z;
+    if (Math.hypot(dx, dz) > 0.2) ctx.player.heading = Math.atan2(-dx, -dz);
+    const show = (line: TalkLine) => story.internals.say(line.who, line.my, line.en, line.choices.map((c) => ({ my: c.my, en: c.en })), (i) => {
+      const next = line.choices[i]?.pick?.() ?? null;
+      if (next) show(next); else folk.talking = null;
+    });
+    show(talk(t));
+  }
+
+  /** At the north end of the lane the whole country begins: the bus road, five villages, the bridge and Mandalay. */
+  const atNorthGate = () => Math.hypot(ctx.player.x - NORTH_GATE.x, ctx.player.z - NORTH_GATE.z) < 3.6;
+  function goOut() {
+    persist();
+    location.href = './mandalay.html?roam';
+  }
+  document.querySelector('#to-world')?.addEventListener('click', (e) => { e.preventDefault(); goOut(); });
+
   const assist = assistController({
+    folk, talkTo,
     ctx, ui, story,
     player: () => player,
     village: () => village,
@@ -268,8 +297,11 @@ export function farmExtension(ctx: EngineContext): Extension {
       if (shopOpen) { closeShop(); return true; }
       if (story.interact()) return true;
       const found = findTarget();
-      if (!found) return false;
-      return actAt(found.target);
+      if (found) return actAt(found.target);
+      const person = folk.nearest(ctx.player.x, ctx.player.z);
+      if (person) { talkTo(person); return true; }
+      if (atNorthGate()) { goOut(); return true; }
+      return false;
     },
 
     pointer(x, y, kind) {
@@ -301,7 +333,11 @@ export function farmExtension(ctx: EngineContext): Extension {
       if (helped) return helped;
       const own = story.prompt();
       if (own || story.dialogOpen || story.driving || story.team) return own;
-      if (!near) return null;
+      if (!near) {
+        const person = folk.nearest(ctx.player.x, ctx.player.z);
+        if (person) return `E · စကားပြော / Talk · ${label(person)}`;
+        return atNorthGate() ? 'E · ရွာပြင်ထွက် / Walk out to the bus road and the other villages' : null;
+      }
       return near.ok ? `E · ${near.label}` : `${near.label.split(' / ')[0]} · ${near.reason || near.label.split(' / ')[1] || ''}`;
     },
 
@@ -323,6 +359,7 @@ export function farmExtension(ctx: EngineContext): Extension {
       const at = own ? own.at ?? null : null;
       scene.sync(village, player, own ? null : step.target, ctx.player.x, ctx.player.z, dt, at);
       story.update(dt);
+      folk.update(dt, ctx.player.x, ctx.player.z);
       assist.update();
       const t = at ?? TARGETS.find((x) => x.id === step.target);
       ctx.hud.markers = t ? [{ x: t.x, z: t.z, color: '#ffd27a' }] : [];

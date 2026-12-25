@@ -516,12 +516,14 @@ export function storyController(env: StoryEnv) {
     const pyi = (v.cart.load.rice ?? 0) + (p.bag.rice ?? 0);
     const village = pyi * RICE_PRICE;
     const mandalay = pyi * OWN.mandalay.price;
+    const twoSacks = OWN.pyiPerBag * 2;
     const cartOk = !v.cart.load.rice || cartNear(RICE_SPOT, 12);
     say('ဆန်ကုန်သည် · Rice trader', `ဆန် ${myNum(pyi)} ပြည်။ ဘယ်မှာ ရောင်းမလဲ။`, `${pyi} pyi of rice. Where will you sell it?`, [
       { my: `ရွာဈေး · ၀ km · ${kyatText(RICE_PRICE)}/ပြည် · ${kyatText(village)}`, en: cartOk ? 'Village market, here and now' : 'Bring the cart next to the stall first', disabled: !cartOk },
-      { my: `မန္တလေး · ${myNum(OWN.mandalay.km)} km · ${kyatText(OWN.mandalay.price)}/ပြည် · ${kyatText(mandalay)}`, en: 'Mandalay road is not open yet', disabled: true },
+      { my: `မန္တလေး · ${myNum(OWN.mandalay.km)} km · ${kyatText(OWN.mandalay.price)}/ပြည် · ${kyatText(mandalay)}`, en: pyi >= twoSacks ? 'Take two sacks to town yourself, by bus or ferry' : `Needs two full sacks (${twoSacks} pyi)`, disabled: pyi < twoSacks },
       { my: 'နောက်မှ', en: 'Not now' },
     ], (i) => {
+      if (i === 1) { env.persist(); location.href = './mandalay.html'; }
       if (i !== 0) return;
       const first = !flags().firstOwnSale;
       start('ဆန်အိတ် ချပေးနေသည် / Handing over the rice', 'hand', 1.8, () => {
@@ -1077,7 +1079,7 @@ export function storyController(env: StoryEnv) {
 
   return {
     internals: {
-      candidates, rowAt, field, nearestPoleDrop, pour, fill, dropPole, pickUp, harvest, setTool, startPlanting, stopPlanting,
+      say, candidates, rowAt, field, nearestPoleDrop, pour, fill, dropPole, pickUp, harvest, setTool, startPlanting, stopPlanting,
       riverEdge, cartPts, face, toast: (t: string, ok: boolean) => ui.toast(t, ok),
       get planting() { return planting; },
     },

@@ -7,7 +7,8 @@ import { createTextures } from '../thazin/textures';
 import '../thazin/thazin.css';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
-import { SPOT } from './layout';
+import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
+import { BUS_ROUTE, homeField, SPOT } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
 import './trip.css';
@@ -156,6 +157,7 @@ muteButton.addEventListener('click', () => {
   muteButton.textContent = sound.toggleMute() ? 'Sound off' : 'Sound on';
   muteButton.blur();
 });
+document.querySelector('#home')!.addEventListener('click', () => chapter.leaving());
 document.querySelector('#restart')!.addEventListener('click', () => location.reload());
 const devPanel = document.querySelector<HTMLElement>('#dev')!;
 devPanel.hidden = !dev;
@@ -183,14 +185,19 @@ function walk(dt: number) {
     let mz = -Math.cos(yaw) * f - Math.sin(yaw) * s;
     const L = Math.hypot(mx, mz);
     if (L > 0) { mx /= L; mz /= L; }
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3.8 : 2.0;
-    const k = 1 - Math.exp(-dt * 10);
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const cycling = chapter.cycling;
+    const speed = cycling ? (fast ? 9.5 : 6) : fast ? 3.8 : 2.0;
+    const k = 1 - Math.exp(-dt * (cycling ? 2.2 : 10));
     player.vx += (mx * speed - player.vx) * k;
     player.vz += (mz * speed - player.vz) * k;
     const nx = player.x + player.vx * dt;
     const nz = player.z + player.vz * dt;
-    if (world.walkable(nx, player.z, player.y)) player.x = nx; else player.vx = 0;
-    if (world.walkable(player.x, nz, player.y)) player.z = nz; else player.vz = 0;
+    // walls, trees and people stop a walker; a bicycle does not climb house steps either
+    const open = (x: number, z: number) => world.walkable(x, z, player.y) && !chapter.inTheWay(x, z)
+      && (!cycling || Math.abs(world.surface(x, z, player.y) - player.y) < 0.35);
+    if (open(nx, player.z)) player.x = nx; else player.vx = 0;
+    if (open(player.x, nz)) player.z = nz; else player.vz = 0;
     const moved = Math.hypot(player.x - startX, player.z - startZ);
     if (moved / Math.max(dt, 1e-4) > 0.2) {
       const want = Math.atan2(-(player.x - startX), -(player.z - startZ));
@@ -202,7 +209,10 @@ function walk(dt: number) {
 const eye = new THREE.Vector3();
 const pivot = new THREE.Vector3();
 const look = new THREE.Vector3();
+const back = new THREE.Vector3();
+let reach = distance;
 let lastFollowHeading = 0;
+let shownY = player.y;
 
 function updateCamera(dt: number) {
   const mode = chapter.camera();
@@ -229,10 +239,15 @@ function updateCamera(dt: number) {
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
   camDist += ((mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * 2));
   const p = pitch - camLift * 0.35;
-  pivot.set(player.x, player.y + 1.5 + camLift, player.z);
+  pivot.set(player.x, shownY + 1.5 + camLift, player.z);
   eye.set(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p));
-  camera.position.copy(pivot).addScaledVector(eye, -camDist);
-  const floor = world.surface(camera.position.x, camera.position.z) + 0.4;
+  // stay on this side of walls and roofs
+  back.copy(eye).negate();
+  const allowed = chapter.riding ? camDist : cameraReach(world, pivot, back, camDist);
+  if (allowed < reach) reach = allowed; else reach += (allowed - reach) * (1 - Math.exp(-dt * 5));
+  me.root.visible = reach > 0.8;
+  camera.position.copy(pivot).addScaledVector(eye, -reach);
+  const floor = world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.4;
   if (camera.position.y < Math.max(floor, 0.5)) camera.position.y = Math.max(floor, 0.5);
   camera.lookAt(pivot);
 }
@@ -264,7 +279,10 @@ renderer.setAnimationLoop((now) => {
   const speed = chapter.rideKind ? 0 : moved / Math.max(dt, 1e-4);
   const planted = me.update(dt, chapter.rideKind ? 0 : moved, speed > 20 ? 0 : speed, false);
   for (const _ of planted) sound.step(player.x < -40 && player.x > -66 && Math.abs(player.z) < 1.6 ? 'wood' : 'dirt', false, autoWalked ? 0.8 : 1);
-  me.root.position.set(player.x, player.y, player.z);
+  // steps and door sills are climbed, not jumped
+  const rise = player.y - shownY;
+  shownY = chapter.riding || Math.abs(rise) > 1.6 ? player.y : shownY + rise * (1 - Math.exp(-dt * 14));
+  me.root.position.set(player.x, shownY + chapter.seat, player.z);
   me.root.rotation.y = player.heading;
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
@@ -307,6 +325,16 @@ let shotCam: number[] | null = null;
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,
+  walkable: world.walkable,
+  route: BUS_ROUTE,
+  /** Stands in front of the n-th roadside house, facing its steps, and says where its middle is. */
+  house(n: number) {
+    const h = homeField.homes[n];
+    const s = SHAPES[h.kind];
+    const at = toWorld(h, 0, frontZ(s) + s.steps * s.tread + 1.5);
+    setPose(at.x, at.z, Math.atan2(at.x - h.x, at.z - h.z));
+    return { ...h, room: homeField.room(h.x, player.y + s.floor + 1, h.z) };
+  },
   /** Pins the camera at x,y,z looking at tx,ty,tz (null lets go). */
   shot(v: number[] | null) { shotCam = v; },
   setYaw(y: number, p = pitch) { yaw = y; pitch = p; },
