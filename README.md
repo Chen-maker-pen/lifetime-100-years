@@ -343,6 +343,27 @@ here is required and nothing closes the open world. Press **J** for the journal.
   (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.
   `tools/crowd.html` shows them up close.
 
+#### Mandalay's landmarks
+
+The places sit as they do in the real city: the palace inside its moat, the
+hill and its temples to the north, U Bein Bridge to the south.
+
+- **The palace.** Brick walls, four gates and tiered towers stand in a moat that
+  goes all the way round, with a promenade outside and the halls and lookout
+  tower inside. Walk in over the causeways. After dark the walls are lit and
+  shine in the water (`src/mandalay/palace.ts`, `mirror.ts`).
+- **Mandalay Hill.** A winding road of about 900 m to drive or ride up, a
+  covered stairway between two chinthes to walk up, the pagoda on top, and a
+  lookout over the whole city with a breeze.
+- **The white shrines.** Kuthodaw has 730 and Sandamuni 1,774, instanced by
+  square with a plain likeness further off. Kyauktawgyi, with its marble Buddha,
+  stands beside them.
+- **U Bein Bridge.** About 280 m of teak across Taungthaman Lake, with benches,
+  rest houses and rowing boats.
+
+`src/mandalay/places.ts` holds every position and has no three.js in it: the
+ground, roads, map and people all read from it.
+
 #### Shops
 
 Every shop, street cart and market stall in Mandalay is open, about 260 of them.

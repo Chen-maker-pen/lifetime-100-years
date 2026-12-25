@@ -150,11 +150,13 @@ function marbleBuddha(p: Pile, x: number, y: number, z: number, h: number) {
   put(marble, ball(0.8, 0.9, 1.12, 0.92), 0, 5.75, 0.06);
   for (const s of [-1, 1]) {
     put(marble, ball(0.2, 0.5, 2.6, 0.9, 10), s * 0.74, 5.5, 0);
-    put(dark, new THREE.TorusGeometry(0.19, 0.022, 4, 10, Math.PI).rotateX(0.1), s * 0.28, 5.92, 0.76);
-    put(dark, new THREE.TorusGeometry(0.16, 0.02, 4, 10, Math.PI).rotateZ(Math.PI), s * 0.28, 5.84, 0.78);
+    // a long brow, and the eye all but closed, looking down
+    put(dark, new THREE.TorusGeometry(0.3, 0.013, 4, 14, Math.PI * 0.62).rotateZ(Math.PI * 0.19).scale(1, 0.62, 1), s * 0.29, 5.87, 0.7);
+    put(marble, ball(0.15, 1.25, 0.62, 0.42, 12), s * 0.27, 5.84, 0.7);
+    put(dark, new THREE.TorusGeometry(0.24, 0.014, 4, 12, Math.PI * 0.5).rotateZ(Math.PI * 1.25).scale(1, 0.6, 1), s * 0.27, 5.9, 0.775);
   }
   put(marble, new THREE.ConeGeometry(0.13, 0.5, 6).rotateX(-0.14), 0, 5.66, 0.8);
-  put(p.m.road, ball(0.17, 1.3, 0.26, 0.4, 10), 0, 5.3, 0.74);
+  put(p.m.lacquer, ball(0.13, 1.25, 0.2, 0.35, 10), 0, 5.32, 0.73);
   put(dark, new THREE.SphereGeometry(0.84, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.92, 1.1, 0.96), 0, 5.83, -0.03);
   put(dark, ball(0.36, 1, 0.9, 1, 14), 0, 6.78, -0.05);
   put(gold, new THREE.ConeGeometry(0.16, 0.7, 8), 0, 7.35, -0.05);

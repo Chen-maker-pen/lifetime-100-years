@@ -188,7 +188,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   dot(SPOT.busStation, '#4a8cff', 'မြို့ကားဂိတ်', 'Bus Station', 'left');
   dot({ x: P.x, z: P.z + P.half }, '#d1a640', 'နန်းတော်', 'Palace', 'center', 16);
   dot(SUMMIT, '#d1a640', 'မန္တလေးတောင်', 'Mandalay Hill', 'center', -26);
-  dot({ x: UBEIN[2].x, z: UBEIN[2].z }, '#c98a55', 'ဦးပိန်တံတား', 'U Bein Bridge', 'center', 16);
+  dot(UBEIN[4], '#c98a55', 'ဦးပိန်တံတား', 'U Bein Bridge', 'center', -30);
   if (o.whole || o.zoom) dot({ x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z }, '#f4f1e6', 'ကုသိုလ်တော် · စန္ဒာမုနိ', 'Kuthodaw · Sandamuni', 'center', 16);
   dot({ x: RIVER.cx, z: BRIDGE.z }, '#d9dcd9', 'တောင်တံတား', 'South Bridge', 'center', 14);
   if (!o.zoom || o.zoom < 1.6) for (const v of VILLAGES) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
