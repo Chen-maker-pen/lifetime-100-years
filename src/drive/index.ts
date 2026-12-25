@@ -329,7 +329,7 @@ export function createDriving(host: DriveHost) {
     get state() {
       if (!now) return null;
       const b = now.body;
-      return { id: now.id, kind: now.kind, speed: b.v, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
+      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, top: SPECS[now.kind].top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
     },
     /** The nearest running engines in traffic. */
     engines(n = 3) {
@@ -389,7 +389,7 @@ export function createDriving(host: DriveHost) {
       if (far <= 0) { far = 0.4; for (const r of rides) r.root.visible = r === now || Math.hypot(r.body.x - camera.x, r.body.z - camera.z) < 150; }
       saveIn -= dt;
       if (saveIn <= 0) { saveIn = 10; if (now?.owned) save(); }
-      hud.show(now ? now.body.v : null);
+      hud.show(now ? now.body.v : null, now?.kind === 'car');
     },
 
     /** Something solid that a walker or cyclist would step into. */

@@ -480,8 +480,8 @@ export function runThazin(options: EngineOptions = {}) {
     updateCamera(dt);
     focus.set(player.x, player.y, player.z);
     lighting.update(dt, elapsed, focus);
-    sound.update(dt);
     extension?.update(dt, elapsed);
+    sound.village(dt, { x: player.x, y: player.y, z: player.z, yaw });
     if (solo) hud.tick(dt);
     hud.render(player.x, player.z, yaw);
     updatePrompt();

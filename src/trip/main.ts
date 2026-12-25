@@ -5,6 +5,7 @@ import { Lighting, lightFor, type LightName } from '../thazin/lighting';
 import { loadPlayer, LOCAL_PLAYER } from '../thazin/farm/save';
 import { createTextures } from '../thazin/textures';
 import '../thazin/thazin.css';
+import { audio } from '../audio';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
 import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
@@ -358,4 +359,5 @@ let shotCam: number[] | null = null;
   setYaw(y: number, p = pitch) { yaw = y; pitch = p; },
   renderer,
   scene,
+  audio,
 };
