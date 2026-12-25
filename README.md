@@ -161,6 +161,18 @@ the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `farm.html?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
 
+### Mandalay's streets
+
+`src/city/` builds the town from the street plan in `src/trip/layout.ts`:
+`atlas.ts` paints the walls, shop interiors, shutters and Burmese sign boards,
+`house.ts` puts one building together, `props.ts` models what stands on the
+pavement, and `city.ts` lays out lots, pavements, power lines, trees and stalls.
+Nothing it places stands on a carriageway. On each pavement the first 1.5 m from
+the kerb holds bikes, poles and tables, and the strip centred 2.05 m from the
+kerb stays clear for walking. `setNight(0..1)` lights shops, signs and lamps, and
+`setWet(0..1)` soaks the ground. `detail.ts` skips anything under about three
+pixels on screen. To add a shop, add a line to `BOARDS` in `atlas.ts`.
+
 ### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
 
 Open [localhost:5173/mandalay.html](http://localhost:5173/mandalay.html). The

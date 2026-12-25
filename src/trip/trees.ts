@@ -72,6 +72,34 @@ export function loadTree(kind: TreeKind) {
 }
 
 /**
+ * Sorts copies into squares of the map, a mesh each, so the ones behind the
+ * camera or outside the shadow box are never drawn. One mesh for a whole
+ * map's trees cannot be skipped, and costs over a million triangles, twice.
+ */
+export function bySquare(mesh: THREE.InstancedMesh, cell = 110) {
+  const squares = new Map<string, number[]>();
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, m);
+    const key = `${Math.floor(m.elements[12] / cell)},${Math.floor(m.elements[14] / cell)}`;
+    const list = squares.get(key);
+    if (list) list.push(i); else squares.set(key, [i]);
+  }
+  const c = new THREE.Color();
+  return [...squares.values()].map((list) => {
+    const part = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
+    list.forEach((i, k) => {
+      mesh.getMatrixAt(i, m);
+      part.setMatrixAt(k, m);
+      if (mesh.instanceColor) { mesh.getColorAt(i, c); part.setColorAt(k, c); }
+    });
+    part.castShadow = mesh.castShadow;
+    part.receiveShadow = mesh.receiveShadow;
+    return part;
+  });
+}
+
+/**
  * Instanced trees of one kind. Matrices carry position, turn and height
  * (and may stretch the width); the meshes appear once the model has loaded.
  */
@@ -86,6 +114,6 @@ export function plantTrees(scene: THREE.Object3D, kind: TreeKind, matrices: THRE
       leaves.setMatrixAt(i, mx);
       if (tint) leaves.setColorAt(i, tint[i]);
     });
-    for (const x of [wood, leaves]) { x.castShadow = true; x.receiveShadow = true; scene.add(x); }
+    for (const x of [wood, leaves]) { x.castShadow = true; x.receiveShadow = true; scene.add(...bySquare(x)); x.dispose(); }
   });
 }
