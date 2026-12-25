@@ -28,6 +28,12 @@ const DONORS: Record<string, T2> = {
   zk1: ['အမေက သဇင်သူ။ ဆုံးခါနီးအထိ “ခေါင်းလောင်းသံ ကြားချင်တယ်” တဲ့။', 'My mother was from Thazin. To the end she said, “I’d like to hear the bell.”'],
 };
 export const DONOR_IDS = Object.keys(DONORS);
+const DONOR_NAMES: Record<string, T2> = {
+  aye: ['ဒေါ်အေး', 'Daw Aye'], np1: ['ညောင်ပင်က ဦးစံမောင်', 'U San Maung (Nyaung Pin)'], kt2: ['ကျောက်တိုင်က ဒေါ်မြ', 'Daw Mya (Kyauk Taing)'],
+  ko1: ['ကန်ဦးက ဦးလှဖေ', 'U Hla Pe (Kan Oo)'], zk1: ['ဇီးကုန်းက ဒေါ်ဥမ္မာ', 'Daw Ohmar (Zee Kone)'],
+};
+/** Those who have not been asked yet. */
+const left = (c: Ctx) => DONOR_IDS.filter((id) => !c.s.flags[`gave_${id}`]);
 
 export const asking = (c: Pick<Ctx, 's'>) => (c.s.flags.bellKeen ? BELL.priceKeen : BELL.price) - (c.s.flags.bellFund ?? 0);
 const heard = (c: Pick<Ctx, 's'>) => ['aye', 'tun', 'hla'].filter((id) => c.s.flags[`bell_${id}`]).length;
@@ -58,10 +64,10 @@ export const bellStory: Mission = {
     dealer: { at: 'md9', text: ['မန္တလေး နန်းတော်လမ်းက ရှေးဟောင်းပစ္စည်းဆိုင်ရှင် ဦးဘသောင်းကို ရှာပါ', 'Find U Ba Thaung, the curio dealer on the palace road in Mandalay'] },
     brother: { at: 'md8', text: ['ရွှေဆိုင်းတန်းက ကိုနေလင်းဆီ သွားပါ', 'Go to Ko Nay Lin on the gold beaters’ street'] },
     price: {
-      at: (c) => (asking(c) <= c.money() ? 'md9' : DONOR_IDS.find((id) => !c.s.flags[`gave_${id}`]) ?? 'md9'),
+      at: (c) => (asking(c) <= c.money() ? 'md9' : left(c)[0] ?? 'md9'),
       text: (c) => [
-        `ခေါင်းလောင်းကို ပြန်ရွေးပါ။ ${ks(asking(c))} လိုသေးတယ်။ ဒေါ်အေး၊ ညောင်ပင်က ဦးစံမောင်၊ ကျောက်တိုင်က ဒေါ်မြ၊ ကန်ဦးက ဦးလှဖေ၊ ဇီးကုန်းက ဒေါ်ဥမ္မာတို့ ကူနိုင်တယ်`,
-        `Buy back the bell: ${ks(asking(c))} still to pay U Ba Thaung. People who remember it may help: Daw Aye, U San Maung (Nyaung Pin), Daw Mya (Kyauk Taing), U Hla Pe (Kan Oo), Daw Ohmar (Zee Kone)`],
+        `ခေါင်းလောင်းကို ပြန်ရွေးပါ။ ${ks(asking(c))} လိုသေးတယ်${left(c).length ? `။ ကူနိုင်သူများ — ${left(c).map((id) => DONOR_NAMES[id][0]).join('၊ ')}` : '။ ကျန်တာကို ကိုယ်တိုင် ရှာရမယ်'}`,
+        `Buy back the bell: ${ks(asking(c))} still to pay U Ba Thaung. ${left(c).length ? `People who remember it may help: ${left(c).map((id) => DONOR_NAMES[id][1]).join(', ')}` : 'The rest is yours to earn'}`],
     },
     carry: {
       at: '@frame',
