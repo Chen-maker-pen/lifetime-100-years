@@ -1,7 +1,9 @@
 import { audio, type Engine, type Place } from '../audio';
 import type { EngineKind } from '../audio/sounds';
+import { sky } from '../sky/state';
 import { open, Scape, type ScapePlaces } from '../audio/scape';
 import { thazinPlaces } from '../audio/thazin';
+import { marketShoppers } from '../living/routines';
 import { BANK_Y, F, groundHeight, RIVER, SPOT, VILLAGES } from './layout';
 
 // What the open world sounds like: Thazin, the river, the villages on the
@@ -19,9 +21,9 @@ function places(): ScapePlaces {
         loop: 'river', x: 0, z: 0,
         nearest: (x, z) => ({ x: Math.max(RIVER.cx - RIVER.half, Math.min(RIVER.cx + RIVER.half, x)), z, y: RIVER.water }),
       },
-      // the riverside market, on both sides of Merchant Street
-      { loop: 'market', x: 81, z: -8, y, hours: open(4.5, 18.5, 1.5) },
-      { loop: 'market', x: 81, z: 15, y, level: 0.6, range: 60, hours: open(5, 18.5, 1.5) },
+      // the riverside market, on both sides of Merchant Street, as loud as it is full
+      { loop: 'market', x: 81, z: -8, y, hours: marketShoppers },
+      { loop: 'market', x: 81, z: 15, y, level: 0.6, range: 60, hours: marketShoppers },
       { loop: 'market', x: SPOT.busStation.x, z: SPOT.busStation.z, y, level: 0.4, range: 55, hours: open(4.5, 21, 1) },
       { loop: 'teaShop', x: SPOT.teaShop.x, z: SPOT.teaShop.z - 5, y, hours: open(5, 22.5) },
       { loop: 'goldBeaters', x: 158, z: -32, y, hours: open(7.5, 17, 0.2) },
@@ -62,8 +64,6 @@ export interface Scene {
   mill: number;
   /** Afloat on the ferry. */
   boat: boolean;
-  /** Indoors, or in a bus: 0..1. */
-  sheltered: number;
 }
 
 /** Gear changes: the note climbs through each gear and drops into the next. */
@@ -78,14 +78,16 @@ function revs(speed: number, top: number) {
 export function createSoundscape() {
   const scape = new Scape(places());
   const road = audio.loop('road', { level: 0 });
+  let strikes = sky.strikes;
   const running = new Map<string | number, { engine: Engine; speed: number; load: number; seen: boolean }>();
 
   return {
     update(dt: number, s: Scene) {
       const town = s.x > 60 ? Math.max(0, 1 - Math.hypot(s.x - 170, s.z - 10) / 230) : 0;
       scape.setLevel('mill', s.mill);
-      audio.listen(dt, s.x, s.y + 1.5, s.z, s.yaw, s.sheltered);
-      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat });
+      audio.listen(dt, s.x, s.y + 1.5, s.z, s.yaw, sky.sheltered * 0.8);
+      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat, rain: sky.rain, wind: sky.wind, sheltered: sky.sheltered });
+      if (sky.strikes !== strikes) { strikes = sky.strikes; scape.strike(sky.strikeAway); }
 
       let tyres = 0;
       for (const r of running.values()) r.seen = false;

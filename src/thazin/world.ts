@@ -7,7 +7,10 @@ import {
 } from './terrain';
 import type { Textures } from './textures';
 import { RIVER, riverCenter } from './farm/layout';
+import { leafy } from '../sky/foliage';
+import { terrainMaterial } from '../sky/ground';
 import { HomeBuilder } from '../open/homes';
+import { drawPosts, thazinLamps } from '../open/lampposts';
 import { Landmarks, wayBoard } from '../open/landmarks';
 import { GROUND, NORTH_GATE, PADDY, PAGODA, TEA, THAZIN_HOMES, THAZIN_TREES, WELL } from '../open/thazin';
 
@@ -179,6 +182,8 @@ export function swaying(material: THREE.MeshStandardMaterial, strength: number) 
         float sw = sin(uTime * 1.7 + ip.x * 0.31 + ip.y * 0.23) * 0.6 + sin(uTime * 3.1 + ip.x * 0.9) * 0.25;
         transformed.xz += vec2(0.09, 0.05) * sw * ${strength.toFixed(3)} * position.y * position.y;`);
   };
+  // without a key of its own every swaying plant would share the first one's strength
+  material.customProgramCacheKey = () => `sway${strength}`;
   return material;
 }
 
@@ -211,31 +216,10 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   const pos = groundGeometry.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
   groundGeometry.computeVertexNormals();
-  const groundMaterial = new THREE.MeshStandardMaterial({ map: tex.grass.map, roughness: 0.96 });
-  groundMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.dirtMap = { value: tex.dirt.map };
-    shader.uniforms.maskMap = { value: mask };
-    shader.uniforms.maskRect = { value: new THREE.Vector4(MASK.x0, MASK.z0, MASK.width, MASK.depth) };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundPos = transformed;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;\nuniform sampler2D dirtMap;\nuniform sampler2D maskMap;\nuniform vec4 maskRect;')
-      .replace('#include <map_fragment>', `
-        vec2 wxz = vGroundPos.xz;
-        vec3 grassNear = texture2D(map, wxz * 0.34).rgb;
-        vec3 grassFar = texture2D(map, wxz * 0.043 + 0.3).rgb;
-        vec3 grassC = grassNear * (0.55 + grassFar * 0.75);
-        vec3 dirtC = texture2D(dirtMap, wxz * 0.4).rgb;
-        float macro = texture2D(dirtMap, wxz * 0.05).r;
-        vec4 groundMask = texture2D(maskMap, (wxz - maskRect.xy) / maskRect.zw);
-        float dirtAmount = smoothstep(0.3, 0.7, groundMask.r + (macro - 0.45) * 0.4);
-        vec3 groundColor = mix(grassC, dirtC * (0.85 + macro * 0.3), dirtAmount);
-        groundColor = mix(groundColor, dirtC * vec3(0.42, 0.37, 0.31), groundMask.g);
-        diffuseColor.rgb *= groundColor;`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.45, groundMask.g);`);
-  };
+  const groundMaterial = terrainMaterial('farm', { map: mask, rect: new THREE.Vector4(MASK.x0, MASK.z0, MASK.width, MASK.depth) }, `
+    wEarth = smoothstep(0.28, 0.72, cover.r + (patchy - 0.5) * 0.5);
+    wMud = cover.g;
+    wEarth *= 1.0 - wMud;`);
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.receiveShadow = true;
   scene.add(ground);
@@ -300,7 +284,7 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   }
 
   // Young rice in rows; dense near the bund, sparser further out.
-  const riceMaterial = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 1);
+  const riceMaterial = leafy(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 1), 0.2);
   function plantRice(x0: number, x1: number, spacing: number, geometry: THREE.BufferGeometry, scaleBase: number, seed: number) {
     const r = random(seed);
     const cells: THREE.Matrix4[] = [];
@@ -347,33 +331,6 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     reeds.receiveShadow = true;
     reeds.computeBoundingSphere();
     scene.add(reeds);
-  }
-
-  // Grass tufts, denser along the path verge and the bund.
-  {
-    const r = random(31);
-    const cells: THREE.Matrix4[] = [];
-    let tries = 0;
-    while (cells.length < 8200 && tries++ < 120000) {
-      // half round the old village, half through the new quarters
-      const old = cells.length < 4200;
-      const x = old ? -40 + r() * 50 : -30 + r() * 128;
-      const z = old ? -62 + r() * 104 : 44 + r() * 150;
-      if (!old && homeField.blocked(x, z, groundHeight(x, z))) continue;
-      if (groundKind(x, z) !== 'grass') continue;
-      if (x > HOUSE.x0 - 0.6 && x < STAIRS.xFoot + 0.4 && z > HOUSE.z0 - 0.6 && z < HOUSE.z1 + 0.6) continue;
-      const verge = Math.min(Math.abs(pathDistance(x, z) - PATH_HALF - 0.3), Math.abs(x - bundX(z) + 0.9));
-      if (verge > 1.2 && r() > 0.35) continue;
-      const s = 0.6 + r() * 0.8;
-      quat.setFromEuler(euler.set(0, r() * Math.PI * 2, 0));
-      cells.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(x, z) - 0.02, z), quat, new THREE.Vector3(s, s, s)));
-    }
-    const tuftMaterial = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 0.6);
-    const tufts = new THREE.InstancedMesh(clumpGeometry(7, 0.34, 0.6, '#3d521c', '#9aa64e', 9), tuftMaterial, cells.length);
-    cells.forEach((m, i) => tufts.setMatrixAt(i, m));
-    tufts.receiveShadow = true;
-    tufts.computeBoundingSphere();
-    scene.add(tufts);
   }
 
   // ---------------------------------------------------------------------
@@ -627,8 +584,9 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   // down into the soil, so none of them float on the slope.
   const trees = new Batch();
   const canopyMaterial = new THREE.MeshStandardMaterial({
-    map: tex.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, color: '#e6efcf',
+    map: tex.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, color: '#d3e0b8',
   });
+  leafy(canopyMaterial);
   const canopyCore = new THREE.MeshStandardMaterial({ color: '#3b5427', roughness: 0.95 });
   const canopyParts: THREE.BufferGeometry[] = [];
   function broadleaf(x: number, z: number, s: number, seed: number) {
@@ -693,6 +651,7 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   const frondMaterial = new THREE.MeshStandardMaterial({
     map: tex.frond, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75, color: '#e2ecc8',
   });
+  leafy(frondMaterial);
   const crownGeometry = (() => {
     const parts: THREE.BufferGeometry[] = [];
     const fr = random(55);
@@ -810,9 +769,14 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     return { position: group.position.clone(), group, taken: false };
   });
 
+  // lamp posts on the lanes and a bulb over every porch
+  const { posts, lamps } = thazinLamps(groundHeight, (x, z) => groundKind(x, z) !== 'water' && !homeField.blocked(x, z, groundHeight(x, z)) && pathDistance(x, z) > PATH_HALF + 0.4);
+  scene.add(drawPosts(posts, lanternGlow));
+  for (const p of posts) addObstacle(p.x - 0.08, p.z - 0.08, p.x + 0.08, p.z + 0.08, { pad: 0.2 });
+
   void yardDirt;
   return {
-    scene, occluders, gatePivot, lanterns, lanternGlow, waterMaterial, spots, ground,
+    scene, occluders, gatePivot, lanterns, lanternGlow, lamps, waterMaterial, spots, ground,
     materials: { wood, darkWood, weave, bamboo, thatch, stone, bark, rattan, clay },
   };
 }

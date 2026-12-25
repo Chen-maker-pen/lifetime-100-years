@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Avatar } from '../thazin/avatar';
 import { PLAYER_LOOK } from '../thazin/looks';
-import { Lighting, lightFor, type LightName } from '../thazin/lighting';
+import { createAtmosphere } from '../sky/atmosphere';
+import { nextWeather, override, overrideFrom, sky } from '../sky/state';
+import { Lighting, type LightName } from '../thazin/lighting';
 import { loadPlayer, LOCAL_PLAYER } from '../thazin/farm/save';
 import { createTextures } from '../thazin/textures';
 import '../thazin/thazin.css';
@@ -41,11 +43,8 @@ container.append(renderer.domElement);
 const scene = new THREE.Scene();
 const textures = createTextures();
 const world = createWorld(scene, textures);
-const lighting = new Lighting(renderer, scene, [], new THREE.MeshStandardMaterial(), world.waterMaterial, 'day');
-lighting.sun.shadow.camera.left = lighting.sun.shadow.camera.bottom = -40;
-lighting.sun.shadow.camera.right = lighting.sun.shadow.camera.top = 40;
-lighting.sun.shadow.camera.far = 220;
-lighting.sun.shadow.camera.updateProjectionMatrix();
+const lighting = new Lighting(renderer, scene, world.farm.lanterns, world.farm.lanternGlow, world.waterMaterial, { near: 36, far: 230, haze: 0.0019 });
+overrideFrom(params);
 const sound = new TripSound();
 sound.setMode('day');
 const ui = new TripUI();
@@ -54,6 +53,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1800);
 // the same villager as in the farm chapters: same shirt, longyi and hat
 const me = new Avatar(PLAYER_LOOK);
 scene.add(me.root);
+const atmosphere = createAtmosphere({ renderer, scene, camera, lighting, lawn: world.lawn, lamps: world.lamps, hide: [me.root] });
 
 const player = { x: SPOT.cart.x - 3, z: SPOT.cart.z - 3, y: 1.2, heading: 0, vx: 0, vz: 0 };
 let yaw = -Math.PI / 2;
@@ -168,6 +168,8 @@ devPanel.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEvent
   b.blur();
   const k = b.dataset.dev!;
   if (k === 'fast') { fast = !fast; chapter.setFast(fast); b.textContent = fast ? '×1 time' : '×8 time'; return; }
+  if (k === 'weather') { b.textContent = `Weather: ${nextWeather() ?? 'forecast'}`; return; }
+  if (k === 'hour') { override.hour = (Math.floor(sky.hour) + 1) % 24; return; }
   chapter.devJump(k);
 }));
 
@@ -309,11 +311,12 @@ renderer.setAnimationLoop((now) => {
   focus.set(player.x, player.y, player.z);
   world.city.update(dt, player.x, player.z);
   // the same light for the hour as on the farm
-  const light = lightFor((ui.minutes % 1440) / 60);
-  world.city.setNight(light === 'night' ? 1 : light === 'sunset' ? 0.45 : 0);
-  if (light !== shownLight) { shownLight = light; lighting.set(light); sound.setMode(light === 'night' ? 'night' : 'day'); }
-  lighting.update(dt, elapsed, focus);
-  lighting.fog.density = 0.0019;
+  const inVehicle = chapter.rideKind === 'bus' || chapter.rideKind === 'coach' || chapter.rideKind === 'boat';
+  sky.sheltered = inVehicle || world.room(player.x, player.y + 1, player.z) ? 1 : 0;
+  atmosphere.update(dt, elapsed, focus, ui.minutes, inVehicle);
+  world.city.setNight(sky.lamps);
+  world.city.setWet(sky.wet);
+  if (sky.light !== shownLight) { shownLight = sky.light; sound.setMode(sky.light === 'night' ? 'night' : 'day'); }
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
@@ -349,6 +352,8 @@ let shotCam: number[] | null = null;
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,
+  /** Runs the world on by this many seconds without drawing. */
+  simulate(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { elapsed += 0.05; chapter.update(0.05, elapsed); } },
   walkable: world.walkable,
   route: BUS_ROUTE,
   /** Stands in front of the n-th roadside house, facing its steps, and says where its middle is. */
@@ -364,5 +369,8 @@ let shotCam: number[] | null = null;
   setYaw(y: number, p = pitch) { yaw = y; pitch = p; },
   renderer,
   scene,
+  sky,
+  override,
+  lighting,
   audio,
 };

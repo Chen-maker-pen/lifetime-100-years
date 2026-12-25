@@ -1,6 +1,7 @@
 import { audio } from '../audio';
 import { type Around, Scape } from '../audio/scape';
 import { thazinPlaces } from '../audio/thazin';
+import { sky } from '../sky/state';
 import { RIVER, riverCenter } from './farm/layout';
 import type { LightName } from './lighting';
 import type { Surface } from './terrain';
@@ -14,6 +15,7 @@ import type { Surface } from './terrain';
 export class Sound {
   private noiseBuffer?: AudioBuffer;
   private scape?: Scape;
+  private strikes = 0;
   /** The hour heard outside; the farm sets it from its clock. */
   hour = 17.5;
   /** The rice mill at work, 0..1. */
@@ -42,10 +44,12 @@ export class Sound {
       const places = thazinPlaces((x, z) => ({ x, z }));
       places.sources.push({ loop: 'river', x: 0, z: 0, nearest: (x, z) => ({ x: Math.min(x, riverCenter(z) + RIVER.half), z }) });
       this.scape = new Scape(places);
+      this.strikes = sky.strikes;
     }
     this.scape.setLevel('mill', this.mill);
-    audio.listen(dt, a.x, a.y, a.z, a.yaw, a.sheltered);
-    this.scape.update(dt, { ...a, hour: this.hour, town: 0 });
+    audio.listen(dt, a.x, a.y, a.z, a.yaw, sky.sheltered * 0.8);
+    this.scape.update(dt, { ...a, hour: sky.hour, town: 0, rain: sky.rain, wind: sky.wind, sheltered: sky.sheltered });
+    if (sky.strikes !== this.strikes) { this.strikes = sky.strikes; this.scape.strike(sky.strikeAway); }
   }
 
   step(kind: Surface, stairs: boolean, weight = 1) {

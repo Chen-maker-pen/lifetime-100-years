@@ -295,6 +295,31 @@ Shared motorbikes, trishaws and cars stand in every village and around town.
   `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
   `obstacles` name anyone else drivers must brake for.
 
+#### The living city
+
+People keep the hours of the day, answer back and have things to ask. Nothing
+here is required and nothing closes the open world. Press **J** for the journal.
+
+- **Routines.** Villagers wait at their gates at dawn, work the morning, rest in
+  the heat, meet at the tea stall and are indoors by ten
+  (`src/living/routines.ts`). The riverside market fills from 05:00, peaks
+  around 08:00 and packs up by 18:00. Monks walk for alms from 05:12 to 07:24 in
+  every village and along Merchant Street; stop them with **E** to offer rice.
+- **Reactions.** People step out of the way of anyone fast, complain when they are
+  knocked, and call out to someone they know. *Goodwill* (စေတနာ) rises and falls
+  with what the player does, and changes greetings, prices and pay.
+- **Stories.** Told by the residents, each with a choice that has a consequence
+  (`src/living/missions.ts`: plain data and text). Teal marks over heads and on
+  the corner map show who has something to ask; the gold ring is the next step.
+- **Work and money.** Ko Thura at the riverside market pays for parcels by
+  distance. A market stall earns while its keeper is paid, and sells the farm's
+  rice; a house in Zee Kone has a bed. Ko Zaw's motorbike is handed over
+  through `chapter.drive.give` and is the player's to ride. Tea stalls and the bed pass the time.
+  Prices are in `src/living/state.ts`, which is saved beside the farm save.
+- **Cost.** Unnamed people are instanced and walk in the vertex shader
+  (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.
+  `tools/crowd.html` shows them up close.
+
 #### Sound
 
 One audio system (`src/audio/`) serves every page. Its sounds and songs are
@@ -325,9 +350,33 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
 The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
 share one Thazin Village: the same ground, house, trees and fields (chapter 3
 places the farm world by the wide river), the same light for the hour
-(`lightFor` in `src/thazin/lighting.ts`), the same player, and the same HUD
+(`lightFor` in `src/sky/state.ts`), the same player, and the same HUD
 (money, clock and Time Wallet pills, the Activities card, the bag and the round
 minimap, styled in `src/thazin/thazin.css`).
+
+#### Sky, weather and ground
+
+Every page reads the hour and the weather from one object, `sky` in
+`src/sky/state.ts` (hour, day, lamps, rain, wet, wind, cloud, lightning,
+sheltered). The page's game clock drives it, and the weather for a given minute
+is always the same, so the farm and Mandalay agree.
+
+- **Light.** `src/thazin/lighting.ts` moves the sun and moon through the day and
+  casts two shadow maps: a sharp one near the player, drawn every frame, and a
+  wide one that is redrawn now and then.
+- **Ground.** `src/sky/ground.ts` blends scanned grass, earth, mud, leaf litter
+  and rock by slope and use, and darkens, floods and shines the roads when wet.
+  `src/sky/grass.ts` draws grass blades around the camera.
+- **Rain.** `src/sky/rain.ts`. Rain stops under roofs; roads dry afterwards.
+- **Lamps.** `src/sky/lamps.ts` lights windows, bulbs and street lamps from dusk.
+  Only the six nearest lamps are real lights.
+
+To look at one hour or one kind of weather, add `?hour=18.2` or
+`?weather=clear|cloudy|rain|storm` to `farm.html`, `thazin.html` or
+`mandalay.html?roam`.
+
+The ground textures in `public/textures/ground` are CC0 scans from
+[Poly Haven](https://polyhaven.com), packed by `tools/ground/pack.py`.
 
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.

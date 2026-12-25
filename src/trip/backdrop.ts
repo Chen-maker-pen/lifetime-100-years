@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { litWindows } from '../sky/lamps';
 import { buildTowers, TOWERS } from '../open/towers';
 import { BRIDGE, RIVER, SPOT, VILLAGE } from './layout';
 
@@ -52,7 +53,7 @@ export function addMandalayView(scene: THREE.Scene) {
 
   // rooftops: low shophouses near the river, taller blocks behind
   const n = 420;
-  const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ map: windows(), roughness: 0.9 }), n);
+  const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), litWindows(new THREE.MeshStandardMaterial({ map: windows(), roughness: 0.9 }), [3.5, 2], 0.4, '(1.0 - smoothstep(0.2, 0.5, texel.b))'), n);
   const roofs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat('#7c6a58', 0.85), n);
   const palette = ['#efe4cc', '#dcc8a8', '#cfdcd2', '#e6d0c0', '#f4ecd8', '#d6c9a4', '#c4d0dc', '#e8cfa0', '#d99a7a'];
   const m4 = new THREE.Matrix4();

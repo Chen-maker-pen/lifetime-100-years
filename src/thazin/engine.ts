@@ -3,7 +3,10 @@ import { Sound } from './audio';
 import { Avatar } from './avatar';
 import { PLAYER_LOOK } from './looks';
 import { Hud } from './hud';
-import { LIGHTS, Lighting, type LightName } from './lighting';
+import { createAtmosphere } from '../sky/atmosphere';
+import { override, overrideFrom, sky } from '../sky/state';
+import { farmLawn, lawnVersion } from './lawn';
+import { LIGHT_HOURS, lightFor, LIGHTS, Lighting, type LightName } from './lighting';
 import { blocked, GATE_CENTER, homeField, setObstacle, STEP_UP, surfaceAt } from './physics';
 import { GATE, START } from './terrain';
 import { createTextures } from './textures';
@@ -23,7 +26,8 @@ export interface EngineContext {
   hud: Hud;
   sound: Sound;
   player: { x: number; z: number; y: number; vy: number; heading: number; vx: number; vz: number };
-  setLight(name: LightName): void;
+  /** The mode's own game clock, in minutes since day 1; it sets the light and the weather. */
+  setClock(minutes: number): void;
   setPose(x: number, z: number, heading: number): void;
   /** Turns the camera (driving keeps it behind the cart). */
   setYaw(yaw: number): void;
@@ -102,7 +106,11 @@ export function runThazin(options: EngineOptions = {}) {
   addMandalayView(scene);
   const params = new URLSearchParams(location.search);
   const initialLight = (LIGHTS as string[]).includes(params.get('light') ?? '') ? params.get('light') as LightName : 'sunset';
-  const lighting = new Lighting(renderer, scene, world.lanterns, world.lanternGlow, world.waterMaterial, initialLight);
+  const lighting = new Lighting(renderer, scene, world.lanterns, world.lanternGlow, world.waterMaterial, { turn: Math.PI });
+  overrideFrom(params);
+  /** Minutes on the game clock; the street slice has none and stays at the chosen light. */
+  let minutes = LIGHT_HOURS[initialLight] * 60;
+  let shownLight = initialLight;
   lightSelect.value = initialLight;
   const sound = new Sound();
   sound.setMode(initialLight);
@@ -137,11 +145,31 @@ export function runThazin(options: EngineOptions = {}) {
   }
   extension = options.extension?.({
     scene, world, avatar, camera, hud, sound, player,
-    setLight(name) { if (lighting.name !== name) { lighting.set(name); lightSelect.value = name; sound.setMode(name); } },
+    setClock(now) {
+      minutes = now;
+      const light = lightFor(sky.hour = (now % 1440) / 60);
+      if (light === shownLight) return;
+      // a light picked by hand lasts until the clock reaches the next one
+      shownLight = light;
+      if (!params.has('hour')) override.hour = null;
+      lightSelect.value = light;
+      sound.setMode(light);
+    },
     setPose,
     setYaw(next) { yaw = next; },
     get yaw() { return yaw; },
   });
+
+  /** The Light menu: shows the world at that time of day without touching the clock. */
+  function pickLight(name: LightName) {
+    override.hour = LIGHT_HOURS[name];
+    lightSelect.value = name;
+    sound.setMode(name);
+  }
+  const atmosphere = createAtmosphere({
+    renderer, scene, camera, lighting, lawn: farmLawn, lamps: world.lamps, hide: [avatar.root],
+  });
+  let lawnSeen = lawnVersion.n;
 
   function aiming() {
     return aimKey || aimMouse || aimTouch;
@@ -227,7 +255,7 @@ export function runThazin(options: EngineOptions = {}) {
     switch (event.code) {
       case 'KeyV': setView(view === 'first' ? 'third' : 'first'); return;
       case 'KeyF': aimKey = true; return;
-      case 'KeyL': lighting.cycle(); lightSelect.value = lighting.name; sound.setMode(lighting.name); return;
+      case 'KeyL': pickLight(LIGHTS[(LIGHTS.indexOf(lightSelect.value as LightName) + 1) % LIGHTS.length]); return;
       case 'KeyM': muteButton.textContent = sound.toggleMute() ? 'Sound off' : 'Sound on'; return;
       case 'KeyP': showStats = !showStats; return;
       case 'KeyR': if (solo) hud.restart(); return;
@@ -249,9 +277,7 @@ export function runThazin(options: EngineOptions = {}) {
     viewSelect.blur();
   });
   lightSelect.addEventListener('change', () => {
-    const next = lightSelect.value as LightName;
-    lighting.set(next);
-    sound.setMode(next);
+    pickLight(lightSelect.value as LightName);
     lightSelect.blur();
   });
   muteButton.addEventListener('click', () => {
@@ -479,8 +505,10 @@ export function runThazin(options: EngineOptions = {}) {
     updateGate(dt);
     updateCamera(dt);
     focus.set(player.x, player.y, player.z);
-    lighting.update(dt, elapsed, focus);
     extension?.update(dt, elapsed);
+    if (lawnSeen !== lawnVersion.n) { lawnSeen = lawnVersion.n; atmosphere.grass.replant(); }
+    sky.sheltered = homeField.room(player.x, player.y + 1, player.z) ? 1 : 0;
+    atmosphere.update(dt, elapsed, focus, minutes);
     sound.village(dt, { x: player.x, y: player.y, z: player.z, yaw });
     if (solo) hud.tick(dt);
     hud.render(player.x, player.z, yaw);
@@ -519,7 +547,8 @@ export function runThazin(options: EngineOptions = {}) {
     },
     setYaw(nextYaw: number, nextPitch = pitch) { yaw = nextYaw; pitch = nextPitch; },
     setView, interact,
-    setLight(name: LightName) { lighting.set(name); lightSelect.value = name; },
+    setLight: pickLight,
+    sky, override, renderer, scene, lighting,
     setAim(on: boolean) { aimKey = on; },
     hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   };

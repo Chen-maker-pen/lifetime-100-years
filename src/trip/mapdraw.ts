@@ -17,6 +17,8 @@ export interface MapOptions {
   marker?: P2 | null;
   /** The player's own parked vehicles. */
   garage?: P2[];
+  /** Small dots: people with something to ask. */
+  dots?: (P2 & { color: string })[];
   /** Corner map: centre on the player and zoom in. */
   zoom?: number;
 }
@@ -165,6 +167,15 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.font = "italic 15px Georgia, serif";
     c.fillStyle = '#d6eef5';
     c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(-150));
+  }
+  for (const d of o.dots ?? []) {
+    c.fillStyle = d.color;
+    c.strokeStyle = '#1b2219';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(X(d.x), Z(d.z), 5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
   }
   if (o.marker) {
     c.strokeStyle = '#ffd27a';
