@@ -177,6 +177,15 @@ const input = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b)
 function walk(dt: number) {
   const startX = player.x;
   const startZ = player.z;
+  if (chapter.drive.riding) {
+    const wheel = !chapter.locked;
+    chapter.drive.steer({
+      go: wheel ? Math.sign(input('KeyW', 'KeyS') + input('ArrowUp', 'ArrowDown')) : 0,
+      turn: wheel ? Math.sign(input('KeyA', 'KeyD') + input('ArrowLeft', 'ArrowRight')) : 0,
+      handbrake: keys.has('Space'), push: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    });
+    return;
+  }
   if (!chapter.locked && !chapter.auto) {
     const f = input('KeyW', 'KeyS') + input('ArrowUp', 'ArrowDown');
     const s = input('KeyD', 'KeyA');
@@ -212,6 +221,7 @@ const look = new THREE.Vector3();
 const back = new THREE.Vector3();
 let reach = distance;
 let lastFollowHeading = 0;
+let lookedAt = 0;
 let shownY = player.y;
 
 function updateCamera(dt: number) {
@@ -235,6 +245,12 @@ function updateCamera(dt: number) {
     const dh = Math.atan2(Math.sin(player.heading - lastFollowHeading), Math.cos(player.heading - lastFollowHeading));
     yaw += dh * 0.6;
   }
+  // behind the wheel it settles straight behind the vehicle, unless you are looking about
+  const driven = chapter.drive.riding;
+  if (driven) {
+    if (down) lookedAt = elapsed;
+    if (elapsed - lookedAt > 0.8) yaw += Math.atan2(Math.sin(player.heading - yaw), Math.cos(player.heading - yaw)) * (1 - Math.exp(-dt * Math.min(3, Math.abs(driven.body.v) * 0.5)));
+  }
   lastFollowHeading = player.heading;
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
   camDist += ((mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * 2));
@@ -245,7 +261,7 @@ function updateCamera(dt: number) {
   back.copy(eye).negate();
   const allowed = chapter.riding ? camDist : cameraReach(world, pivot, back, camDist);
   if (allowed < reach) reach = allowed; else reach += (allowed - reach) * (1 - Math.exp(-dt * 5));
-  me.root.visible = reach > 0.8;
+  me.root.visible = reach > 0.8 && driven?.kind !== 'car';
   camera.position.copy(pivot).addScaledVector(eye, -reach);
   const floor = world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.4;
   if (camera.position.y < Math.max(floor, 0.5)) camera.position.y = Math.max(floor, 0.5);
@@ -283,7 +299,9 @@ renderer.setAnimationLoop((now) => {
   const rise = player.y - shownY;
   shownY = chapter.riding || Math.abs(rise) > 1.6 ? player.y : shownY + rise * (1 - Math.exp(-dt * 14));
   me.root.position.set(player.x, shownY + chapter.seat, player.z);
-  me.root.rotation.y = player.heading;
+  me.root.rotation.set(0, player.heading, 0);
+  const saddle = chapter.drive.saddle;
+  if (saddle) { me.root.position.copy(saddle.pos); me.root.quaternion.copy(saddle.quat); }
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
   // the same light for the hour as on the farm

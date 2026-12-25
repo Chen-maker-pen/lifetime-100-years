@@ -1,0 +1,17 @@
+#drive {
+  position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: stretch; gap: 8px; pointer-events: auto; user-select: none;
+}
+#drive[hidden] { display: none; }
+#drive .speed {
+  min-width: 92px; padding: 6px 14px; border-radius: 12px; text-align: center;
+  background: #14211acc; border: 1px solid #ffffff2e; color: #fff6dc;
+}
+#drive .speed b { display: block; font: 700 26px/1.05 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#drive .speed small { font: 500 11px system-ui, sans-serif; color: #d8cfae; }
+#drive button {
+  min-width: 78px; padding: 7px 12px; border-radius: 12px; border: 1px solid #ffffff2e; background: #14211acc;
+  color: #fff6dc; font: 600 14px/1.3 system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif; cursor: pointer;
+}
+#drive button small { display: block; font-weight: 500; font-size: 11px; color: #d8cfae; }
+#drive button:hover, #drive button:focus-visible { background: #2b4636ee; outline: none; border-color: #ffd27a; }
