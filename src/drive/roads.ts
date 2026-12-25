@@ -59,6 +59,10 @@ function track(line: P3[], limit: number, lane: Lane | null): Track {
 
 const roadY = (x: number, z: number) => (Math.abs(z - BRIDGE.z) < 5 && x > BRIDGE.x0 && x < BRIDGE.x1 ? BRIDGE.y : groundHeight(x, z)) + 0.07;
 
+/** The riverside market's stalls stand across this lane: people on foot only. */
+const onFoot = (s: { a: P2; b: P2 }) => s.a.x === 86 && s.b.x === 86;
+const DRIVEN = STREETS.filter((s) => !onFoot(s));
+
 export interface RoadNet { lanes: Lane[]; junctions: Junction[]; }
 
 export function buildRoads(): RoadNet {
@@ -75,8 +79,8 @@ export function buildRoads(): RoadNet {
 
   // cut every street wherever another one ends on it or crosses it
   const roads: { line: P2[]; w: number; limit: number; country: boolean }[] = [];
-  const ends = [...STREETS.flatMap((s) => [s.a, s.b]), join];
-  for (const s of STREETS) {
+  const ends = [...DRIVEN.flatMap((s) => [s.a, s.b]), join];
+  for (const s of DRIVEN) {
     const L = dist(s.a, s.b);
     const ux = (s.b.x - s.a.x) / L;
     const uz = (s.b.z - s.a.z) / L;
@@ -85,7 +89,7 @@ export function buildRoads(): RoadNet {
       const t = (e.x - s.a.x) * ux + (e.z - s.a.z) * uz;
       if (t > 3 && t < L - 3 && Math.abs((e.x - s.a.x) * uz - (e.z - s.a.z) * ux) < 1.5) cuts.push(t);
     }
-    for (const o of STREETS) {
+    for (const o of DRIVEN) {
       const vx = o.b.x - o.a.x;
       const vz = o.b.z - o.a.z;
       const D = ux * vz - uz * vx;
