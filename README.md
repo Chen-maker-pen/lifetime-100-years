@@ -343,6 +343,25 @@ here is required and nothing closes the open world. Press **J** for the journal.
   (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.
   `tools/crowd.html` shows them up close.
 
+#### Shops
+
+Every shop, street cart and market stall in Mandalay is open, about 260 of them.
+Click one (or press **E** in front of it) and the character walks over; at the
+counter everything is a click: buy, eat there or take away, ask questions, ask
+for a lower price.
+
+- **Where they are.** `buildCity` returns `shops`, one entry for every sign, tower
+  shopfront and cart it builds, so shops follow the buildings if streets move.
+- **What they sell.** `src/shops/goods.ts` lists the goods and what each kind of
+  shop stocks; `keepers.ts` has who keeps them and what they say. Plain data.
+- **What it is for.** Food and drink give a faster step for some hours. Clothes,
+  sandals, watches, glasses, chains and the Shan bag are worn (`worn.ts`). Other
+  things are gifts for people you talk to (once a day each), offerings for the
+  monks at dawn, a radio to listen to or a bus ticket. Gold shops buy gold back at
+  95%. Bought things show in the bag (**B**) with a button to use them, and are
+  saved with the rest of `src/living/state.ts`.
+- `src/trip/path.ts` finds the way on foot round parked motorbikes.
+
 #### Sound
 
 One audio system (`src/audio/`) serves the whole game. Its sounds and songs are

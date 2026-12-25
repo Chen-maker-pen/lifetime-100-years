@@ -3,7 +3,7 @@ import {
   BANK_Y, BUS_ROUTE, dist, groundHeight, segDistance, SPOT, STREETS, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, WALK_GHAT_TO_SCALE, type P2,
 } from '../trip/layout';
 import { TOWERS } from '../open/towers';
-import { BOARDS, BOXES, boxSignUv, createAtlas, glassFor, hasGlassFront, shutterUv, signUv, wallUv } from './atlas';
+import { BOARDS, BOXES, boxSignUv, createAtlas, glassFor, hasGlassFront, signUv, wallUv } from './atlas';
 import { kept, lakeDepth } from '../mandalay/places';
 import { buildHouse, type HouseStyle, type Lot, type SheetKind } from './house';
 import { at, frame, rgb, rng, Scatter, shade, Sheets, WHITE } from './mesh';
@@ -18,6 +18,22 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number; h?: numb
 
 /** Pavement: how wide, how high, and what each strip of it is for (metres from the kerb). */
 export const PAVE = { width: 3.2, height: 0.15, props: 1.5, walk: 2.05 };
+
+/** Somewhere to buy things: a shop on a street, a shop under a tower, or a cart at the kerb. */
+export interface Shopfront {
+  id: string;
+  kind: 'shop' | 'cart' | 'betel';
+  /** Which of BOARDS hangs over it; for a cart, which one it is. */
+  board: number;
+  /** The middle of the front, how high the ground is there, and the way it faces (0 = +z). */
+  x: number; y: number; z: number; angle: number;
+  /** Half its width, for pointing at. */
+  half: number;
+  /** Where the keeper stands, facing the customer. */
+  keeper: P2 & { y: number };
+  /** Where the customer stands. */
+  front: P2;
+}
 
 export interface CityOptions {
   /** Ground already taken: the palace, the market, the towers. */
@@ -205,7 +221,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     raw: ['#ffffff', '#e8e0d4', '#d9d2c6'],
   };
   const lot = (x: number, z: number, angle: number, w: number, d: number, k: number, style: HouseStyle, boards: number[]): Lot => ({
-    x, y: BANK_Y, z, angle, w, d, k, style, color: pick(palettes[style]), boards, front: boards.length > 0, strip: null, t: 0,
+    x, y: BANK_Y, z, angle, w, d, k, style, color: pick(palettes[style]), boards, front: boards.length > 0, strip: null, t: 0, units: [],
   });
   // the shops the story names, where they always stood
   for (const [x, z, a, board, k] of [[SPOT.teaShop.x, SPOT.teaShop.z - 3, Math.PI, 0, 2], [142, -3, 0, 1, 2], [132, -3, 0, 2, 3]] as const) {
@@ -277,6 +293,14 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
   }
 
   const tops = lots.map((l) => buildHouse(l, sheets, prop, r));
+  const shops: Shopfront[] = [];
+  const shopAt = (f: ReturnType<typeof frame>, angle: number, u: Lot['units'][number]) => {
+    const k = at(f, u.keeper.x, u.keeper.z), c = at(f, u.x, 0);
+    // close to whoever serves, but out on the pavement
+    const front = at(f, u.keeper.x + (u.open ? 0 : 0.35), 1.2);
+    shops.push({ id: `shop-${shops.length}`, kind: 'shop', board: u.board, x: c.x, y: f.y, z: c.z, angle, half: u.w / 2, keeper: { ...k, y: f.y + u.keeper.y }, front });
+  };
+  for (const l of lots) for (const u of l.units) shopAt(frame(l.x, l.y, l.z, l.angle), l.angle, u);
   lots.forEach((l, i) => {
     const q = built[i];
     o.colliders.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2, h: tops[i] });
@@ -422,6 +446,14 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     }
     if (last >= first) { st.take(first - 0.8, last + 0.8); solid(st, first - 0.7, last + 0.7, 0.15, 1.5, 1); }
   };
+  /** A cart that is a business of its own, with its seller beside it. */
+  const cart = (st: Strip, kind: 'foodCart' | 'betelStand', t: number, half: number, off: number, color: string, depth?: number) => {
+    if (!single(st, kind, t, half, off, color, Math.PI, depth)) return false;
+    const c = st.at(t, off), k = st.at(t + half + 0.22, off + 0.1), front = st.at(t, 2);
+    const n = shops.length;
+    shops.push({ id: `cart-${n}`, kind: kind === 'foodCart' ? 'cart' : 'betel', board: n, x: c.x, y: TOP, z: c.z, angle: st.angle + Math.PI, half: 0.9, keeper: { ...k, y: TOP }, front });
+    return true;
+  };
   const teaCorner = (st: Strip, t0: number, t1: number) => {
     for (let t = t0 + 1; t < t1 - 0.8; t += 1.95) {
       if (!room(st, t - 0.9, t + 0.9)) continue;
@@ -459,9 +491,9 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
       continue;
     }
     const v = r();
-    if (v < 0.1) single(st, 'betelStand', l.t + (r() - 0.5) * 2, 0.6, 0.8, pick(['#2f7a4c', '#b8322a', '#d8a63a']), Math.PI);
+    if (v < 0.1) cart(st, 'betelStand', l.t + (r() - 0.5) * 2, 0.6, 0.8, pick(['#2f7a4c', '#b8322a', '#d8a63a']));
     else if (v < 0.16) single(st, 'waterPots', l.t, 0.8, 0.7, '#ffffff', Math.PI);
-    else if (v < 0.24 && single(st, 'foodCart', t0 + 1.2, 0.95, 0.72, pick(['#c23a2e', '#2f6aa8', '#e0a63a']), Math.PI, 0.5)) prop('umbrella', st.at(t0 + 2.4, 0.5), TOP, 0, pick(plastics));
+    else if (v < 0.24 && cart(st, 'foodCart', t0 + 1.2, 0.95, 0.72, pick(['#c23a2e', '#2f6aa8', '#e0a63a']), 0.5)) prop('umbrella', st.at(t0 + 2.4, 0.5), TOP, 0, pick(plastics));
     if (r() < 0.12) single(st, 'bin', t1 - 0.3, 0.35, 0.5, pick(['#2f7a4c', '#3a6a9a', '#7a7d7f']));
     if (v > 0.16) bikes(st, t0 + r() * 0.8, v > 0.45 ? t1 : l.t + r() * l.w * 0.3);
     if (r() < 0.035) prop('dog', st.at(l.t, 2.5), TOP, r() * 6, pick(['#b98a5a', '#d8c4a0', '#7a5a3c', '#e8e0d0']), 1);
@@ -471,8 +503,8 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
   for (const st of strips) for (let t = 4; t < st.L - 6; t += 7 + r() * 9) {
     const v = r();
     if (v < 0.5) bikes(st, t, t + 3 + r() * 4);
-    else if (v < 0.66) single(st, 'foodCart', t, 0.95, 0.72, pick(['#c23a2e', '#2f6aa8', '#e0a63a', '#3f8a5a']), Math.PI, 0.5);
-    else if (v < 0.76) single(st, 'betelStand', t, 0.6, 0.8, pick(['#2f7a4c', '#b8322a', '#d8a63a']), Math.PI);
+    else if (v < 0.66) cart(st, 'foodCart', t, 0.95, 0.72, pick(['#c23a2e', '#2f6aa8', '#e0a63a', '#3f8a5a']), 0.5);
+    else if (v < 0.76) cart(st, 'betelStand', t, 0.6, 0.8, pick(['#2f7a4c', '#b8322a', '#d8a63a']));
     else for (let k = 0; k < 3; k++) single(st, 'pot', t + k * 0.9, 0.3, 0.5, pick(['#b05a36', '#e9e4d8', '#8a8f8a']), r(), 0.25);
   }
 
@@ -525,7 +557,8 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
       const x = -across / 2 + 0.3 + uw * (i + 0.5);
       if (side === t.face && Math.abs(x) < uw * 0.6) continue; // the lobby door
       const b = pick(glazed);
-      sheets.get('shop', f.x, f.z).panel(f, x - uw / 2 + 0.1, 0.27, 0, uw - 0.2, 2.85, r() < 0.88 ? glassFor(BOARDS[b].shop) : shutterUv(Math.floor(r() * 8)));
+      sheets.get('shop', f.x, f.z).panel(f, x - uw / 2 + 0.1, 0.27, 0, uw - 0.2, 2.85, glassFor(BOARDS[b].shop));
+      shopAt(f, a, { board: b, x, w: uw - 0.2, open: false, keeper: { x: x - uw / 2 + 0.9, z: 0.55, y: 0.15 } });
       const bh = Math.min(1, (uw - 0.3) / 4.67);
       sheets.get('plain', f.x, f.z).box(f, x, 3.2, 0.06, bh * 4.67, bh, 0.14, rgb('#6c7073'), 'b');
       sheets.get('sign', f.x, f.z).panel(f, x - bh * 2.335, 3.2, 0.135, bh * 4.67, bh, signUv(b));
@@ -605,6 +638,8 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
   const dry = { pave: mats.pave.color.clone(), yard: yard.color.clone() };
   let shown = 0;
   return {
+    /** Everywhere in town that sells something. */
+    shops,
     /** Pavement height at a point, or null off the pavement. */
     kerb,
     /** Street lamp heads, over the carriageway. */
