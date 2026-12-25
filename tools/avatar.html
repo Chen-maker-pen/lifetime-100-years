@@ -41,7 +41,7 @@ camera.lookAt(fx, focusY, 0);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const v = Number(params.get('walk') ?? 0); for (const a of avatars) a.update(dt, dt * v, v, false);
+  const v = Number(params.get('walk') ?? 0); for (const a of avatars) a.update(dt, dt * v, v, false); if (now > 2500 && avatars.every((a) => a.model)) window.__ready = true;
   renderer.render(scene, camera);
 });
 </script></body></html>

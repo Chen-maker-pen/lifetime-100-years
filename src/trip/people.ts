@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SKIN_MID, WEAVE_MID } from '../thazin/avatar';
+import { modelLoader } from '../thazin/villager';
 
 // Still townsfolk and villagers, instanced: one posed figure (longyi, shirt
 // with sleeves, bare forearms, sandals, a head with hair) in a standing and
-// a sitting version, coloured per person. Five draw calls for any crowd.
+// a sitting version, coloured per person. A handful of draw calls for any crowd.
 
 export interface Figure { x: number; y: number; z: number; heading: number; sit?: boolean; hat?: boolean; woman?: boolean; }
 
@@ -73,37 +74,55 @@ const LONGYIS = ['#3e4f3a', '#4a3a5a', '#5a4632', '#2f3f5a', '#6a2a3a', '#7a2a4a
 const SKINS = ['#a8734f', '#9a6644', '#b98560', '#8f5e3e', '#b07a55', '#c4916a'];
 const HAIRS = ['#14110e', '#1d1712', '#2a2420', '#8c8a84'];
 
-/** The Blender-made still figures (tools/blender/build_villagers.py --crowd), merged by colour slot. */
-interface Baked { shirt: THREE.BufferGeometry; cloth: THREE.BufferGeometry; skin: THREE.BufferGeometry; hair: THREE.BufferGeometry; top: number }
+/**
+ * The Blender-made still figures (tools/blender/build_villagers.py --crowd):
+ * the villagers' own bodies and clothes, posed, with fewer triangles. Each has
+ * two different men or women to draw from.
+ */
+type Slot = 'shirt' | 'cloth' | 'skin' | 'hair' | 'eyes' | 'hat';
+interface Baked { slots: Partial<Record<Slot, { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }>> }
+const PEOPLE = { man: ['man', 'farmer'], woman: ['woman', 'auntie'] } as const;
+const SLOTS: [string, Slot][] = [['Body', 'skin'], ['Shirt', 'shirt'], ['Longyi', 'cloth'], ['Hair', 'hair'], ['Eyes', 'eyes'], ['Hat', 'hat']];
 const baked = new Map<string, Promise<Baked | null>>();
-function loadBaked(sit: boolean, woman: boolean) {
-  const key = `${sit ? 'sit' : 'stand'}-${woman ? 'woman' : 'man'}`;
+
+/** Packed (quantized) attributes as plain floats, so that they can be moved about. */
+function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const out = new Float32Array(a.count * a.itemSize);
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+  return new THREE.BufferAttribute(out, a.itemSize);
+}
+
+function loadBaked(key: string) {
   let p = baked.get(key);
   if (!p) {
     const base = (import.meta.env.BASE_URL ?? '/').replace(/\/?$/, '/');
-    p = new GLTFLoader().loadAsync(`${base}models/crowd-${key}.glb`).then((gltf) => {
-      const slots: Record<'shirt' | 'cloth' | 'skin' | 'hair', THREE.BufferGeometry[]> = { shirt: [], cloth: [], skin: [], hair: [] };
+    p = modelLoader().loadAsync(`${base}models/crowd-${key}.glb`).then((gltf) => {
+      const slots: Baked['slots'] = {};
       gltf.scene.rotation.y = Math.PI; // modelled facing +z; a figure faces -z
       gltf.scene.updateMatrixWorld(true);
+      let low = Infinity;
       gltf.scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
+        const slot = SLOTS.find(([n]) => m.name.startsWith(n))?.[1];
+        if (!m.isMesh || !slot) return;
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', m.geometry.getAttribute('position'));
-        g.setAttribute('normal', m.geometry.getAttribute('normal'));
+        for (const name of ['position', 'normal', 'uv', 'color']) {
+          const at = m.geometry.getAttribute(name);
+          if (at) g.setAttribute(name, floats(at));
+        }
         g.setIndex(m.geometry.getIndex());
         g.applyMatrix4(m.matrixWorld);
-        const n = m.name;
-        (n.startsWith('Body') ? slots.skin : n.startsWith('Shirt') ? slots.shirt : n.startsWith('Longyi') ? slots.cloth : slots.hair).push(g);
+        g.computeBoundingBox();
+        low = Math.min(low, g.boundingBox!.min.y);
+        const material = m.material as THREE.MeshStandardMaterial;
+        if (material.side === THREE.DoubleSide) material.shadowSide = THREE.BackSide;
+        if (slot === 'skin') material.color.setScalar(1 / SKIN_MID);
+        if (slot === 'cloth') material.color.setScalar(1 / WEAVE_MID);
+        if (slot === 'hair') { material.transparent = false; material.depthWrite = true; material.alphaTest = 0.45; }
+        slots[slot] = { geometry: g, material };
       });
-      const merged = {
-        shirt: mergeGeometries(slots.shirt)!, cloth: mergeGeometries(slots.cloth)!,
-        skin: mergeGeometries(slots.skin)!, hair: mergeGeometries(slots.hair)!,
-      };
-      const box = new THREE.Box3();
-      for (const g of Object.values(merged)) { g.computeBoundingBox(); box.union(g.boundingBox!); }
-      for (const g of Object.values(merged)) g.translate(0, -box.min.y, 0);
-      return { ...merged, top: box.max.y - box.min.y };
+      for (const s of Object.values(slots)) s.geometry.translate(0, -low, 0);
+      return { slots };
     }).catch((e) => { console.warn('crowd model', key, e); return null; });
     baked.set(key, p);
   }
@@ -112,68 +131,61 @@ function loadBaked(sit: boolean, woman: boolean) {
 
 export function makePeople(figures: Figure[]) {
   const group = new THREE.Group();
-  const shirtM = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const clothM = new THREE.MeshStandardMaterial({ roughness: 0.8 });
-  const skinM = new THREE.MeshStandardMaterial({ roughness: 0.55 });
-  const hairM = new THREE.MeshStandardMaterial({ roughness: 0.6 });
-  const hatM = new THREE.MeshStandardMaterial({ color: '#d8c38e', roughness: 0.9, side: THREE.DoubleSide });
-  const kinds = new Map<string, Figure[]>();
-  for (const f of figures) {
-    const key = `${f.sit ? 1 : 0}${f.woman ? 1 : 0}`;
-    kinds.set(key, [...(kinds.get(key) ?? []), f]);
-  }
+  const plain = {
+    shirt: new THREE.MeshStandardMaterial({ roughness: 0.85 }),
+    cloth: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
+    skin: new THREE.MeshStandardMaterial({ roughness: 0.55 }),
+    hair: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
+    hat: new THREE.MeshStandardMaterial({ color: '#d8c38e', roughness: 0.9, side: THREE.DoubleSide }),
+  };
   let seed = 4242;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const hatGeo = new THREE.ConeGeometry(0.3, 0.17, 18, 1, true).translate(0, 0.085, 0);
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
+  const kinds = new Map<string, Figure[]>();
+  for (const f of figures) {
+    const key = `${f.sit ? 'sit' : 'stand'}-${pick(PEOPLE[f.woman ? 'woman' : 'man'])}`;
+    kinds.set(key, [...(kinds.get(key) ?? []), f]);
+  }
   for (const [key, list] of kinds) {
-    const sit = key[0] === '1';
-    const woman = key[1] === '1';
-    const p = parts(sit, woman);
-    const mats = [shirtM, clothM, skinM, hairM];
-    const place: THREE.Matrix4[] = [];
-    const colours: THREE.Color[][] = [];
-    const scales: number[] = [];
-    list.forEach((f) => {
-      const s = (f.woman ? 0.94 : 1) * (0.94 + rnd() * 0.1);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.heading);
-      place.push(new THREE.Matrix4().compose(new THREE.Vector3(f.x, f.y, f.z), q.clone(), new THREE.Vector3(s, s, s)));
-      scales.push(s);
-      colours.push([
-        new THREE.Color(SHIRTS[Math.floor(rnd() * SHIRTS.length)]), new THREE.Color(LONGYIS[Math.floor(rnd() * LONGYIS.length)]),
-        new THREE.Color(SKINS[Math.floor(rnd() * SKINS.length)]), new THREE.Color(HAIRS[rnd() < 0.15 ? 3 : Math.floor(rnd() * 3)]),
-      ]);
+    const everyone = list.map((f) => {
+      const s = 0.96 + rnd() * 0.08;
+      return {
+        hat: !!f.hat,
+        place: new THREE.Matrix4().compose(new THREE.Vector3(f.x, f.y, f.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.heading), new THREE.Vector3(s, s, s)),
+        colour: {
+          shirt: new THREE.Color(pick(SHIRTS)), cloth: new THREE.Color(pick(LONGYIS)), skin: new THREE.Color(pick(SKINS)),
+          hair: new THREE.Color(rnd() < 0.15 ? HAIRS[3] : pick(HAIRS.slice(0, 3))),
+        } as Partial<Record<Slot, THREE.Color>>,
+      };
     });
-    const hatted = list.map((f, i) => (f.hat ? i : -1)).filter((i) => i >= 0);
     let shown: THREE.InstancedMesh[] = [];
-    const show = (geos: THREE.BufferGeometry[], top: number) => {
+    const show = (slots: Partial<Record<Slot, { geometry: THREE.BufferGeometry; material: THREE.Material }>>, tintHair: boolean) => {
       for (const m of shown) { group.remove(m); m.dispose(); }
-      shown = geos.map((g, k) => {
-        const m = new THREE.InstancedMesh(g, mats[k], list.length);
-        place.forEach((mx, i) => { m.setMatrixAt(i, mx); m.setColorAt(i, colours[i][k]); });
-        m.castShadow = true;
+      shown = [];
+      for (const [slot, { geometry, material }] of Object.entries(slots) as [Slot, { geometry: THREE.BufferGeometry; material: THREE.Material }][]) {
+        const who = slot === 'hat' ? everyone.filter((p) => p.hat) : everyone;
+        if (!who.length) continue;
+        const m = new THREE.InstancedMesh(geometry, material, who.length);
+        who.forEach((p, i) => {
+          m.setMatrixAt(i, p.place);
+          const c = p.colour[slot];
+          if (c && (slot !== 'hair' || tintHair)) m.setColorAt(i, c);
+        });
+        m.castShadow = slot !== 'eyes';
         m.receiveShadow = true;
         group.add(m);
-        return m;
-      });
-      if (hatted.length) {
-        // the conical palm-leaf hat (ခမောက်)
-        const hat = new THREE.InstancedMesh(hatGeo, hatM, hatted.length);
-        const pos = new THREE.Vector3();
-        hatted.forEach((i, n) => {
-          place[i].decompose(pos, q, new THREE.Vector3());
-          const s = scales[i];
-          hat.setMatrixAt(n, m4.compose(pos.clone().setY(pos.y + top * s - 0.06), q, new THREE.Vector3(s, s, s)));
-        });
-        hat.castShadow = true;
-        group.add(hat);
-        shown.push(hat);
+        shown.push(m);
       }
     };
-    show([p.shirt, p.cloth, p.skin, p.hair], p.top);
-    // swap in the rigged villagers' still copies once they have loaded
-    loadBaked(sit, woman).then((b) => { if (b) show([b.shirt, b.cloth, b.skin, b.hair], b.top); });
+    // simple figures until the villagers' still copies have loaded
+    const p = parts(key.startsWith('sit'), PEOPLE.woman.some((n) => key.endsWith(n)));
+    show({
+      shirt: { geometry: p.shirt, material: plain.shirt }, cloth: { geometry: p.cloth, material: plain.cloth },
+      skin: { geometry: p.skin, material: plain.skin }, hair: { geometry: p.hair, material: plain.hair },
+      // the conical palm-leaf hat (ခမောက်)
+      hat: { geometry: new THREE.ConeGeometry(0.3, 0.17, 18, 1, true).translate(0, p.top + 0.025, 0), material: plain.hat },
+    }, true);
+    loadBaked(key).then((b) => { if (b) show(b.slots, false); });
   }
   return group;
 }

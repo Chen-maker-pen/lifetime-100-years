@@ -16,6 +16,14 @@ const SHIN = LEG - THIGH;
 const HIP_Y = 0.9;
 const UPPER_ARM = 0.29;
 const FOREARM = 0.25;
+/** How far resting arms stand off the body (ARM_OUT in tools/blender/build_villagers.py). */
+const ARM_REST = 0.15;
+/** Upper eyelid travel of a blink, radians. */
+const LID = 0.55;
+/** The models' skin maps are stored as skin / mean skin times this (SKIN_MID in tools/blender/textures.py). */
+export const SKIN_MID = 0.5;
+/** The longyi weaves are stored at half brightness, so light threads can be lighter than the cloth's colour. */
+export const WEAVE_MID = 0.5;
 
 /** A warm mid-brown, as people in the Dry Zone are. */
 export const SKIN = '#b07a55';
@@ -26,6 +34,7 @@ export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 
 export interface Look {
   /** 'farmer' wears the conical hat by default; both wear a shirt and longyi. */
   outfit?: 'farmer' | 'longyi';
+  /** Default: one of a few complexions, by the clothes' colours. */
   skin?: string;
   shirt?: string;
   longyi?: string;
@@ -35,8 +44,25 @@ export interface Look {
   /** Grey hair and a slight stoop. */
   old?: boolean;
   build?: number;
-  /** Which rigged body to wear (default: elder when old, else man); false keeps the built-in figure. */
+  /** Which rigged body to wear (default: elder when old, else one of the two men, by the clothes' colours); false keeps the built-in figure. */
   model?: ModelName | false;
+}
+
+/** Complexions of the Dry Zone, from field-brown to fair. */
+const TONES = ['#b07a55', '#9c6846', '#a87250', '#bb8660', '#8e5c3d'];
+
+/** A number from the clothes, so the same clothes always give the same person and nobody changes face between chapters. */
+function identity(look: Look) {
+  let h = 7;
+  for (const c of `${look.shirt}${look.longyi}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+function pickModel(look: Look): ModelName {
+  if (look.model === 'woman' && look.old) return 'grandmother';
+  if (look.model) return look.model;
+  if (look.old) return 'elder';
+  return identity(look) % 5 < 3 ? 'farmer' : 'man';
 }
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; phase: number; }
@@ -226,7 +252,9 @@ export class Avatar {
   model: THREE.Object3D | null = null;
   private retarget: Retarget | null = null;
   private builtIn: THREE.Mesh[] = [];
-  private hatParts: THREE.Mesh[] = [];
+  private lids: { angle: number }[] = [];
+  private life = Math.random() * 100;
+  private nextBlink = 1 + Math.random() * 4;
 
   constructor(look: Look = {}) {
     const outfit = look.outfit ?? 'farmer';
@@ -300,7 +328,6 @@ export class Avatar {
     part(new THREE.BoxGeometry(0.034, 0.006, 0.01), lip, h, 0, 0.004, -0.093);
     // short hair
     part(new THREE.SphereGeometry(0.104, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, h, 0, 0.075, 0.018, 0.92, 1.05, 1.0);
-    const beforeHat = this.builtIn.length;
     if (look.hat ?? outfit === 'farmer') {
       // conical woven bamboo hat, tied under the chin
       shared.hat ??= weaveTexture();
@@ -315,13 +342,12 @@ export class Avatar {
         tie.rotation.z = side * 0.35;
       }
     }
-    this.hatParts = this.builtIn.slice(beforeHat);
 
     // Arms: shoulder → upper arm → elbow → forearm → hand
     for (const side of [-1, 1]) {
       const shoulder = new THREE.Group();
       shoulder.position.set(0.178 * side * build, 1.425 + y0, 0.005);
-      shoulder.rotation.z = side * 0.1;
+      shoulder.rotation.z = side * ARM_REST;
       u.add(shoulder);
       part(ball(0.049 * build, 20, 16), armMat, shoulder, 0.002 * side, -0.03, 0, 0.92, 1.15, 0.95); // deltoid
       part(limb(UPPER_ARM, [0.048, 0.046, 0.047, 0.045, 0.04, 0.036].map((r) => r * build)), armMat, shoulder, 0, -0.01, 0);
@@ -381,7 +407,7 @@ export class Avatar {
       for (let t = 0; t < 4; t++) part(ball(0.011, 6, 4), skin, ankle, (t - 1.5) * 0.015 * side, -0.035, -0.125 + Math.abs(t - 1) * 0.004);
       this.legs.push({ hip, knee, ankle, phase: side < 0 ? 0 : 0.5 });
     }
-    const model = look.model === false ? null : look.model ?? (look.old ? 'elder' : 'man');
+    const model = look.model === false ? null : pickModel(look);
     if (model) {
       const rest = this.restPose();
       whenVillager(model, (copy) => this.dress(copy, look, rest));
@@ -408,9 +434,11 @@ export class Avatar {
 
   /** Puts on the rigged body: hides the built-in figure, recolours the clothes, binds the bones to the joints. */
   private dress(model: THREE.Object3D, look: Look, rest: Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>) {
-    const skinTone = new THREE.Color(look.skin ?? SKIN);
+    const skinTone = new THREE.Color(look.skin ?? TONES[(identity(look) >>> 3) % TONES.length]);
+    const hatted = look.hat ?? (look.outfit ?? 'farmer') === 'farmer';
     model.rotation.y = Math.PI; // the model faces +z, the villager -z
-    const box = new THREE.Box3().setFromObject(model);
+    const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles
+    const box = new THREE.Box3().setFromObject(feet);
     model.position.y = -box.min.y - 0.01;
     model.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -423,12 +451,23 @@ export class Avatar {
       const name = m.name.replace(/_\d+$/, '');
       // double-sided cloth would shadow itself in stripes; cast from the back faces only
       if (mat.side === THREE.DoubleSide) mat.shadowSide = THREE.BackSide;
-      if (name.startsWith('Body')) mat.color.copy(skinTone);
+      if (name.startsWith('Body')) mat.color.copy(skinTone).multiplyScalar(1 / SKIN_MID);
       if (name.startsWith('Shirt')) mat.color.set(look.shirt ?? '#e7dcc4');
       if (name.startsWith('Jacket')) mat.color.set(look.jacket ?? '#b49a6c');
-      if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f');
-      if (name.startsWith('Shorts')) m.visible = false;
-      if ((name.startsWith('Hair') || name.startsWith('Bun') || name.startsWith('Brows')) && look.old) mat.color.set(name.startsWith('Brows') ? '#77736c' : '#a29e96');
+      if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f').multiplyScalar(1 / WEAVE_MID);
+if (name.startsWith('Hat')) m.visible = !!hatted;
+      if (name.startsWith('Hair')) {
+        // strands are cut out of the card, not blended, so they sort and cast shadows correctly
+        mat.transparent = false;
+        mat.alphaTest = 0.45;
+        mat.depthWrite = true;
+      }
+      if (name.startsWith('Brows') || name.startsWith('Lashes')) {
+        mat.depthWrite = false;
+        m.castShadow = false;
+        m.renderOrder = 1;
+      }
+      if (name.startsWith('Eyes')) mat.envMapIntensity = 1.4;
     });
     this.body.add(model);
     this.body.updateMatrixWorld(true);
@@ -465,21 +504,34 @@ export class Avatar {
       bone.add(h);
       return h;
     };
+    // anything put on the head (a flower) follows the rigged head
     const head = holder('head', this.head);
-    if (head) {
-      head.position.set(0, 0, 0);
-      const hatGroup = new THREE.Group();
-      hatGroup.position.set(0, -0.015, -0.015);
-      head.add(hatGroup);
-      for (const m of this.hatParts) { m.visible = true; hatGroup.add(m); }
-    }
+    if (head) for (const o of this.head.children.filter((c) => !this.builtIn.includes(c as THREE.Mesh))) head.add(o);
     for (const a of this.arms) {
       const grip = a.side === 1 ? this.hand : this.leftHand;
       const h = holder(`wrist${side(a.side)}`, a.wrist);
       if (h) h.add(grip);
     }
     this.model = model;
+    this.lids = ['orbicularis03L', 'orbicularis03R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.retarget.sync();
+  }
+
+  /** Breathing, a wandering gaze and blinking: small, but a face without them is a mask. */
+  private alive(dt: number) {
+    this.life += dt;
+    const t = this.life;
+    const still = 1 - this.blend * 0.7;
+    this.upper.rotation.x += Math.sin(t * 1.7) * 0.007 * still;
+    for (const a of this.arms) a.shoulder.rotation.z += a.side * Math.sin(t * 1.7 + 0.4) * 0.006;
+    if (this.work === 'none') {
+      this.head.rotation.y = (Math.sin(t * 0.31) * Math.sin(t * 0.17 + 1) * 0.3 + Math.sin(t * 0.83) * 0.03) * still;
+      this.head.rotation.x += Math.sin(t * 0.43 + 2) * 0.035 * still;
+    } else this.head.rotation.y *= 0.9;
+    this.nextBlink -= dt;
+    const closing = this.nextBlink < 0 ? Math.sin(Math.min(1, -this.nextBlink / 0.16) * Math.PI) : 0;
+    if (this.nextBlink < -0.16) this.nextBlink = 1.5 + Math.random() * 4.5;
+    for (const l of this.lids) l.angle = LID * closing;
   }
 
   /**
@@ -532,6 +584,7 @@ export class Avatar {
     this.body.position.y = this.bob;
     this.body.rotation.x = -0.04 * this.blend * Math.min(1, speed / 2);
     this.pose(dt);
+    this.alive(dt);
     if (this.retarget) {
       this.root.updateMatrixWorld(true);
       this.retarget.sync();
@@ -573,8 +626,8 @@ export class Avatar {
     const hang = this.bend * 0.95;
     left.shoulder.rotation.x = left.shoulder.rotation.x * (1 - this.bend) + hang;
     right.shoulder.rotation.x = right.shoulder.rotation.x * (1 - this.bend) + hang;
-    right.shoulder.rotation.z = 0.1;
-    left.shoulder.rotation.z = -0.1;
+    right.shoulder.rotation.z = ARM_REST;
+    left.shoulder.rotation.z = -ARM_REST;
     if (w === 'bend') {
       // left hand holds the seedling bunch, right hand pushes hills into the mud
       left.shoulder.rotation.x += 0.25;
@@ -586,7 +639,7 @@ export class Avatar {
       left.elbow.rotation.x = 0.5;
       right.shoulder.rotation.x += 0.2 + Math.sin(t * 3.2 + 1.2) * 0.4;
       right.elbow.rotation.x = 0.4 + Math.max(0, Math.sin(t * 3.2)) * 0.6;
-      right.shoulder.rotation.z = 0.1 + Math.max(0, Math.sin(t * 3.2)) * 0.35;
+      right.shoulder.rotation.z = ARM_REST + Math.max(0, Math.sin(t * 3.2)) * 0.35;
     } else if (w === 'pour') {
       // a pot held in both hands, tipped over the row
       set(left, 0.95, 0.9);
@@ -624,7 +677,7 @@ export class Avatar {
       if (this.hold === 'pole') set(right, 0.55, 1.9, b);
       else if (this.hold === 'shoulder') {
         set(right, 2.55, 1.0, b);
-        right.shoulder.rotation.z = 0.1 + 0.25 * b;
+        right.shoulder.rotation.z = ARM_REST + 0.25 * b;
       } else if (this.hold === 'both') {
         set(left, 0.75, 0.85, b);
         set(right, 0.75, 0.85, b);

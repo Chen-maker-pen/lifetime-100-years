@@ -1,23 +1,29 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // The rigged villager models built in Blender from the CC0 MakeHuman body
-// (tools/blender/build_villagers.py). They load in the background; every
-// Avatar made before or after that is dressed in one as soon as it arrives.
+// (tools/blender/build_villagers.py). Each loads in the background the first
+// time somebody needs it; every Avatar is dressed in its model as soon as it
+// arrives.
 
-export type ModelName = 'man' | 'woman' | 'elder';
+export type ModelName = 'man' | 'farmer' | 'elder' | 'woman' | 'auntie' | 'grandmother';
 
 const templates = new Map<ModelName, THREE.Object3D>();
 const waiting = new Set<(name: ModelName, scene: THREE.Object3D) => void>();
-let started = false;
+const started = new Set<ModelName>();
 
-export function loadVillagers() {
-  if (started) return;
-  started = true;
-  const loader = new GLTFLoader();
+/** Loads GLBs packed with meshopt (tools/blender/build_villagers.py). */
+export const modelLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+/** Starts loading the given models, or all of them. */
+export function loadVillagers(names: ModelName[] = ['man', 'farmer', 'elder', 'woman', 'auntie', 'grandmother']) {
+  const loader = modelLoader();
   const base = (import.meta.env.BASE_URL ?? '/').replace(/\/?$/, '/');
-  for (const name of ['man', 'woman', 'elder'] as ModelName[]) {
+  for (const name of names) {
+    if (started.has(name)) continue;
+    started.add(name);
     loader.load(`${base}models/villager-${name}.glb`, (gltf) => {
       templates.set(name, gltf.scene);
       for (const f of waiting) f(name, gltf.scene);
@@ -27,7 +33,7 @@ export function loadVillagers() {
 
 /** Calls back with a fresh copy of the model, now or when it has loaded. */
 export function whenVillager(name: ModelName, ready: (copy: THREE.Object3D) => void) {
-  loadVillagers();
+  loadVillagers([name]);
   const have = templates.get(name);
   if (have) { ready(SkeletonUtils.clone(have)); return () => {}; }
   const f = (n: ModelName, scene: THREE.Object3D) => {
@@ -112,6 +118,20 @@ export class Retarget {
     }
   }
 
+  /** Extra turns on top of the rest pose, about the model's own left-right axis: eyelids. */
+  readonly nod = new Map<THREE.Bone, { angle: number; axis: THREE.Vector3 }>();
+
+  /** Lets a bone be turned about the body's x axis from outside (see nod). */
+  addNod(name: string) {
+    const bone = this.order.find((b) => b.name === name);
+    if (!bone) return null;
+    this.body.updateMatrixWorld(true);
+    const q = bone.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.body.getWorldQuaternion(new THREE.Quaternion()));
+    const entry = { angle: 0, axis: new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize() };
+    this.nod.set(bone, entry);
+    return entry;
+  }
+
   /** Poses the bones; call after the driver has moved this frame. */
   sync() {
     const bodyInv = this.body.getWorldQuaternion(_q2).invert().clone();
@@ -128,7 +148,11 @@ export class Retarget {
       const parentQ = parent?.isBone ? this.bodyQ.get(parent)! : this.topParentQ.get(b)!;
       const w = want.get(b);
       if (w) b.quaternion.copy(parentQ).invert().multiply(w);
-      else b.quaternion.copy(this.restLocal.get(b)!);
+      else {
+        b.quaternion.copy(this.restLocal.get(b)!);
+        const n = this.nod.get(b);
+        if (n?.angle) b.quaternion.multiply(_q.setFromAxisAngle(n.axis, n.angle));
+      }
       this.bodyQ.set(b, parentQ.clone().multiply(b.quaternion));
     }
   }
