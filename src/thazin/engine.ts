@@ -505,11 +505,11 @@ export function runThazin(options: EngineOptions = {}) {
     updateGate(dt);
     updateCamera(dt);
     focus.set(player.x, player.y, player.z);
-    sound.update(dt);
     extension?.update(dt, elapsed);
     if (lawnSeen !== lawnVersion.n) { lawnSeen = lawnVersion.n; atmosphere.grass.replant(); }
     sky.sheltered = homeField.room(player.x, player.y + 1, player.z) ? 1 : 0;
     atmosphere.update(dt, elapsed, focus, minutes);
+    sound.village(dt, { x: player.x, y: player.y, z: player.z, yaw });
     if (solo) hud.tick(dt);
     hud.render(player.x, player.z, yaw);
     updatePrompt();

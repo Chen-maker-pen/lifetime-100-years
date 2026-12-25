@@ -214,7 +214,7 @@ export class TripUI {
 
   get routeOpen() { return !this.routeEl.hidden; }
 
-  ride(view: { sitting: boolean; moving: boolean; getOff: boolean; music: boolean } | null) {
+  ride(view: { sitting: boolean; moving: boolean; getOff: boolean; radio: string | null } | null) {
     this.rideEl.hidden = !view;
     if (!view) return;
     const set = (b: string, on: boolean, label?: string) => {
@@ -225,7 +225,7 @@ export class TripUI {
     set('sit', view.sitting, view.sitting ? 'ထိုင်နေသည် · Seated' : 'Sit');
     set('stand', !view.sitting, view.moving && view.sitting ? 'Stand (when stopped)' : 'Stand');
     set('off', view.getOff, view.getOff ? 'နောက်မှတ်တိုင်တွင် ဆင်းမည်' : 'Get Off');
-    set('music', view.music, view.music ? 'ရေဒီယို ဖွင့်ထား · On' : 'Music · Off');
+    set('music', !!view.radio, view.radio ?? 'Radio · Off');
   }
 
   slip(html: string | null, buttons: { key: string; my: string; en: string }[] = []) {
