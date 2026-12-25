@@ -8,7 +8,13 @@ figures (crowd-*.glb) with Blender, headless:
   (cd mh && git sparse-checkout set makehuman/data/3dobjs makehuman/data/rigs makehuman/data/targets)
   # MakeHuman system assets (CC0): skins, hair, brows, lashes, eyes, shirts, as json + webp
   git clone --depth 1 https://github.com/NastyFFM/HumanGenWeb assets
-  python tools/blender/build_villagers.py mh/makehuman/data assets/data public/models [--crowd] [--only man,elder]
+  python tools/blender/build_villagers.py mh/makehuman/data assets/data built [--crowd] [--only man,elder]
+  # then compress what was built into the game's folder
+  node tools/blender/pack.mjs built public/models
+
+The system assets are MakeHuman's own CC0 pack
+(https://static.makehumancommunity.org/assets/assetpacks.html); that repository
+only holds a converted copy that is small enough to clone.
 
 How a person is made:
  1. The MakeHuman body is shaped by age, build and face targets (PEOPLE below).
@@ -938,9 +944,14 @@ class Person:
         trees = [BVHTree.FromObject(c, dg) for c in cloths]
         me = body.data
         covered = np.zeros(len(me.vertices), dtype=bool)
+        names = {g.index: g.name for g in body.vertex_groups}
         for v in me.vertices:
+            bone = names[max(v.groups, key=lambda g: g.weight).group]
+            if bone.startswith(('wrist', 'finger', 'metacarpal')):
+                continue  # the palms face the longyi
+            reach = 0.035 if bone.startswith(('upperarm', 'lowerarm')) else 0.16
             for t in trees:
-                if t.ray_cast(v.co + v.normal * -0.002, v.normal, 0.16)[0] is not None:
+                if t.ray_cast(v.co + v.normal * -0.002, v.normal, reach)[0] is not None:
                     covered[v.index] = True
                     break
         neck = bl(self.joint('neck01'))[2] + 0.005
@@ -952,7 +963,7 @@ class Person:
         edges = np.empty(len(me.edges) * 2, dtype=int)
         me.edges.foreach_get('vertices', edges)
         edges = edges.reshape(-1, 2)
-        for _ in range(1):  # keep a margin of skin inside the openings
+        for _ in range(2):  # keep a margin of skin inside the openings
             hit = grow[edges[:, 0]] | grow[edges[:, 1]]
             grow[edges[hit].ravel()] = True
         bm = bmesh.new()
@@ -1132,7 +1143,7 @@ POSES = {
     'sit': [('upperleg01', 'lowerleg01', (0.12, -1, 0.02)), ('lowerleg01', 'foot', (0.0, -0.1, -1)), ('foot', 'toe2-1', (0.05, -1, -0.3)),
             ('upperarm01', 'lowerarm01', (0.16, -0.32, -1)), ('lowerarm01', 'wrist', (-0.24, -1, -0.42))],
 }
-CROWD_KEEP = {'Body': 0.17, 'Shirt': 0.4, 'Jacket': 0.35, 'Longyi': 0.13, 'Hair': 0.6, 'Eyes': 0.3, 'Hat': 0.45}
+CROWD_KEEP = {'Body': 0.19, 'Shirt': 0.75, 'Jacket': 0.35, 'Longyi': 0.13, 'Hair': 0.6, 'Eyes': 0.3, 'Hat': 0.45}
 CROWD_PEOPLE = ('man', 'farmer', 'woman', 'auntie')
 
 

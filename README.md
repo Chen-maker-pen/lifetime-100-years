@@ -209,24 +209,29 @@ bus, ferry and trishaw, and `chapter.ts` the story and click menus.
 The villagers, crowds and roadside trees in both pages are made with Blender
 (run headless as the `bpy` Python module) and served from `public/models/`:
 
-- `tools/blender/build_villagers.py <makehuman data> public/models` builds three
-  rigged villagers (man, woman, elder) from the CC0 MakeHuman base mesh, macro
-  targets, default skeleton and weights. The clothes are real garments cut from
-  MakeHuman's helper meshes: a loose collared shirt with buttons that hangs over
-  the longyi, a long-sleeved blouse for the woman, a white eingyi under a
-  collarless taikpon jacket for the elder, and a checked longyi with a rolled
-  waist and its knot. Each has shaped hair (a bun for the woman), brows, lashes,
-  eyes that look forward, painted lips and cheeks, and relaxed hands. Every
-  `Avatar` puts one on and drives its bones from its own walk, sit, carry and
-  work poses (`src/thazin/villager.ts`). Who wears what is in
-  `src/thazin/looks.ts`; the player wears the same look in every chapter.
-  With `--crowd` the same script bakes still standing and sitting copies for the
+- `tools/blender/build_villagers.py` builds six different rigged people (man,
+  farmer, elder, woman, auntie, grandmother) from the CC0 MakeHuman body: its
+  shape targets for age, build and face, its photographic skins, strand hair,
+  brows, lashes and eyes. The clothes are cut as garments (a collared shirt, an
+  eingyi with a standing collar, a taikpon jacket, a longyi wrapped from one flat
+  cloth) and draped by Blender's cloth simulation while the arms come down, so
+  the folds are real folds. Women wear thanaka and a coiled bun; everyone has a
+  bamboo hat that shows when `hat` is set. The exact commands, with where to get
+  the CC0 data, are at the top of the script; `human.py` reads the MakeHuman
+  data, `textures.py` paints skin, hair and cloth, and `pack.mjs` compresses the
+  results into `public/models`.
+- Every `Avatar` puts one on and drives its bones from its own walk, sit, carry
+  and work poses, and breathes, looks about and blinks (`src/thazin/villager.ts`,
+  `src/thazin/avatar.ts`). Who wears what is in `src/thazin/looks.ts`; the player
+  wears the same look in every chapter. A `Look` without a `model` or `skin` gets
+  one from its clothes' colours, always the same.
+- With `--crowd` the script bakes lighter standing and sitting copies for the
   instanced crowds, bus passengers and ferry riders (`src/trip/people.ts`).
 - `tools/blender/build_trees.py public/models` grows a rain tree, a tamarind
   and a toddy palm with painted leaf cards; they line the bus road, the
   villages and the town (`src/trip/trees.ts`).
 
-`tools/avatar.html?who=elder,player,woman` and `tools/models.html` (on the dev server) show them up close.
+`tools/avatar.html?who=elder,player,woman,auntie,grandmother,man` and `tools/models.html` (on the dev server) show them up close.
 
 #### The open world
 

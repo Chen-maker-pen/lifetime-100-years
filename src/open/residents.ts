@@ -137,7 +137,7 @@ export const RESIDENTS: Record<string, Resident[]> = {
 /** A few more people in every village, with a word for anyone passing. */
 const PASSING: { name: [string, string]; look: Look; spot: Spot; hello: [string, string] }[] = [
   { name: ['ရွာသား', 'A villager'], look: L.man('#8a9a6a', '#4a3a2a', true), spot: 'walk2', hello: ['နေကောင်းလား။ ဒီနေ့ လေလေးတိုက်တော့ နေသာတယ်။', 'How are you? A nice breeze today.'] },
-  { name: ['အဘွား', 'Grandmother'], look: { ...L.woman('#e9e2d0', '#5a3b2a') }, spot: 'yard6', hello: ['ထမင်းစားပြီးပြီလား ကလေး။ အိမ်ပေါ် ဝင်ထိုင်သွားဦး။', 'Have you eaten, child? Come up and sit in the house a while.'] },
+  { name: ['အဘွား', 'Grandmother'], look: { ...L.woman('#e9e2d0', '#5a3b2a'), model: 'grandmother', old: true }, spot: 'yard6', hello: ['ထမင်းစားပြီးပြီလား ကလေး။ အိမ်ပေါ် ဝင်ထိုင်သွားဦး။', 'Have you eaten, child? Come up and sit in the house a while.'] },
   { name: ['လူငယ်', 'A young man'], look: L.man('#c4462f', '#2f3f5a'), spot: 'stop', hello: ['ကားစောင့်နေတာ။ ကားဂိတ်တိုင်ကို နှိပ်ရင် ခရီးစဉ် ရွေးလို့ရတယ်။', 'Waiting for the bus. Click the stop to choose where to ride.'] },
 ];
 for (const [id, list] of Object.entries(RESIDENTS)) {
@@ -196,3 +196,5 @@ export function standAt(spot: Spot, v: Places): Standing | null {
   const q = toWorld(h, 0.5, fenceZ(s) + 0.75);
   return { ...q, heading: facing(q, toWorld(h, 0.5, fenceZ(s) + 6)), sit: false, path: null };
 }
+// ဒေါ် is how an older woman is addressed, မ a younger one
+for (const list of Object.values(RESIDENTS)) for (const p of list) if (p.name[1].startsWith('Daw ')) p.look.model = 'auntie';

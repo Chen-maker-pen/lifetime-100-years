@@ -34,6 +34,7 @@ export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 
 export interface Look {
   /** 'farmer' wears the conical hat by default; both wear a shirt and longyi. */
   outfit?: 'farmer' | 'longyi';
+  /** Default: one of a few complexions, by the clothes' colours. */
   skin?: string;
   shirt?: string;
   longyi?: string;
@@ -47,14 +48,21 @@ export interface Look {
   model?: ModelName | false;
 }
 
-/** The same clothes always give the same person, so nobody changes face between chapters. */
+/** Complexions of the Dry Zone, from field-brown to fair. */
+const TONES = ['#b07a55', '#9c6846', '#a87250', '#bb8660', '#8e5c3d'];
+
+/** A number from the clothes, so the same clothes always give the same person and nobody changes face between chapters. */
+function identity(look: Look) {
+  let h = 7;
+  for (const c of `${look.shirt}${look.longyi}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
 function pickModel(look: Look): ModelName {
   if (look.model === 'woman' && look.old) return 'grandmother';
   if (look.model) return look.model;
   if (look.old) return 'elder';
-  let h = 7;
-  for (const c of `${look.shirt}${look.longyi}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h % 5 < 3 ? 'farmer' : 'man';
+  return identity(look) % 5 < 3 ? 'farmer' : 'man';
 }
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; phase: number; }
@@ -426,7 +434,7 @@ export class Avatar {
 
   /** Puts on the rigged body: hides the built-in figure, recolours the clothes, binds the bones to the joints. */
   private dress(model: THREE.Object3D, look: Look, rest: Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>) {
-    const skinTone = new THREE.Color(look.skin ?? SKIN);
+    const skinTone = new THREE.Color(look.skin ?? TONES[(identity(look) >>> 3) % TONES.length]);
     const hatted = look.hat ?? (look.outfit ?? 'farmer') === 'farmer';
     model.rotation.y = Math.PI; // the model faces +z, the villager -z
     const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles

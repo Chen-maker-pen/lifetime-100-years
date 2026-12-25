@@ -4,7 +4,7 @@ import type { Look } from './avatar';
 // keeps one look everywhere: a cream collared shirt, a green checked longyi
 // and the bamboo hat.
 
-export const PLAYER_LOOK: Look = { outfit: 'farmer', shirt: '#e9e2d0', longyi: '#3d5a46', hat: true, model: 'man' };
+export const PLAYER_LOOK: Look = { outfit: 'farmer', shirt: '#e9e2d0', longyi: '#3d5a46', hat: true, model: 'man', skin: '#b07a55' };
 
 export const LOOKS: Record<string, Look> = {
   player: PLAYER_LOOK,
