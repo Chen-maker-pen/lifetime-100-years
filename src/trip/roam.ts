@@ -137,7 +137,9 @@ export function createRoam(host: RoamHost) {
   folk.add('mandalay', RESIDENTS.mandalay, { lanes: [[]], homes: [], pagoda: SPOT.palace, well: SPOT.palace, tea: { ...SPOT.teaShop, r: 0 }, green: SPOT.palace },
     [{ x: 170, z: -1.6 }, { x: 97, z: 9.8 }, { x: 247, z: 48.6 },
       // the riverside market: the porters' corner, then the stall that is for sale
-      { x: 95.5, z: -3.4 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 }]);
+      { x: 95.5, z: -3.4 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 },
+      // the gold beaters' street, and the curio shop on the palace road
+      { x: 155.2, z: -31 }, { x: 230.8, z: -38 }]);
 
   // ----- Bicycles
   const colors = ['#2f6a4a', '#8a2f2a', '#2a4f8a', '#3a3a3a', '#a8742a'];

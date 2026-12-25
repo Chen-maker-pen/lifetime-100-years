@@ -170,7 +170,7 @@ const smooth = (a: number, b: number, v: number) => { const t = clamp01((v - a) 
 export class Lighting {
   readonly sun = new THREE.DirectionalLight('#ffffff', 1);
   /** Carries the wide shadow box only; see sky/shaders.ts. */
-  private wide = new THREE.DirectionalLight('#ffffff', 0);
+  readonly wide = new THREE.DirectionalLight('#ffffff', 0);
   readonly hemi = new THREE.HemisphereLight('#ffffff', '#000000', 1);
   readonly fog = new THREE.FogExp2('#ffffff', 0.005);
   readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
@@ -231,6 +231,9 @@ export class Lighting {
     this.wide.shadow.updateMatrices = (light) => { this.hideMovers(); aim(light); };
     scene.onAfterRender = () => { for (const o of this.hidden.splice(0)) o.visible = true; };
   }
+
+  /** 0 to 1: how far above the haze the camera is. */
+  clear = 0;
 
   /** Shows the present hour and weather at once instead of gliding to them. */
   snap() { this.hour = -1; }
@@ -303,7 +306,7 @@ export class Lighting {
     this.hemi.groundColor.copy(c('hemiGround'));
     this.hemi.intensity = n('hemi') * (1 + over * 0.9 * day) * (1 - storm * 0.5 * day) + sky.flash * 2.4;
     this.fog.color.copy(c('fog')).lerp(grey, over * 0.9);
-    this.fog.density = this.haze * n('haze') * (1 + over * 0.35 + this.rain * 2.1);
+    this.fog.density = this.haze * (1 - 0.62 * this.clear) * n('haze') * (1 + over * 0.35 + this.rain * 2.1);
     this.renderer.toneMappingExposure = n('exposure');
     this.scene.environmentIntensity = n('environment') * (1 + over * 0.25);
     this.water.color.copy(c('water'));

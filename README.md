@@ -321,7 +321,17 @@ here is required and nothing closes the open world. Press **J** for the journal.
 - **Reactions.** People step out of the way of anyone fast, complain when they are
   knocked, and call out to someone they know. *Goodwill* (စေတနာ) rises and falls
   with what the player does, and changes greetings, prices and pay.
-- **Stories.** Told by the residents, each with a choice that has a consequence
+- **The main story, "The Bell of Thazin"** (သဇင်ခေါင်းလောင်း, `src/living/bell.ts`
+  for the words, `bellscene.ts` for what stands in the world). It starts with U
+  Phoe Thar at Thazin's tea stall and leads by the family house, the villages
+  along the bus road and Mandalay back to a festival of lamps. What the player
+  says to their brother and to the village decides which of six ways it ends. It
+  can be put down and taken up at any time.
+- **Things to do** (`activities.ts`): beat gold leaf, play chinlone on a village
+  green (15:00 to 18:30), fish from either jetty, carry passengers in town by
+  trishaw, motorbike or car, race Ko Zaw's time over the bridge, offer a lamp at a
+  pagoda. All but the last three use one timing game, `games.ts`.
+- **Side stories.** Told by the residents, each with a choice that has a consequence
   (`src/living/missions.ts`: plain data and text). Teal marks over heads and on
   the corner map show who has something to ask; the gold ring is the next step.
 - **Work and money.** Ko Thura at the riverside market pays for parcels by
@@ -332,6 +342,46 @@ here is required and nothing closes the open world. Press **J** for the journal.
 - **Cost.** Unnamed people are instanced and walk in the vertex shader
   (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.
   `tools/crowd.html` shows them up close.
+
+#### Mandalay's landmarks
+
+The places sit as they do in the real city: the palace inside its moat, the
+hill and its temples to the north, U Bein Bridge to the south.
+
+- **The palace.** Brick walls, four gates and tiered towers stand in a moat that
+  goes all the way round, with a promenade outside and the halls and lookout
+  tower inside. Walk in over the causeways. After dark the walls are lit and
+  shine in the water (`src/mandalay/palace.ts`, `mirror.ts`).
+- **Mandalay Hill.** A winding road of about 900 m to drive or ride up, a
+  covered stairway between two chinthes to walk up, the pagoda on top, and a
+  lookout over the whole city with a breeze.
+- **The white shrines.** Kuthodaw has 730 and Sandamuni 1,774, instanced by
+  square with a plain likeness further off. Kyauktawgyi, with its marble Buddha,
+  stands beside them.
+- **U Bein Bridge.** About 280 m of teak across Taungthaman Lake, with benches,
+  rest houses and rowing boats.
+
+`src/mandalay/places.ts` holds every position and has no three.js in it: the
+ground, roads, map and people all read from it.
+
+#### Shops
+
+Every shop, street cart and market stall in Mandalay is open, about 260 of them.
+Click one (or press **E** in front of it) and the character walks over; at the
+counter everything is a click: buy, eat there or take away, ask questions, ask
+for a lower price.
+
+- **Where they are.** `buildCity` returns `shops`, one entry for every sign, tower
+  shopfront and cart it builds, so shops follow the buildings if streets move.
+- **What they sell.** `src/shops/goods.ts` lists the goods and what each kind of
+  shop stocks; `keepers.ts` has who keeps them and what they say. Plain data.
+- **What it is for.** Food and drink give a faster step for some hours. Clothes,
+  sandals, watches, glasses, chains and the Shan bag are worn (`worn.ts`). Other
+  things are gifts for people you talk to (once a day each), offerings for the
+  monks at dawn, a radio to listen to or a bus ticket. Gold shops buy gold back at
+  95%. Bought things show in the bag (**B**) with a button to use them, and are
+  saved with the rest of `src/living/state.ts`.
+- `src/trip/path.ts` finds the way on foot round parked motorbikes.
 
 #### Sound
 

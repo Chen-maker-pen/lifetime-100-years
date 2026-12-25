@@ -1,3 +1,4 @@
+import { BOULEVARD_END, NEW_ROADS } from '../mandalay/places';
 import { BRIDGE, BUS_ROUTE, dist, groundHeight, STREETS, type P2, type P3 } from '../trip/layout';
 
 // The road network drivers use, worked out from the town's streets and the
@@ -61,7 +62,8 @@ const roadY = (x: number, z: number) => (Math.abs(z - BRIDGE.z) < 5 && x > BRIDG
 
 /** The riverside market's stalls stand across this lane: people on foot only. */
 const onFoot = (s: { a: P2; b: P2 }) => s.a.x === 86 && s.b.x === 86;
-const DRIVEN = STREETS.filter((s) => !onFoot(s));
+/** Palace Boulevard runs on to the road round the moat. */
+const DRIVEN = STREETS.filter((s) => !onFoot(s)).map((s) => (s.a.x === BOULEVARD_END.x && s.b.x === BOULEVARD_END.x && s.b.z < -90 ? { ...s, b: BOULEVARD_END } : s));
 
 export interface RoadNet { lanes: Lane[]; junctions: Junction[]; }
 
@@ -106,6 +108,7 @@ export function buildRoads(): RoadNet {
     }
   }
   roads.push({ line: country, w: 7, limit: 15, country: true });
+  roads.push(...NEW_ROADS);
 
   for (const r of roads) for (const p of [r.line[0], r.line[r.line.length - 1]]) {
     const j = at(p);

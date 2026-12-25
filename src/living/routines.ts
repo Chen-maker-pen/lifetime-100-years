@@ -8,7 +8,7 @@ import type { Resident, Spot } from '../open/residents';
 // stall towards evening and are indoors by ten.
 
 /** Where someone is: one of the village's places, or 'in' for indoors. */
-export type Place = Spot | 'in';
+export type Place = Spot | 'in' | 'called';
 
 type Plan = [from: number, place: Place][];
 

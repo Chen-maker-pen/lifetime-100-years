@@ -21,6 +21,7 @@ import { BUS_ROUTE, F, homeField, inFarm, VILLAGE } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
 import { DetailCuller } from '../city/detail';
+import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
 
 // The one page of the game: Thazin with the player's farm, five more villages,
@@ -59,6 +60,9 @@ const sound = new TripSound();
 const ui = new TripUI();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1800);
 const atmosphere = createAtmosphere({ renderer, scene, camera, lighting, lawn: world.lawn, lamps: world.lamps, hide: [me.root] });
+
+// lamps, lights and the sky are seen in the moat and in Taungthaman Lake
+for (const o of [atmosphere.lamps.group, lighting.sky, lighting.sun, lighting.wide, lighting.hemi, ...world.farm.lanterns.map((l) => l.light)]) o.traverse((q) => q.layers.enable(MIRRORED));
 
 const player = { x: 0, z: 0, y: 1.2, heading: 0, vx: 0, vz: 0 };
 let yaw = -Math.PI / 2;
@@ -472,10 +476,17 @@ function frame(now: number) {
   atmosphere.update(dt, elapsed, focus, game.minutes, inVehicle);
   world.city.setNight(sky.lamps);
   world.city.setWet(sky.wet);
+  world.clock.value = game.minutes;
+  world.landmarks.setNight(sky.lamps);
+  world.landmarks.update(dt, elapsed, player.x, player.z, camera.position);
+  // from the hilltop the haze thins, and the whole city is in sight
+  lighting.clear = world.landmarks.lofty(camera.position.y);
   if (sky.light !== shownLight) { shownLight = sky.light; lightSelect.value = sky.light; }
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
+  camera.updateMatrixWorld();
+  world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps
   frameAvg += (raw - frameAvg) * 0.05;

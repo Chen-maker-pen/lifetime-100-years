@@ -1,4 +1,5 @@
 import type { TalkChoice, TalkLine } from '../open/people';
+import { bellStory } from './bell';
 import { JARS, PRICE, STALL, type LivingState } from './state';
 
 // The stories: who has something to ask, what can be answered and what comes
@@ -23,15 +24,24 @@ export interface Ctx {
   buyBike(papers: boolean): void;
   buyHouse(): void;
   buyStall(keeper: 'fair' | 'cheap'): void;
+  /** Writes progress down. */
+  keep(): void;
+  /** True once the player has mended the veranda floor. */
+  mended(): boolean;
+  /** Closes the talk for an activity; what `then` returns is said when it is over. */
+  play(game: 'gold', then: () => TalkLine | null): void;
 }
 
 export interface Mission {
   id: string;
+  /** The main story, listed first. */
+  main?: boolean;
   title: T2;
   giver: string;
   /** What the journal says before it is taken up. */
   teaser: T2;
-  steps: Record<string, { at: string; text: T2 }>;
+  /** Where each step leads: a resident's id, or '@' and a place index.ts knows. */
+  steps: Record<string, { at: string | ((c: Ctx) => string); text: T2 | ((c: Ctx) => T2) }>;
   ends: Record<string, T2>;
   /** What can be said to this person about it now. */
   talk(c: Ctx, who: string, say: Say): TalkChoice[];
@@ -40,15 +50,16 @@ export interface Mission {
 /** A line spoken by the person being talked with. */
 export type Say = (my: string, en: string, choices?: TalkChoice[]) => TalkLine;
 
-const opt = (my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({ my, en, pick });
+export const opt = (my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({ my, en, pick });
 /** A choice that costs money: greyed out until there is enough. */
-const cost = (c: Ctx, n: number, my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({
+export const cost = (c: Ctx, n: number, my: string, en: string, pick: () => TalkLine | null): TalkChoice => ({
   my, en, disabled: c.money() < n, note: c.money() < n ? 'ငွေမလောက်သေး · not enough kyat yet' : undefined, pick,
 });
-const later = opt('စဉ်းစားလိုက်ဦးမယ်။', 'Let me think about it.', () => null);
-const ks = (n: number) => `${n.toLocaleString('en-US')} Ks`;
+export const later = opt('စဉ်းစားလိုက်ဦးမယ်။', 'Let me think about it.', () => null);
+export const ks = (n: number) => `${n.toLocaleString('en-US')} Ks`;
 
 export const MISSIONS: Mission[] = [
+  bellStory,
   {
     id: 'alms', giver: 'phoe',
     title: ['မနက်ဦး ဆွမ်း', 'Rice at First Light'],
@@ -337,7 +348,8 @@ export const stallHours = `${String(STALL.open).padStart(2, '0')}:00–${STALL.c
 // ---------------------------------------------------------------------------
 // Things people say in passing
 
-export const PASSING: Record<'market' | 'trader' | 'town' | 'village' | 'field' | 'donor', T2[]> = {
+export const PASSING: Record<'keeper' | 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor', T2[]> = {
+  keeper: [['လာပါ၊ ကြည့်ပါ။', 'Come and look.']],
   market: [['ခရမ်းချဉ်သီးတွေ ဒီနေ့ ဈေးတက်ပြန်ပြီ။', 'Tomatoes have gone up again today.'], ['မနက်စောစောလာမှ ငါးလတ်လတ် ရတာ။', 'You have to come early for fresh fish.'], ['ဈေးဆစ်နော်။ မဆစ်ရင် သူတို့တောင် ပျင်းတယ်။', 'Do bargain. They get bored if you don’t.']],
   trader: [['လာပါ၊ ကြည့်ပါ၊ မဝယ်လည်း ရပါတယ်။', 'Come, look, no need to buy.'], ['မနက် လေးနာရီကတည်းက ခင်းထားတာ။', 'I’ve been set up since four this morning.'], ['ညနေ ခြောက်နာရီဆို သိမ်းပြီ။', 'We pack up by six.']],
   town: [['အလုပ်နောက်ကျနေပြီ။ ခွင့်ပြုပါဦး။', 'I’m late for work. Excuse me.'], ['လမ်းကူးရင် ဆိုင်ကယ် သတိထား။', 'Mind the motorbikes when you cross.'], ['ဒီနေ့ ပူလိုက်တာ။ လက်ဖက်ရည်အေးအေးလေး သောက်ချင်တယ်။', 'So hot today. I could do with an iced tea.'], ['ကျုံးဘေးမှာ ညနေ လမ်းလျှောက်ရတာ လေကောင်းတယ်။', 'There’s a good breeze by the moat of an evening.']],

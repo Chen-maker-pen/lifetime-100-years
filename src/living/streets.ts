@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { P2 } from '../open/homefield';
+import { WALKS } from '../mandalay/places';
 import { STREETS } from '../trip/layout';
 import { ALMS, laneLife, marketShoppers, marketTraders, streetLife } from './routines';
 import { Crowd, dress, REACH, type Extra } from './crowd';
@@ -14,7 +15,7 @@ export interface Ground { surface(x: number, z: number, feet?: number): number; 
 export interface Passer extends Extra {
   id: number;
   /** Where they belong: decides what they say. */
-  where: 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor';
+  where: 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor' | 'keeper';
   path: P2[] | null;
   /** Distance along the path and which way they walk. */
   s: number; dir: 1 | -1; speed: number; pause: number;
@@ -26,6 +27,7 @@ export interface Passer extends Extra {
   level: ((h: number) => number) | null;
   gone: boolean;
   quiet: number;
+  see: number;
 }
 
 export interface Danger { x: number; z: number; vx: number; vz: number; speed: number; }
@@ -52,6 +54,13 @@ function pointOn(path: P2[], s: number) {
     left -= L;
   }
   return { ...path[0], dx: 0, dz: 1 };
+}
+
+/** The same line with a point at least every `gap` metres. */
+function finer(path: P2[], gap: number) {
+  const L = lengths(path);
+  const n = Math.ceil(L / gap);
+  return Array.from({ length: n + 1 }, (_, i) => { const { x, z } = pointOn(path, L * i / n); return { x, z }; });
 }
 
 /** Stalls of the riverside market (see world.ts): six to a row. */
@@ -82,13 +91,15 @@ function pavements(ground: Ground) {
   return out;
 }
 
-export interface Still { x: number; z: number; heading?: number; sit?: boolean; hat?: boolean; where: Passer['where']; level: (h: number) => number; }
+export interface Still { x: number; z: number; heading?: number; sit?: boolean; hat?: boolean; where: Passer['where']; level: (h: number) => number; /** Standing on a floor of its own. */ y?: number; body?: Passer['body']; /** Only drawn this near, in metres. */ see?: number; }
 
 export const between = (from: number, to: number) => (h: number) => (h >= from && h < to ? 1 : 0);
 
 export class StreetPeople {
   private crowd: Crowd;
   private stills: Passer[] = [];
+  /** Figures drawn just as they are given: a passenger, say. */
+  extras: Extra[] = [];
   private walkers: Passer[] = [];
   private shoppers: Passer[] = [];
   private round: { path: P2[]; L: number }[];
@@ -98,6 +109,8 @@ export class StreetPeople {
   private next = 1;
   private timer = 0;
   private town: P2[][];
+  /** Paths by Taungthaman Lake and over U Bein Bridge. */
+  private shore: P2[][];
   private lanes: P2[][];
   private spawnFar = false;
   /** A passer-by the player is talking with. */
@@ -106,7 +119,8 @@ export class StreetPeople {
 
   constructor(scene: THREE.Object3D, private ground: Ground, stills: Still[], lanes: P2[][], rounds: P2[][]) {
     this.crowd = new Crowd(scene);
-    this.town = pavements(ground);
+    this.town = [...pavements(ground), ...WALKS.map((w) => finer(w, 6))];
+    this.shore = this.town.slice(-WALKS.length).filter((w) => w[0].z > 120);
     this.lanes = lanes;
     this.round = rounds.map((path) => ({ path, L: lengths(path) }));
     for (let i = 0; i < 18; i++) {
@@ -132,11 +146,14 @@ export class StreetPeople {
     }
   }
 
+  /** More people who keep to one spot. */
+  add(list: Still[]) { for (const s of list) this.stills.push(this.still(s, 0.3)); }
+
   private make(o: Partial<Passer>): Passer {
     const id = this.next++;
     return {
       ...dress(id), id, where: 'town', path: null, s: 0, dir: 1, speed: 1, pause: 0, off: 0, dodge: 0, dodgeT: 0, face: null,
-      rank: 0, level: null, gone: false, quiet: 0, ...o,
+      rank: 0, level: null, gone: false, quiet: 0, see: SEE, ...o,
     };
   }
 
@@ -144,7 +161,9 @@ export class StreetPeople {
     const p = this.make({ x: s.x, z: s.z, where: s.where, sit: !!s.sit, level: s.level, rank });
     p.heading = s.heading ?? p.id * 2.4;
     if (s.hat !== undefined) p.hat = s.hat;
-    p.y = this.ground.surface(s.x, s.z);
+    p.y = s.y ?? this.ground.surface(s.x, s.z);
+    if (s.body) p.body = s.body;
+    if (s.see) p.see = s.see;
     return p;
   }
 
@@ -152,7 +171,7 @@ export class StreetPeople {
   private restock(px: number, pz: number, hour: number) {
     this.walkers = this.walkers.filter((w) => Math.hypot(w.x - px, w.z - pz) < 76 || w === this.talking);
     const within = (paths: P2[][]) => paths.filter((q) => q.some((a) => Math.hypot(a.x - px, a.z - pz) < 70));
-    const inTown = px > 55 && pz < 120;
+    const inTown = px > 55 && (pz < 120 || this.shore.some((w) => w.some((a) => Math.hypot(a.x - px, a.z - pz) < 60)));
     const paths = within(inTown ? this.town : this.lanes);
     if (!paths.length) { this.spawnFar = false; return; }
     // a bus ride or a jump to another part of the map starts afresh
@@ -330,7 +349,7 @@ export class StreetPeople {
     }
     const list: Passer[] = [];
     for (const s of this.stills) {
-      if (Math.hypot(s.x - px, s.z - pz) > SEE || s.gone) continue;
+      if (Math.hypot(s.x - px, s.z - pz) > s.see || s.gone) continue;
       s.stride = 0;
       list.push(s);
     }
@@ -342,15 +361,15 @@ export class StreetPeople {
     }
     this.alms(dt, px, pz, minutes, list);
     this.near = list;
-    this.crowd.draw(list, px, pz);
+    this.crowd.draw(this.extras.length ? [...list, ...this.extras] : list, px, pz);
   }
 
-  /** The closest unnamed person within reach, not a monk. */
+  /** The closest unnamed person within reach, not a monk and not behind a counter. */
   closest(x: number, z: number, reach = 4): Passer | null {
     let best: Passer | null = null;
     let d = reach;
     for (const p of this.near) {
-      if (p.monk) continue;
+      if (p.monk || p.where === 'keeper') continue;
       const k = Math.hypot(p.x - x, p.z - z);
       if (k < d) { d = k; best = p; }
     }

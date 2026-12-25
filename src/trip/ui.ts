@@ -1,6 +1,7 @@
 import { count } from '../thazin/farm/logic';
 import { ITEMS, type ItemId } from '../thazin/farm/rules';
 import type { Bag } from '../thazin/farm/state';
+import type { OwnRow } from '../shops';
 
 // The HUD. The farm, the rice trip and the city share its one menu, one
 // conversation box and one row of notices. One rule all the way through: hovering shows a thing's
@@ -30,9 +31,21 @@ export const hhmm = (minutes: number) => {
 
 const BAG_ORDER: ItemId[] = ['seedlings', 'yoke', 'pot_empty', 'pot_full', 'sickle', 'hammer', 'plough', 'paddy', 'rice', 'plank', 'post', 'offering', 'floor_boards'];
 
-function fillBag(list: HTMLElement, bag: Bag) {
+function fillBag(list: HTMLElement, bag: Bag, own: OwnRow[]) {
   const items = BAG_ORDER.filter((id) => count(bag, id) > 0);
-  list.replaceChildren(...(items.length ? items.map((id) => {
+  const town = own.map((o) => {
+    const li = document.createElement('li');
+    li.className = 'own';
+    li.append(...([['n', o.n], ['my', o.my], ['en', o.en]].map(([className, textContent]) => Object.assign(document.createElement('span'), { className, textContent }))));
+    if (o.act) {
+      const { label, go } = o.act;
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label[0], title: label[1] });
+      b.addEventListener('click', () => { go(); b.blur(); });
+      li.append(b);
+    }
+    return li;
+  });
+  list.replaceChildren(...(items.length || town.length ? [...items.map((id) => {
     const li = document.createElement('li');
     const info = ITEMS[id];
     const n = count(bag, id);
@@ -41,7 +54,7 @@ function fillBag(list: HTMLElement, bag: Bag) {
     li.querySelector('.my')!.textContent = info.my;
     li.querySelector('.en')!.textContent = info.en;
     return li;
-  }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'အိတ်ထဲ ဘာမှမရှိ · Bag is empty' })]));
+  }), ...town] : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'အိတ်ထဲ ဘာမှမရှိ · Bag is empty' })]));
 }
 
 export interface MenuView { x: number; y: number; title: string; items: MenuItem[]; }
@@ -95,12 +108,12 @@ export class TripUI {
   }
 
   /** Shows what is in the bag; it lights up when that changes. */
-  bag(bag: Bag) {
-    const key = JSON.stringify(bag);
+  bag(bag: Bag, own: OwnRow[] = []) {
+    const key = JSON.stringify([bag, own.map((o) => [o.id, o.n, o.act?.label[1]])]);
     if (key === this.bagKey) return;
     const first = !this.bagKey;
     this.bagKey = key;
-    fillBag(this.bagList, bag);
+    fillBag(this.bagList, bag, own);
     if (first) return;
     this.bagEl.classList.remove('flash');
     void this.bagEl.offsetWidth;

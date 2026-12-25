@@ -29,7 +29,7 @@ export const WEAVE_MID = 0.5;
 export const SKIN = '#b07a55';
 
 export type Hold = 'none' | 'pole' | 'shoulder' | 'both';
-export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill';
+export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill' | 'eat';
 
 export interface Look {
   /** 'farmer' wears the conical hat by default; both wear a shirt and longyi. */
@@ -409,6 +409,10 @@ export class Avatar {
       for (let t = 0; t < 4; t++) part(ball(0.011, 6, 4), skin, ankle, (t - 1.5) * 0.015 * side, -0.035, -0.125 + Math.abs(t - 1) * 0.004);
       this.legs.push({ hip, knee, ankle, phase: side < 0 ? 0 : 0.5 });
     }
+    const chest = new THREE.Group();
+    chest.position.y = y0;
+    u.add(chest);
+    this.joints = { head: this.head, wrist: this.arms[0].wrist, ankles: this.legs.map((l) => l.ankle), chest };
     const model = look.model === false ? null : pickModel(look);
     if (model) {
       const rest = this.restPose();
@@ -432,6 +436,28 @@ export class Avatar {
       });
     }
     return rest;
+  }
+
+  /** The joints that worn things are fastened to. `chest` measures from the ground, like the body itself. */
+  joints: { head: THREE.Group; wrist: THREE.Group; ankles: THREE.Group[]; chest: THREE.Group };
+  private clothes: { shirt: string; longyi: string; hat: boolean; hair?: string } | null = null;
+
+  /** Changes clothes: now, and on the rigged body when it arrives. */
+  wear(o: { shirt: string; longyi: string; hat: boolean; hair?: string }) {
+    this.clothes = o;
+    this.model?.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (m.name.startsWith('Shirt')) mat.color.set(o.shirt);
+      if (m.name.startsWith('Longyi')) mat.color.set(o.longyi).multiplyScalar(1 / WEAVE_MID);
+      if (m.name.startsWith('Hat')) m.visible = o.hat;
+      // dye lightens the painted strands as well as tinting them
+      if (m.name.startsWith('Hair')) {
+        const own = (m.userData.own ??= mat.color.clone()) as THREE.Color;
+        if (o.hair) mat.color.set(o.hair).multiplyScalar(3); else mat.color.copy(own);
+      }
+    });
   }
 
   /** Puts on the rigged body: hides the built-in figure, recolours the clothes, binds the bones to the joints. */
@@ -508,13 +534,17 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     };
     // anything put on the head (a flower) follows the rigged head
     const head = holder('head', this.head);
-    if (head) for (const o of this.head.children.filter((c) => !this.builtIn.includes(c as THREE.Mesh))) head.add(o);
+    if (head) {
+      for (const o of this.head.children.filter((c) => !this.builtIn.includes(c as THREE.Mesh))) head.add(o);
+      this.joints = { ...this.joints, head };
+    }
     for (const a of this.arms) {
       const grip = a.side === 1 ? this.hand : this.leftHand;
       const h = holder(`wrist${side(a.side)}`, a.wrist);
       if (h) h.add(grip);
     }
     this.model = model;
+    if (this.clothes) this.wear(this.clothes);
     this.lids = ['orbicularis03L', 'orbicularis03R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.retarget.sync();
   }
@@ -661,6 +691,13 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
       set(right, 1.6 + Math.sin(t * 2 + 0.3) * 0.08, 0.25);
     } else if (w === 'hand') {
       set(right, 0.9, 0.5);
+    } else if (w === 'eat') {
+      // the bowl held up in the left hand, the right going between it and the mouth
+      const up = 0.5 + 0.5 * Math.sin(t * 2.6);
+      set(left, 0.62, 1.25);
+      set(right, 0.72 + up * 0.35, 1.3 + up * 0.85);
+      left.shoulder.rotation.z = 0.1;
+      right.shoulder.rotation.z = -0.4;
     } else if (w === 'hammer') {
       set(left, 1.5, 0.4);
       const swing = Math.max(0, Math.sin(t * 7));

@@ -6,8 +6,8 @@ import './living.css';
 // owns and what has come of it all. And the short lines people call out,
 // shown over their heads.
 
-export interface JournalRow { title: T2; text: T2; track?: () => void; tracked?: boolean; }
-export interface JournalView { standing: T2; goodwill: number; open: JournalRow[]; offers: JournalRow[]; owned: JournalRow[]; done: JournalRow[]; }
+export interface JournalRow { title: T2; text: T2; track?: () => void; tracked?: boolean; main?: boolean; }
+export interface JournalView { standing: T2; goodwill: number; open: JournalRow[]; offers: JournalRow[]; doing: JournalRow[]; owned: JournalRow[]; done: JournalRow[]; }
 
 const el = (tag: string, cls: string, text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 
@@ -27,7 +27,7 @@ export class Journal {
       const list = el('div', 'rows');
       for (const r of rows) {
         const row = document.createElement(r.track ? 'button' : 'div');
-        row.className = `row${r.tracked ? ' on' : ''}`;
+        row.className = `row${r.tracked ? ' on' : ''}${r.main ? ' main' : ''}`;
         row.append(el('b', '', `${r.title[0]} · ${r.title[1]}`), el('span', '', r.text[0]), el('small', '', r.text[1]));
         if (r.track) row.addEventListener('click', () => { r.track!(); row.blur(); });
         list.append(row);
@@ -43,6 +43,7 @@ export class Journal {
       el('p', 'standing', `စေတနာ · Goodwill ${v.goodwill} — ${v.standing[0]} · ${v.standing[1]}`),
       ...part('လုပ်လက်စ', 'Under way (click to follow one)', v.open, ['ဘာမှ မရှိသေး', 'Nothing yet']),
       ...part('တွေ့သင့်သူများ', 'People with something to ask', v.offers),
+      ...part('လုပ်စရာများ', 'Things to do any day (click for the way there)', v.doing),
       ...part('ပိုင်ဆိုင်တာ', 'What you own', v.owned),
       ...part('ပြီးခဲ့တာ', 'What came of it', v.done),
     );

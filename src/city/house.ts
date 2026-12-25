@@ -1,4 +1,4 @@
-import { BOARDS, glassFor, hasGlassFront, railUv, shopUv, shutterUv, signUv, wallUv, type WallKind } from './atlas';
+import { BOARDS, glassFor, hasGlassFront, railUv, shopUv, signUv, wallUv, type WallKind } from './atlas';
 import { at, frame, rgb, shade, type Rgb, type Sheet, type Sheets, type Uv, WHITE } from './mesh';
 import type { Strip } from './city';
 import type { PropKind } from './props';
@@ -23,7 +23,11 @@ export interface Lot {
   /** The street side it stands on, and how far along. */
   strip: Strip | null;
   t: number;
+  /** The shops on the ground floor, filled in as they are built. */
+  units: Unit[];
 }
+/** One shop: where it is along the front, whether you can see in or it has glass doors, and where its keeper stands (in the building's own frame). */
+export interface Unit { board: number; x: number; w: number; open: boolean; keeper: { x: number; z: number; y: number }; }
 type Prop = (kind: PropKind, p: { x: number; z: number }, y: number, angle: number, color?: string, scale?: number, lean?: number) => void;
 
 const GROUND = 4;
@@ -107,7 +111,9 @@ export function buildHouse(l: Lot, sheets: Sheets<SheetKind>, prop: Prop, r: () 
       const a = x0 + pier, b = x1 - pier;
       const board = BOARDS[l.boards[u]];
       const face = l.boards[0] < 3 ? 0.3 : r();
-      const isOpen = face < (hasGlassFront(board.shop) ? 0.6 : 0.86); // no glass doors on a tea shop: open, or shut for the day
+      const glazed = face >= 0.6 && hasGlassFront(board.shop); // no glass doors on a tea shop
+      const isOpen = !glazed;
+      let stand = { x: (a + b) / 2, z: -1.1 };
       // piers and the beam over the opening
       for (const x of [x0 + pier / 2, x1 - pier / 2]) plain.box(f, x, 0, -0.1, pier, open, 0.2, tone, 'bdu', 0.4, shade(tone, 0.55));
       plain.box(f, (x0 + x1) / 2, open, -0.1, uw, GROUND - open, 0.2, tone, 'bdlr');
@@ -126,9 +132,11 @@ export function buildHouse(l: Lot, sheets: Sheets<SheetKind>, prop: Prop, r: () 
         // a counter across part of it, glass-topped in the better shops
         if (!['tea', 'food', 'repair', 'clothing', 'fabric'].includes(board.shop)) {
           const cw = (b - a) * (0.42 + r() * 0.2), left = r() < 0.5, cx = left ? a + cw / 2 + 0.05 : b - cw / 2 - 0.05;
+          stand = { x: cx, z: -1.2 };
           plain.box(f, cx, floor, -0.62, cw, 0.86, 0.5, rgb(pick(['#8a5c38', '#c9c4b6', '#5d7a86', '#a33a30'])), 'bd');
           sh.panel(f, cx - cw / 2 + 0.05, floor + 0.12, -0.365, cw - 0.1, 0.66, [uv[0] + 0.02, uv[1] + (uv[3] - uv[1]) * 0.3, uv[0] + 0.12, uv[1] + (uv[3] - uv[1]) * 0.62], WHITE);
         } else if (board.shop === 'tea' || board.shop === 'food') {
+          stand.z = -1.85;
           for (let x = a + 1; x < b - 0.6; x += 1.9) {
             const p = at(f, x, -1.05);
             prop('teaTable', p, l.y + floor, r());
@@ -140,13 +148,13 @@ export function buildHouse(l: Lot, sheets: Sheets<SheetKind>, prop: Prop, r: () 
         // the shutter's box, rolled up
         plain.box(f, (a + b) / 2, open - 0.24, -0.16, b - a, 0.24, 0.22, rgb('#8f9294'), 'bu');
       } else {
-        const glazed = face < 0.86 && hasGlassFront(board.shop);
-        const uv = glazed ? glassFor(board.shop) : shutterUv(any());
-        sh.panel(f, a, 0.1, -0.06, b - a, open - 0.1, uv);
+        sh.panel(f, a, 0.1, -0.06, b - a, open - 0.1, glassFor(board.shop));
         plain.panel(f, a, 0, -0.05, b - a, 0.12, [0, 0, 1, 0.1], rgb('#8d8778'));
-        if (glazed) spill(a, b, 0.7);
-        if (glazed && r() < 0.5) for (const x of [a + 0.35, b - 0.35]) prop('pot', at(f, x, 0.3), l.y + 0.15, r() * 6, pick(['#b05a36', '#e9e4d8', '#3f6f8c']), 1.3);
+        spill(a, b, 0.7);
+        if (r() < 0.5) for (const x of [a + 0.35, b - 0.35]) prop('pot', at(f, x, 0.3), l.y + 0.15, r() * 6, pick(['#b05a36', '#e9e4d8', '#3f6f8c']), 1.3);
       }
+      // a shop with glass doors has its keeper out on the step
+      l.units.push({ board: l.boards[u], x: (a + b) / 2, w: b - a, open: isOpen, keeper: isOpen ? { ...stand, y: 0.24 } : { x: a + 0.95, z: 0.5, y: 0.15 } });
       // the board: on a tin box that stands off the wall
       const bh = Math.min(1.02, (uw - 0.3) / 4.67), sw = bh * 4.67;
       const sx = (x0 + x1) / 2, sy = open + 0.06;

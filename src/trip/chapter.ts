@@ -1,3 +1,4 @@
+import { CLOCK, hillHeight, lakeDepth, onUbein, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import * as THREE from 'three';
 import { Avatar, type Look } from '../thazin/avatar';
 import { makePeople } from './people';
@@ -26,6 +27,7 @@ import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
 import { createLiving } from '../living';
+import { footpath } from './path';
 import { sky } from '../sky/state';
 import type { TripWorld } from './world';
 
@@ -83,6 +85,8 @@ interface Thing {
   id: string;
   pos(): THREE.Vector3 | null;
   r: number;
+  /** E goes to a person or a job close by before this. */
+  yields?: true;
   name(): string;
   state(): string;
   menu(): Choice[];
@@ -251,7 +255,7 @@ export function createChapter(env: ChapterEnv) {
     ctx: { ...env.farm, goToMandalay: () => toTown() },
     ui: new FarmUI(ui), scene: world.farmScene, chapterScene: world.chapterScene,
     persist: () => persist(),
-    quiet: () => !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen(),
+    quiet: () => !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen() && !living.busy,
     onPlan: () => cancelPlan(false),
   });
   const gate = createGate(world.farm.gatePivot, sound);
@@ -262,8 +266,9 @@ export function createChapter(env: ChapterEnv) {
 
   // -----------------------------------------------------------------------
   // The living city: street life, stories, parcel work and things to buy
+  let posed = false;
   const living = createLiving({
-    scene, camera, ground: world, folk: roam.folk, p,
+    scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
     free: () => free() && !ride,
     name: () => name,
     money: () => G.money, setMoney: (n) => { G.money = n; },
@@ -274,6 +279,29 @@ export function createChapter(env: ChapterEnv) {
     saving: () => !G.frozen, persist: () => persist(),
     toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
+    mended: () => !!G.village.familyFloor,
+    vehicle: () => drive.state,
+    saying: () => beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
+    shops: world.city.shops, me,
+    walkTo: (label, at, reach, then) => { offVehicle(); 
+      // an elbow's room to either side, so that corners are not caught
+      const ok = (x: number, z: number) => world.walkable(x, z, p.y);
+      const wide = (x: number, z: number) => ok(x, z) && ok(x + 0.2, z) && ok(x - 0.2, z) && ok(x, z + 0.2) && ok(x, z - 0.2);
+      const round = (x: number, z: number) => wide(x, z) && !drive.traffic.hit(x, z, 0.35);
+      const steps = (way: P2[]) => way.map((q, i) => (i < way.length - 1 ? go(label, () => q, 0.25) : go(label, () => q, reach, then)));
+      startPlan(label, steps(footpath(p, at, round) ?? footpath(p, at, wide) ?? footpath(p, at, ok) ?? [at]), () => {
+        const way = footpath(p, at, round) ?? footpath(p, at, ok);
+        return way && steps(way);
+      });
+    },
+    radio: () => tuneRadio(),
+    pose: (work) => { if (work) me.work = work; else if (posed) me.work = 'none'; posed = !!work; },
+    sound: (name, at) => {
+      if (name === 'bigbell') audio.play('bell.temple', at ?? null, { range: 1500 });
+      else if (name === 'bell') audio.play('bell.small', at ?? null);
+      else if (name === 'gold') audio.play('bell.small', at ?? null, { level: 0.35, rate: 2.4 });
+      else sound.thud(name === 'kick' ? 0.35 : 0.2);
+    },
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
   // drivers brake for people crossing, and people look round at a horn
@@ -336,6 +364,11 @@ export function createChapter(env: ChapterEnv) {
   let sampleShown = false;
   let boughtPlank = false;
   let plan: Step[] = [];
+  /** The rest of a walk from where the player stands now, for when a car has pushed them off the line. */
+  let reroute: (() => Step[] | null) | null = null;
+  let reroutes = 0;
+  /** Seconds for which the new way, which goes round the cars too, is walked as it is. */
+  let onWay = 0;
   let planLabel = '';
   let stuck = 0;
   let lastD = Infinity;
@@ -412,10 +445,13 @@ export function createChapter(env: ChapterEnv) {
   const viaJetty = (): Step[] => (p.x < SPOT.villageJetty.x0 + 0.5 || Math.abs(p.z) > 1.4 ? [go('ဆိပ်ခံဆီ / To the jetty', () => ({ x: SPOT.villageJetty.x0 - 1, z: 0.2 }), 0.6), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x0 + 1, z: 0.2 }), 0.6)] : []);
   const pos = () => ({ x: p.x, z: p.z });
 
-  function startPlan(label: string, steps: Step[]) {
+  function startPlan(label: string, steps: Step[], again: (() => Step[] | null) | null = null) {
     drive.dismount();
     farm.cancel();
     plan = steps;
+    reroute = again;
+    reroutes = 0;
+    onWay = 0;
     planLabel = label;
     stuck = 0;
     nudge = 0;
@@ -478,7 +514,14 @@ export function createChapter(env: ChapterEnv) {
       let dx = (at.x - p.x) / d;
       let dz = (at.z - p.z) / d;
       // round a car standing in the way, keeping to the same side of it
-      const car = drive.traffic.hit(p.x + dx * 0.4, p.z + dz * 0.4, 0.3) ?? drive.traffic.hit(p.x, p.z, 0.3);
+      onWay -= dt;
+      const car = onWay > 0 ? null : drive.traffic.hit(p.x + dx * 0.4, p.z + dz * 0.4, 0.3) ?? drive.traffic.hit(p.x, p.z, 0.3);
+      if ((car || stuck > 0.7) && reroute && reroutes < 12) {
+        const rest = reroute();
+        reroutes++;
+        onWay = 1.5;
+        if (rest) { plan = rest; stuck = 0; nudge = 0; skirt = 0; lastD = Infinity; return true; }
+      }
       if (car) {
         if (!skirt) skirt = car.nx * dz - car.nz * dx >= 0 ? 1 : -1;
         clearOf = 0.5;
@@ -517,7 +560,7 @@ export function createChapter(env: ChapterEnv) {
     if (more && more.length) plan.unshift(...more);
     return false;
   }
-  const timeWalk = () => 1;
+  const timeWalk = () => living.shops.pace;
 
   // -----------------------------------------------------------------------
   // Sitting on and leaving vehicles
@@ -1059,9 +1102,9 @@ export function createChapter(env: ChapterEnv) {
   function busChoices(from: Stop): Choice[] {
     if (!free() || ride) return [];
     return STOPS.filter((s) => s !== from).map((dest) => {
-      const fare = stopFare(from, dest);
+      const fare = living.shops.hasTicket ? 0 : stopFare(from, dest);
       return {
-        my: `${dest.my}သို့ — ${kyat(fare)}`, en: `Bus to ${dest.en}`,
+        my: `${dest.my}သို့ — ${fare ? kyat(fare) : 'လက်မှတ် ရှိပြီး'}`, en: `Bus to ${dest.en}`,
         ok: !farm.laden && G.money >= fare && ['off', 'leaving'].includes(roam.run.mode), reason: farm.laden ? LADEN : G.money < fare ? 'ငွေမလောက် · Not enough kyat' : 'ကား လာနေပြီ · The bus is already coming',
         go: () => { offVehicle(); roam.call(from, dest); sound.horn(0.4); ui.toast('ကား လာနေပြီ။ ခဏစောင့် · The bus is on its way', true); },
       };
@@ -1075,9 +1118,14 @@ export function createChapter(env: ChapterEnv) {
       if (roam.run.mode !== 'waiting') return;
       const seat = roam.coach.seats[roam.coach.windowSeat];
       board('coach', v3(seat.x, seat.y - 0.12, seat.z), true);
-      G.money -= stopFare(from, dest);
-      sound.coins();
-      ui.toast(`−${kyat(stopFare(from, dest))} · ${dest.my} · to ${dest.en}`, true);
+      if (living.shops.hasTicket) {
+        living.shops.useTicket();
+        ui.toast(`ကားလက်မှတ် ပေးလိုက်ပြီ · ${dest.my} · Ticket handed over, to ${dest.en}`, true);
+      } else {
+        G.money -= stopFare(from, dest);
+        sound.coins();
+        ui.toast(`−${kyat(stopFare(from, dest))} · ${dest.my} · to ${dest.en}`, true);
+      }
       roam.depart();
     })));
   }
@@ -1351,6 +1399,16 @@ export function createChapter(env: ChapterEnv) {
       id: 'palace', r: 8, pos: () => at(SPOT.palaceGate.x, 9, SPOT.palaceGate.z - 2),
       name: () => 'နန်းတော် ပင်မတံခါး · Palace, main gate', state: () => 'ကျုံး၊ မြို့ရိုးနဲ့ ပြာသာဒ် · moat, walls and the spire', menu: () => [],
     },
+    // what there is to see round Mandalay
+    ...([
+      ['hilltop', SUMMIT.x, 8, SUMMIT.z + 11, 12, 'ဆုတောင်းပြည့်ဘုရား · Su Taung Pyae Pagoda', 'တောင်ထိပ်က မြို့တစ်မြို့လုံးကို မြင်ရတယ် · the whole city lies below'],
+      ['hillstairs', STAIR.x, 6, STAIR.z0 + 1, 8, 'မန္တလေးတောင် စောင်းတန်း · Stairway up Mandalay Hill', 'ခြေလျင်တက်လမ်း · on foot, barefoot, all the way up'],
+      ['kuthodaw', TEMPLES.kuthodaw.x, 7, TEMPLES.kuthodaw.z + 11, 12, `${TEMPLES.kuthodaw.my} · ${TEMPLES.kuthodaw.en}`, 'ကျောက်စာတိုက် ၇၃၀၊ ကမ္ဘာ့အကြီးဆုံးစာအုပ် · 730 shrines, the world’s largest book'],
+      ['sandamuni', TEMPLES.sandamuni.x, 7, TEMPLES.sandamuni.z + 13, 12, `${TEMPLES.sandamuni.my} · ${TEMPLES.sandamuni.en}`, 'ကျောက်စာတိုက် ၁၇၇၄ · 1,774 white shrines'],
+      ['kyauktawgyi', TEMPLES.kyauktawgyi.x, 5, TEMPLES.kyauktawgyi.z - 11, 9, `${TEMPLES.kyauktawgyi.my} · ${TEMPLES.kyauktawgyi.en}`, 'ကျောက်တစ်တုံးတည်း ထုလုပ်ထားတဲ့ ဆင်းတုတော် · a Buddha from one block of marble'],
+      ['ubein', UBEIN[0].x, 4, UBEIN[0].z, 6, 'ဦးပိန်တံတား · U Bein Bridge', 'ကျွန်းသားတံတားရှည် · the long teak footbridge'],
+      ['clock', CLOCK.x, 5, CLOCK.z, 6, 'နာရီစင် · Clock tower', 'အချိန်မှန်ပြတယ် · it keeps the right time'],
+    ] as const).map(([id, x, y, z, r, name, state]): Thing => ({ id: `see-${id}`, r, pos: () => v3(x, world.surface(x, z) + y, z), name: () => name, state: () => state, menu: () => [] })),
     {
       id: 'station', r: 5, pos: () => at(SPOT.busStation.x, 5, SPOT.busStation.z),
       name: () => 'မြို့ကားဂိတ် · Town bus station', state: () => `ရွာပြန်ကား ${hhmm(nextDeparture('bus', G.minutes))} · bus to Thazin`,
@@ -1469,19 +1527,21 @@ export function createChapter(env: ChapterEnv) {
       if (t.id === 'self') continue;
       const c = t.pos();
       if (!c || Math.abs(c.y - p.y) > 4.5) continue;
-      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r;
+      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0);
       if (k < d && t.menu().some((m) => m.ok)) { d = k; best = t; }
     }
     return best;
   }
+
+  /** On the farm its own jobs come first, but one that cannot be done yet, or stands in the way of the main story, gives way. */
+  const givesWay = (near: Thing | null) => !!near && (farm.refuses || near.id === 'board' || near.id === 'lampwick' || near.id === 'frame');
 
   /** E: whatever is nearest at hand. */
   function use() {
     if (roam.bike) { roam.dismount(); return true; }
     if (drive.riding) { drive.dismount(); return true; }
     if (where() === 'farm') {
-      // a job that cannot be done yet gives way to a neighbour who can be talked to
-      if (!(farm.refuses && reachable()) && farm.interact()) return true;
+      if (!givesWay(reachable()) && farm.interact()) return true;
       if (atGate() && !farm.modal) { gate.toggle(env.farm.player.x, env.farm.player.z); return true; }
     }
     const t = reachable();
@@ -1844,7 +1904,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2, whole: mapBig });
   }
 
   // -----------------------------------------------------------------------
@@ -1919,9 +1979,14 @@ export function createChapter(env: ChapterEnv) {
     }
     if (p.x < -40) return { my: 'သဇင်ရွာ', en: 'Thazin Village' };
     if (p.x < 45) return { my: 'မြစ်ကျယ်ကြီး', en: 'The Wide River' };
+    if (onUbein(p.x, p.z, 1) !== null) return { my: 'ဦးပိန်တံတား', en: 'U Bein Bridge' };
+    if (lakeDepth(p.x, p.z) > -0.45) return { my: 'တောင်သမန်အင်း', en: 'Taungthaman Lake' };
+    for (const t of Object.values(TEMPLES)) if (Math.abs(p.x - t.x) < t.hx + 6 && Math.abs(p.z - t.z) < t.hz + 6) return { my: t.my, en: t.en };
+    if (p.x > 60 && hillHeight(p.x, p.z) > 0.3) return { my: 'မန္တလေးတောင်', en: 'Mandalay Hill' };
     if (p.x > 60 && p.z > 116) return { my: 'အရှေ့ဘက်ကမ်း', en: 'The East Bank' };
     if (p.z > 160) return { my: 'တောင်ဘက်တံတား', en: 'South Bridge' };
-    if (Math.hypot(p.x - SPOT.palace.x, p.z - SPOT.palace.z) < 120) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
+    if (Math.max(Math.abs(p.x - SPOT.palace.x), Math.abs(p.z - SPOT.palace.z)) < SPOT.palace.half + 3) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
+    if (Math.max(Math.abs(p.x - SPOT.palace.x), Math.abs(p.z - SPOT.palace.z)) < SPOT.palace.outer + 8) return { my: 'နန်းတော်ကျုံး', en: 'The Palace Moat' };
     return { my: 'မန္တလေး', en: 'Mandalay' };
   };
 
@@ -1980,7 +2045,7 @@ export function createChapter(env: ChapterEnv) {
     if (drive.riding) return null;
     const near = reachable();
     if (where() === 'farm') {
-      const own = farm.refuses && near ? null : farm.prompt();
+      const own = givesWay(near) ? null : farm.prompt();
       if (own) return farm.driving && cartText(G.village) ? `${own} · ${cartText(G.village)}` : own;
       if (atGate() && !farm.modal && !farm.busy) return gate.open ? 'E · တံခါးပိတ်ရန် / Close gate' : 'E · ဝါးတံခါးဖွင့်ရန် / Open gate';
     }
@@ -1989,7 +2054,7 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
+    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0 || farm.auto; },
 
     update(dt: number, time: number) {
@@ -2077,7 +2142,7 @@ export function createChapter(env: ChapterEnv) {
         const s = nextStep();
         ui.next(s.my, s.en);
         ui.top(G.money, G.minutes, G.player.timeWallet);
-        ui.bag(G.player.bag);
+        ui.bag(G.player.bag, living.shops.rows());
         const pl = placeName();
         ui.place(pl.my, pl.en);
         ui.cargo(prompt());
@@ -2100,7 +2165,7 @@ export function createChapter(env: ChapterEnv) {
         hoverAt = { x, y, cx, cy };
         return hovering;
       }
-      if (beats.length || ui.routeOpen || ui.slipOpen) return false;
+      if (beats.length || ui.routeOpen || ui.slipOpen || living.busy) return false;
       if (menuChoices) closeMenu();
       const t = look(x, y);
       t?.open();
@@ -2158,7 +2223,7 @@ export function createChapter(env: ChapterEnv) {
       return farm.move(dt, farm.busy || farm.talking ? { forward: 0, strafe: 0, run: false } : input);
     },
     /** Loads slow a walker down. */
-    get pace() { return where() === 'away' ? 1 : farm.speedFactor(); },
+    get pace() { return where() === 'away' ? 1 : farm.speedFactor() * living.shops.pace; },
 
     camera(): CameraMode {
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
