@@ -135,6 +135,7 @@ export function buildPalace(site: Site, m: Mats, still: THREE.Material) {
       const nx = Math.max(2, Math.round(w / 4.4)), nz = Math.max(2, Math.round(d / 4.4));
       for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
         if (i > 1 && i < nx - 1 && j > 0 && j < nz) continue;
+        if (i === nx / 2 && j === nz) continue; // the way in
         const px = dx + (i / nx - 0.5) * (w - 1), pz = dz + (j / nz - 0.5) * (d - 1);
         p.add(m.lacquer, new THREE.CylinderGeometry(0.26, 0.3, h * 0.35, 10), px, 1.06 + h * 0.175, pz);
         p.add(m.gold, new THREE.CylinderGeometry(0.24, 0.26, h * 0.65, 10), px, 1.06 + h * 0.675, pz);
