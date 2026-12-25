@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="UTF-8"><title>Crowd preview</title>
+<style>body{margin:0;overflow:hidden}</style></head>
+<body><script type="module">
+// Dev check page for the walking crowd and the monks: ?phase= &angle= &dist= &x=
+import * as THREE from 'three';
+import { Crowd, dress } from '/src/living/crowd.ts';
+const params = new URLSearchParams(location.search);
+const num = (k, d) => Number(params.get(k) ?? d);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fb3c2');
+scene.add(new THREE.HemisphereLight('#dfe9f2', '#6a5a44', 1.1));
+const sun = new THREE.DirectionalLight('#fff1dc', 3);
+sun.position.set(-2, 5, -4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7d6a50' }));
+floor.receiveShadow = true;
+scene.add(floor);
+const crowd = new Crowd(scene);
+const list = ['man', 'farmer', 'woman', 'auntie'].map((body, i) => dress(i + 3, { body, x: (i - 3) * 0.95, stride: i === 3 ? 0 : 1, phase: num('phase', 1.2) + i }));
+for (let i = 0; i < 3; i++) list.push(dress(i + 20, { body: i === 1 ? 'farmer' : 'man', monk: true, hat: false, scale: i === 2 ? 0.76 : 1, x: 1.1 + i * 0.95, stride: 0.7, phase: num('phase', 1.2) + i }));
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50);
+window.shoot = (angle, dist, x = 0, y = 0.95) => {
+  camera.position.set(x + Math.sin(angle) * dist, y + 0.2, -Math.cos(angle) * dist);
+  camera.lookAt(x, y, 0);
+  crowd.draw(list);
+  renderer.render(scene, camera);
+};
+setTimeout(() => { window.shoot(num('angle', 0), num('dist', 7), num('x', 0)); window.__ready = true; }, 2500);
+</script></body></html>

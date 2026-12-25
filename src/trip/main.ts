@@ -325,6 +325,8 @@ let shotCam: number[] | null = null;
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,
+  /** Runs the world on by this many seconds without drawing. */
+  simulate(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { elapsed += 0.05; chapter.update(0.05, elapsed); } },
   walkable: world.walkable,
   route: BUS_ROUTE,
   /** Stands in front of the n-th roadside house, facing its steps, and says where its middle is. */

@@ -16,6 +16,8 @@ export interface Resident {
   spot: Spot;
   hello: [string, string];
   topics: Topic[];
+  /** Town people keep one spot between these hours; villagers follow the routine for theirs (src/living/routines.ts). */
+  hours?: [number, number];
 }
 
 const L = {
@@ -65,7 +67,7 @@ export const RESIDENTS: Record<string, Resident[]> = {
         about('ကားဖြတ်တိုင်း ဖုန်ထလွန်းလို့ အိမ်တွေကို လမ်းနဲ့ ဝေးဝေး ရွှေ့ထားကြတာ။', 'The buses raised so much dust that we moved our houses well back from the road.')] },
     { id: 'np3', name: ['မစန်း', 'Ma San'], role: ['ရေခပ်နေ', 'at the well'], look: L.woman('#5a7a9a', '#7a2a4a'), spot: 'well',
       hello: ['သဇင်ရွာကလား။ ငါ့အစ်မ အဲဒီမှာ နေတယ်။', 'From Thazin? My sister lives there.'], topics: [
-        { ask: ['ဘာမှာလိုက်ချင်လဲ။', 'Any message for her?'], say: ['ကျန်းမာတယ်လို့ပဲ ပြောပေးပါ။ မလှတဲ့၊ ရေတွင်းနားမှာ တွေ့လိမ့်မယ်။', 'Just say I’m well. She’s Ma Hla; you’ll find her by the well.'] }] },
+        way('ရွာလမ်းအတိုင်း ထွက်ရင် ကားမှတ်တိုင်။ သဇင်ရွာက အရှေ့ဘက်မှာ။', 'The lane leads out to the bus stop. Thazin is east along the road.')] },
     { id: 'np4', name: ['ကိုဝင်း', 'Ko Win'], role: ['လမ်းလျှောက်နေ', 'walking the lane'], look: L.man('#b8463a', '#2f3f5a', true), spot: 'walk1',
       hello: ['ရွာထဲ လျှောက်ကြည့်လေ။ ခွေးတွေ မကိုက်ဘူး။', 'Have a wander. The dogs don’t bite.'], topics: [
         way('ရွာနောက်ဘက်က လမ်းကွေ့ကို လိုက်ရင် ဒီကိုပဲ ပြန်ရောက်တယ်။', 'Follow the back lane and it brings you round here again.')] },
@@ -122,15 +124,25 @@ export const RESIDENTS: Record<string, Resident[]> = {
         { ask: ['ဒီမှာ နေရတာ ပျော်လား။', 'Do you like living here?'], say: ['ပျော်တယ်။ မြို့နဲ့လည်းနီး၊ ညဆို ကြယ်လည်းမြင်ရ။', 'I do. Close to town, and you still see the stars.'] }] },
   ],
   mandalay: [
-    { id: 'md1', name: ['ကိုထက်', 'Ko Htet'], role: ['ကျောင်းသား', 'student'], look: L.man('#f7f7f2', '#2a4a3a'), spot: 'yard0',
+    { id: 'md1', name: ['ကိုထက်', 'Ko Htet'], role: ['ကျောင်းသား', 'student'], look: L.man('#f7f7f2', '#2a4a3a'), spot: 'yard0', hours: [6.5, 21],
       hello: ['နန်းတော်ကို ရှာနေတာလား။ ဒီလမ်းအတိုင်း မြောက်ဘက်တည့်တည့်။', 'Looking for the palace? Straight north up this street.'], topics: [
         { ask: ['တိုက်မြင့်တွေက ဘာတွေလဲ။', 'What are the tall buildings?'], say: ['ဘဏ်တွေ၊ ဟိုတယ်တွေ၊ ရုံးခန်းတွေ။ အရှေ့ဘက်မှာ အများဆုံး။', 'Banks, hotels, offices. Most are on the east side.'] }] },
-    { id: 'md2', name: ['မဝါဝါ', 'Ma War War'], role: ['ပန်းသည်', 'flower seller'], look: L.woman('#e0b84a', '#7a2a4a'), spot: 'yard1',
+    { id: 'md2', name: ['မဝါဝါ', 'Ma War War'], role: ['ပန်းသည်', 'flower seller'], look: L.woman('#e0b84a', '#7a2a4a'), spot: 'yard1', hours: [5.5, 20],
       hello: ['စံပယ်ပန်းလေး ဝယ်သွားပါ။ မွှေးတယ်။', 'Buy some jasmine. It smells lovely.'], topics: [
         { ask: ['ဒီမြို့မှာ ဘယ်မှာ လည်ရမလဲ။', 'Where should I go in town?'], say: ['မနက်ဆို ကမ်းနားဈေး၊ ညနေဆို ကျုံးဘေး။', 'The riverside market in the morning, the palace moat at dusk.'] }] },
-    { id: 'md3', name: ['ဦးစိုးလွင်', 'U Soe Lwin'], role: ['ဘဏ်ဝန်ထမ်း', 'bank clerk'], look: L.man('#a8c0d8', '#2f2f3f'), spot: 'yard2',
+    { id: 'md3', name: ['ဦးစိုးလွင်', 'U Soe Lwin'], role: ['ဘဏ်ဝန်ထမ်း', 'bank clerk'], look: L.man('#a8c0d8', '#2f2f3f'), spot: 'yard2', hours: [8, 18.5],
       hello: ['ရုံးဆင်းချိန်မှ လူသူ ပိုများတယ်။', 'It gets busier when the offices close.'], topics: [
         { ask: ['အလုပ်က ဘယ်တိုက်မှာလဲ။', 'Which building do you work in?'], say: ['ဟိုမှန်တိုက်။ ဆယ့်နှစ်ထပ်မြောက်ကနေ မန္တလေးတောင်ကို မြင်ရတယ်။', 'That glass one. From the twelfth floor I can see Mandalay Hill.'] }] },
+    { id: 'md4', name: ['ကိုသူရ', 'Ko Thura'], role: ['ကုန်ပို့ခေါင်းဆောင်', 'runs the parcel porters'], look: L.man('#c4462f', '#2f3f5a'), spot: 'yard0', hours: [5, 20],
+      hello: ['ခြေမြန်လား။ ပို့စရာတွေ ပုံနေပြီ။', 'Are you quick on your feet? The parcels are piling up.'], topics: [
+        { ask: ['ဘယ်လိုအလုပ်လဲ။', 'What is the work?'], say: ['ဈေးက ပစ္စည်းတွေကို မြို့ထဲ လိုက်ပို့တာ။ ဆိုင်ကယ်ရှိရင် ရွာတွေအထိ ပို့လို့ရတယ်။', 'Taking goods from the market round town. With a motorbike, out to the villages too.'] }] },
+    { id: 'md5', name: ['ဒေါ်သန်း', 'Daw Than'], role: ['ဆိုင်ခန်းပိုင်ရှင်', 'keeps a market stall'], look: L.woman('#8fae7c', '#5a2f4a'), spot: 'yard0', hours: [4.5, 18.5],
+      hello: ['ကြည့်ပါ၊ ရွေးပါ။ ဒီနှစ်ပြီးရင် နားတော့မယ်။', 'Look, choose. After this year I’m retiring.'], topics: [
+        { ask: ['ဈေးက ဘယ်အချိန် အစည်ဆုံးလဲ။', 'When is the market busiest?'], say: ['မနက် ခုနစ်နာရီကနေ ကိုးနာရီခွဲ။ နေ့လယ်ဆို လူကျဲသွားပြီ။', 'Seven to half past nine in the morning. By noon it thins out.'] }] },
+    { id: 'md6', name: ['မခင်', 'Ma Khin'], role: ['ကိုယ့်ဆိုင်ခန်းက ဈေးသည်', 'keeps your stall'], look: L.woman('#f0d9a0', '#2a5a3a'), spot: 'yard0', hours: [5, 18.5],
+      hello: ['စာရင်း ကြည့်မလား။ ဒီနေ့ ရောင်းကောင်းတယ်။', 'Want to see the book? Good sales today.'], topics: [] },
+    { id: 'md7', name: ['မောင်ဖြိုး', 'Maung Phyo'], role: ['ကိုယ့်ဆိုင်ခန်းက ကောင်လေး', 'minds your stall'], look: L.man('#5a7a9a', '#4a3a2a'), spot: 'yard0', hours: [6, 18],
+      hello: ['ဪ… အစ်ကို ရောက်လာပြီလား။ အိပ်မနေပါဘူး။', 'Oh… you’re here. I wasn’t asleep.'], topics: [] },
   ],
 };
 

@@ -135,7 +135,9 @@ export function createRoam(host: RoamHost) {
   });
   for (const v of VILLAGES) folk.add(v.id, RESIDENTS[v.id], { ...v, green: { x: v.x, z: v.z } });
   folk.add('mandalay', RESIDENTS.mandalay, { lanes: [[]], homes: [], pagoda: SPOT.palace, well: SPOT.palace, tea: { ...SPOT.teaShop, r: 0 }, green: SPOT.palace },
-    [{ x: 170, z: -1.6 }, { x: 97, z: 9.8 }, { x: 247, z: 48.6 }]);
+    [{ x: 170, z: -1.6 }, { x: 97, z: 9.8 }, { x: 247, z: 48.6 },
+      // the riverside market: the porters' corner, then the stall that is for sale
+      { x: 95.5, z: -3.4 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 }, { x: 84.2, z: -8.6 }]);
 
   // ----- Bicycles
   const colors = ['#2f6a4a', '#8a2f2a', '#2a4f8a', '#3a3a3a', '#a8742a'];
@@ -255,8 +257,8 @@ export function createRoam(host: RoamHost) {
   return {
     folk, bikes, coach, run, call, depart, doorPath, mount, dismount,
     get bike() { return bike; },
-    update(dt: number) {
-      folk.update(dt, p.x, p.z);
+    update(dt: number, hour: number) {
+      folk.update(dt, p.x, p.z, hour);
       const from = { x: p.x, z: p.z };
       shown -= dt;
       for (const b of bikes) {
