@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Procedural models for chapter 2: a pair of zebu bullocks, the two-wheeled
 // Myanmar bullock cart (လှည်း) and the wooden plough (ထွန်တုံး). Every model
@@ -23,6 +24,29 @@ function box(material: THREE.Material, w: number, h: number, d: number, x = 0, y
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
+}
+
+/** Joins the still parts of each moving group into one mesh per material: the same animal in far fewer draws. */
+function fuse(root: THREE.Object3D, keep: THREE.Object3D[]) {
+  const groups: THREE.Object3D[] = [];
+  root.traverse((o) => { if (!(o as THREE.Mesh).isMesh) groups.push(o); });
+  for (const group of groups) {
+    const byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const o of group.children) {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.children.length || keep.includes(mesh)) continue;
+      const m = mesh.material as THREE.Material;
+      byMaterial.set(m, [...(byMaterial.get(m) ?? []), mesh]);
+    }
+    for (const [material, meshes] of byMaterial) {
+      if (meshes.length < 2) continue;
+      const parts = meshes.map((m) => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); });
+      const joined = new THREE.Mesh(mergeGeometries(parts), material);
+      group.remove(...meshes);
+      parts.forEach((g) => g.dispose());
+      group.add(joined);
+    }
+  }
 }
 
 /** Soft hide colour with darker knees, belly shading and a pale muzzle, painted once. */
@@ -153,7 +177,9 @@ export class Ox {
     tuft.position.set(0, -0.68, 0.07);
     this.tail.add(tailRod, tuft);
     r.add(this.tail);
-    r.traverse((o) => { o.castShadow = true; });
+    fuse(r, [this.bell]);
+    // hooves, eyes and rope are lost in the shadow of the parts they sit on
+    r.traverse((o) => { o.castShadow = [hide, horn].includes((o as THREE.Mesh).material as THREE.MeshStandardMaterial); });
   }
 
   /** speed in m/s; grazing lowers the head to the grass and chews. */

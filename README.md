@@ -82,28 +82,41 @@ move, **E** to interact, and **V** to cycle camera views.
 Run `npm run build` to type-check and create the production site in `dist/`.
 Run `npm run preview` to preview that build locally.
 
-### Thazin Village street slice
+### One world
 
-Open [localhost:5173/thazin.html](http://localhost:5173/thazin.html) for the
-walkable street slice: village path, stilt house with stairs, bamboo fence and
-gate, and the paddy-field edge. Click the scene to look with the mouse.
+[localhost:5173](http://localhost:5173/) is the whole game. You start on your
+farm in Thazin and can walk, cycle, drive, or take the bus or the ferry to
+Mandalay and back without leaving the page. One character, clock, weather, bag,
+purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
+`thazin.html` lead here.
 
 | Key | Action |
 | --- | --- |
-| **WASD**, **Shift** | Walk, jog |
+| **WASD** or arrow keys, **Shift** | Walk, jog |
+| Drag, scroll | Look, zoom |
+| **E** | Use or talk to what is in front of you |
+| **Mouse click** | Click a thing for everything that can be done with it now |
 | **V** | First Person / Third Person |
 | **F** or hold right-click | Aim (closer camera, thin reticle, minimap hidden) |
-| **E** | Open or close the bamboo gate |
-| **L** | Day, sunset, night |
-| **M**, **P**, **R** | Sound, FPS overlay, restart the Solo timer |
+| **J**, **M**, **B** | Journal, map, bag |
+| **L** | Light: by the clock, or held at day, sunset or night |
 
-Add `?light=day`, `?light=night`, `?view=first` or `?stats` to the URL to start
-in that state.
+How the parts fit together:
+
+- `src/game.ts` opens the save once and hands the same `Game` (player, village,
+  money, clock, `save()`) to everything else.
+- `src/trip/main.ts` is the page: renderer, camera, walking and keys.
+  `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
+  the farm (`createFarm` in `src/thazin/farm/index.ts`).
+- The farm keeps its own metres. `F()` and `toFarm()` in `src/trip/layout.ts`
+  turn them into the map's and back. The save keeps the player's place in farm
+  metres, so saves from the separate farm page still open.
+- `?dev` adds time skips and jumps to later parts of the story;
+  `?stats` shows draw calls and frame time.
 
 ### Thazin Village farming loop
 
-Open [localhost:5173/farm.html](http://localhost:5173/farm.html) for the first
-playable farming loop: plant a row of rice seedlings in the tutorial plot, carry
+The game opens with the first farming loop: plant a row of rice seedlings in the tutorial plot, carry
 water from the river in two pots on a carrying pole, water the row, cut it two
 game days later, mill the paddy, sell the rice at the village market, then buy a
 post and the coconut-and-banana offering and raise the main house post
@@ -158,7 +171,7 @@ veranda needs a plank, and U Ba Hla lends you his two oxen and his cart.
 Rules for the chapter are in `chapter.ts` (pure commands, like `logic.ts`); the
 controller is `story.ts`, the oxen, cart and plough models are in `rigs.ts`, and
 the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
-**Chapter 2 start** (or `farm.html?dev&chapter=2`) jumps straight to the
+**Chapter 2 start** (or `./?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
 
 ### Mandalay's streets
@@ -175,17 +188,18 @@ pixels on screen. To add a shop, add a line to `BOARDS` in `atlas.ts`.
 
 ### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
 
-Open [localhost:5173/mandalay.html](http://localhost:5173/mandalay.html). The
-chapter uses the two rice bags (36 pyi) from your own field in the farm save;
-without them you can play with two test sacks, which are never saved.
+Once you have two rice bags (36 pyi) in your bag or on your cart, ask the rice
+trader at Thazin's market, or U Tun, about selling in Mandalay. Too late in the
+day, they offer to start at 07:30 the next morning. You can call the trip off
+before you cross; the sacks go back to your cart.
 
 Thazin Village is on the west bank, Mandalay on the east bank and the South
 Bridge far downstream. There is only one Thazin Village: chapter 3 places the
 farm world itself (the same house, mill, market and plots, `src/thazin/world.ts`
 and `farm/scene.ts`) on the bank, turned half round so its river side faces
 Mandalay (`VILLAGE`, `F()` and `toFarm()` in `src/trip/layout.ts`). The river is
-the ~280 m wide Ayeyarwady in both pages; from the farm you see Mandalay,
-Mandalay Hill and the bridge across the water (`src/trip/backdrop.ts`). The bus
+the ~280 m wide Ayeyarwady; from the farm you see Mandalay,
+Mandalay Hill and the bridge across the water. The bus
 road is ~2 km long: west past Nyaung Pin and its paddies, over a pass between
 the hills, past Kyauk Taing and Kan Oo, across the bridge and up the east bank
 through Ywa Thit into town. U Tun weighs the two sacks at the mill, writes your name
@@ -208,17 +222,17 @@ Hover a thing to see its name and state; click it for what can be done now;
 the character walks over and does it (any walking key stops). The farm works
 the same way, without locking the mouse pointer. Drag to look,
 scroll to zoom, **M** for the map. The sale, the plank and the time spent are
-written back to the farm save.
+written to the same save.
 
 With `?dev`: **Bus start**, **Ferry start** and **At the brokerage** jump
-ahead (or `mandalay.html?dev&start=bus|ferry|broker`), and **×8 time** speeds
+ahead (or `./?dev&start=bus|ferry|broker`; nothing is saved after a jump), and **×8 time** speeds
 up waiting. Code is in `src/trip/`: `deal.ts` holds fares and haggling rules
 (no three.js), `layout.ts` the map, `world.ts` the scenery, `vehicles.ts` the
 bus, ferry and trishaw, and `chapter.ts` the story and click menus.
 
 #### Blender models
 
-The villagers, crowds and roadside trees in both pages are made with Blender
+The villagers, crowds and roadside trees are made with Blender
 (run headless as the `bpy` Python module) and served from `public/models/`:
 
 - `tools/blender/build_villagers.py` builds six different rigged people (man,
@@ -248,8 +262,7 @@ The villagers, crowds and roadside trees in both pages are made with Blender
 #### The open world
 
 Everything between Thazin and Mandalay is one walkable map, with no rice or
-story needed: pick **Explore the open world freely**, press `E` at the north
-end of Thazin's lane, or open `mandalay.html?roam`.
+story needed: just walk out of Thazin.
 
 - **Villages.** Thazin has a south quarter and an east row (54 more houses,
   `src/open/thazin.ts`). Nyaung Pin, Kyauk Taing, Kan Oo, Ywa Thit and Zee Kone
@@ -332,7 +345,7 @@ here is required and nothing closes the open world. Press **J** for the journal.
 
 #### Sound
 
-One audio system (`src/audio/`) serves every page. Its sounds and songs are
+One audio system (`src/audio/`) serves the whole game. Its sounds and songs are
 generated by code in a worker the first time they are needed, so there is
 nothing to license; only the dogs and roosters are recordings, all CC0
 (`public/sounds/CREDITS.md`).
@@ -355,21 +368,12 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
   models of the harp, drum circle, hne, bamboo xylophone and a small town band.
   Press **Radio** (**4**) on a bus or in a car to change station; tea shops have their own.
 
-#### One village for every chapter
-
-The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
-share one Thazin Village: the same ground, house, trees and fields (chapter 3
-places the farm world by the wide river), the same light for the hour
-(`lightFor` in `src/sky/state.ts`), the same player, and the same HUD
-(money, clock and Time Wallet pills, the Activities card, the bag and the round
-minimap, styled in `src/thazin/thazin.css`).
-
 #### Sky, weather and ground
 
-Every page reads the hour and the weather from one object, `sky` in
+Everything reads the hour and the weather from one object, `sky` in
 `src/sky/state.ts` (hour, day, lamps, rain, wet, wind, cloud, lightning,
 sheltered). The page's game clock drives it, and the weather for a given minute
-is always the same, so the farm and Mandalay agree.
+is always the same.
 
 - **Light.** `src/thazin/lighting.ts` moves the sun and moon through the day and
   casts two shadow maps: a sharp one near the player, drawn every frame, and a
@@ -382,8 +386,7 @@ is always the same, so the farm and Mandalay agree.
   Only the six nearest lamps are real lights.
 
 To look at one hour or one kind of weather, add `?hour=18.2` or
-`?weather=clear|cloudy|rain|storm` to `farm.html`, `thazin.html` or
-`mandalay.html?roam`.
+`?weather=clear|cloudy|rain|storm` to the address.
 
 The ground textures in `public/textures/ground` are CC0 scans from
 [Poly Haven](https://polyhaven.com), packed by `tools/ground/pack.py`.

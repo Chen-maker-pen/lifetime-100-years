@@ -43,6 +43,8 @@ export interface LivingHost {
   /** Hands a bought motorbike to the player, parked near `at`. Without it, nobody offers one for sale. */
   giveBike: ((at: P2) => void) | null;
   /** What the player is driving, if anything. */
+  /** The farm story's veranda floor has been mended. */
+  mended?(): boolean;
   vehicle?(): Vehicle | null;
   /** Holds the player's body in a pose; null lets go. */
   pose?(work: 'hammer' | 'hand' | null): void;
@@ -181,7 +183,7 @@ export function createLiving(host: LivingHost) {
       parkBike();
       keep();
     },
-    keep,
+    keep, mended: () => !!host.mended?.(),
     play(_game, then) {
       doing.beatGold(() => { const line = then(); if (line) host.say(line); keep(); });
     },
@@ -402,6 +404,7 @@ export function createLiving(host: LivingHost) {
     const open: JournalRow[] = MISSIONS.filter((m) => s.missions[m.id] && !s.missions[m.id].end).map((m) => ({
       title: m.title, main: m.main, text: stepText(m.steps[s.missions[m.id].step].text), track: track(m.id), tracked: s.tracked === m.id }));
     if (s.parcel) open.unshift({ title: ['ပို့ရမယ့်အထုပ်', 'A parcel to deliver'], text: [`${drop()!.my}ကို · ${ks(s.parcel.pay)}`, `To ${drop()!.en} · ${ks(s.parcel.pay)}`], track: track('parcel'), tracked: s.tracked === 'parcel' });
+    open.push({ title: ['ကိုယ့်လယ်', 'Your farm'], text: ['လယ်အလုပ်ရဲ့ နောက်တစ်ဆင့်ကို ပြမယ်', 'Show the next job on the farm'], track: () => { s.tracked = null; keep(); view(); }, tracked: !s.tracked });
     const owned: JournalRow[] = [];
     if (s.owned.motorbike) owned.push({ title: ['ဆိုင်ကယ်', 'Motorbike'], text: s.owned.motorbike.papers ? ['စာရွက်စာတမ်း အပြည့်အစုံ', 'With its papers'] : ['စာရွက်စာတမ်း မပါ', 'Without papers'] });
     if (s.owned.house) owned.push({ title: ['ဇီးကုန်းက အိမ်', 'House in Zee Kone'], text: ['အိမ်ရှေ့မှာ E နှိပ်ပြီး အိပ်လို့ရတယ်', 'Press E at the steps to sleep there'] });
@@ -478,7 +481,7 @@ export function createLiving(host: LivingHost) {
     },
     {
       id: 'board', r: 0.8, pos: () => (s.missions.bell?.step === 'board' && !s.missions.bell.end ? v3(BOARD.x, BOARD_Y + 0.1, BOARD.z) : null),
-      name: () => 'ချောင်နေတဲ့ ပျဉ် · The loose board', state: () => 'အောက်မှာ တစ်ခုခု ရှိတယ် · something is under it',
+      name: () => (host.mended?.() ? 'ဝရန်တာက ပျဉ် · The board you nailed down' : 'ချောင်နေတဲ့ ပျဉ် · The loose board'), state: () => 'အောက်မှာ တစ်ခုခု ရှိတယ် · something is under it',
       menu: () => (host.free() ? [{ my: 'ပျဉ်ကို လှန်ကြည့်မယ်', en: 'Lift the board', ok: p.y > BOARD_Y - 0.6, reason: 'လှေကားက ဝရန်တာပေါ် တက်ပါ · Climb the stairs to the veranda', go: () => host.say(openBox(ctx)) }] : []),
     },
     {
@@ -564,6 +567,8 @@ export function createLiving(host: LivingHost) {
   return {
     things,
     greeting, extra, next,
+    /** A story or a parcel is being followed; otherwise the farm says what comes next. */
+    get tracking() { return s.tracked !== null; },
     journalOpen: () => journal.isOpen,
     /** A game of timing has the keyboard. */
     get busy() { return game.on; },
@@ -594,7 +599,7 @@ export function createLiving(host: LivingHost) {
       // a new life begins with a word about how things stand
       if (!told && host.free()) {
         settled += dt;
-        if (settled > 2.5) { told = true; if (!s.missions.bell && !s.flags.prologue && host.saying?.() !== true) host.say(prologue(ctx)); }
+        if (settled > 2.5 && host.saying?.() !== true) { told = true; if (!s.missions.bell && !s.flags.prologue) host.say(prologue(ctx)); }
       }
       game.update(dt);
       host.pose?.(game.on ? doing.pose : null);

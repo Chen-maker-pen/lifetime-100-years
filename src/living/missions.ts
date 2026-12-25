@@ -26,6 +26,8 @@ export interface Ctx {
   buyStall(keeper: 'fair' | 'cheap'): void;
   /** Writes progress down. */
   keep(): void;
+  /** True once the player has mended the veranda floor. */
+  mended(): boolean;
   /** Closes the talk for an activity; what `then` returns is said when it is over. */
   play(game: 'gold', then: () => TalkLine | null): void;
 }

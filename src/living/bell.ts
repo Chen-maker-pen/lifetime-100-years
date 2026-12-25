@@ -46,7 +46,9 @@ export const bellStory: Mission = {
   teaser: ['ဦးဖိုးသာက မင်းအဖေ မှာခဲ့တဲ့စကား ပြောစရာရှိတယ်', 'U Phoe Thar is keeping your father’s last message'],
   steps: {
     elder: { at: 'phoe', text: ['သဇင်ရွာ လက်ဖက်ရည်ဆိုင်က ဦးဖိုးသာကို စကားပြောပါ။ အဖေ မှာခဲ့တဲ့စကား ရှိတယ်တဲ့', 'Talk to U Phoe Thar at Thazin’s tea stall. He is keeping a message from your father'] },
-    board: { at: '@board', text: ['မြစ်နားက အိမ်ကို ပြန်ပြီး ဝရန်တာက ချောင်နေတဲ့ ပျဉ်ကို လှန်ကြည့်ပါ', 'Go home to the house by the river and lift the loose board on the veranda'] },
+    board: { at: '@board', text: (c) => (c.mended()
+      ? ['မြစ်နားက အိမ်ကို ပြန်ပြီး ဝရန်တာမှာ မင်းတပ်ခဲ့တဲ့ ပျဉ်ကို လှန်ကြည့်ပါ', 'Go home to the house by the river and lift the board you nailed down on the veranda']
+      : ['မြစ်နားက အိမ်ကို ပြန်ပြီး ဝရန်တာက ချောင်နေတဲ့ ပျဉ်ကို လှန်ကြည့်ပါ', 'Go home to the house by the river and lift the loose board on the veranda']) },
     ask: {
       at: (c) => (!c.s.flags.bell_aye ? 'aye' : !c.s.flags.bell_tun ? 'tun' : 'hla'),
       text: (c) => [`အဲဒီညက ဘာဖြစ်ခဲ့သလဲ။ ဒေါ်အေး၊ ကိုထွန်းလင်း၊ မလှတို့ကို မေးပါ (${heard(c)}/3)`, `What happened that night? Ask Daw Aye, Ko Tun Lin and Ma Hla in Thazin (${heard(c)} of 3)`],

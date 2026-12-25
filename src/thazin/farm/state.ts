@@ -18,6 +18,8 @@ export interface PlayerState {
   story: StoryState;
   /** Tool in hand, chosen on the side toolbar. */
   tool: Tool;
+  /** Pyi of rice out on the trip to Mandalay: neither in the bag nor on the cart until it is sold or brought back. */
+  sacksOut?: number;
 }
 
 export type Tool = 'hand' | 'seedlings' | 'sickle' | 'hammer';

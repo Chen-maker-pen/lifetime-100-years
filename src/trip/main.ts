@@ -1,25 +1,31 @@
 import * as THREE from 'three';
+import { openGame } from '../game';
 import { Avatar } from '../thazin/avatar';
 import { PLAYER_LOOK } from '../thazin/looks';
 import { createAtmosphere } from '../sky/atmosphere';
 import { nextWeather, override, overrideFrom, sky } from '../sky/state';
-import { Lighting, type LightName } from '../thazin/lighting';
-import { loadPlayer, LOCAL_PLAYER } from '../thazin/farm/save';
-import { createTextures } from '../thazin/textures';
+import type { FarmHost } from '../thazin/farm/host';
 import '../thazin/thazin.css';
+import '../thazin/farm/farm.css';
+import { START } from '../thazin/terrain';
+import { lawnVersion } from '../thazin/lawn';
+import { LIGHT_HOURS, lightFor, LIGHTS, Lighting, type LightName } from '../thazin/lighting';
+import { STEP_UP } from '../thazin/physics';
+import { wind } from '../thazin/world';
+import { createTextures } from '../thazin/textures';
 import { audio } from '../audio';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
 import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
-import { BUS_ROUTE, homeField, SPOT } from './layout';
+import { BUS_ROUTE, F, homeField, inFarm, VILLAGE } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
 import { DetailCuller } from '../city/detail';
 import './trip.css';
 
-// Chapter 3 page: its own map (village, river, bridge, Mandalay) with the
-// same villager, sky and sounds as the street slice. Third-person camera
-// that orbits by dragging; a click without a drag is "act on this".
+// The one page of the game: Thazin with the player's farm, five more villages,
+// the river and Mandalay on one map, one body, one clock and one save. The
+// camera orbits by dragging; a click without a drag is "act on this".
 
 const params = new URLSearchParams(location.search);
 const dev = params.has('dev');
@@ -42,20 +48,19 @@ container.append(renderer.domElement);
 
 const scene = new THREE.Scene();
 const textures = createTextures();
-const world = createWorld(scene, textures);
+// a new game begins on the lane by the family house, at half past six in the morning
+const game = openGame({ x: START.x, z: START.z, y: 0, heading: START.heading });
+const me = new Avatar(PLAYER_LOOK);
+scene.add(me.root);
+const world = createWorld(scene, textures, me);
 const lighting = new Lighting(renderer, scene, world.farm.lanterns, world.farm.lanternGlow, world.waterMaterial, { near: 36, far: 230, haze: 0.0019 });
 overrideFrom(params);
 const sound = new TripSound();
-sound.setMode('day');
 const ui = new TripUI();
-ui.setPlayer(loadPlayer(LOCAL_PLAYER, { x: 0, z: 0, y: 0, heading: 0 }));
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1800);
-// the same villager as in the farm chapters: same shirt, longyi and hat
-const me = new Avatar(PLAYER_LOOK);
-scene.add(me.root);
 const atmosphere = createAtmosphere({ renderer, scene, camera, lighting, lawn: world.lawn, lamps: world.lamps, hide: [me.root] });
 
-const player = { x: SPOT.cart.x - 3, z: SPOT.cart.z - 3, y: 1.2, heading: 0, vx: 0, vz: 0 };
+const player = { x: 0, z: 0, y: 1.2, heading: 0, vx: 0, vz: 0 };
 let yaw = -Math.PI / 2;
 let pitch = -0.22;
 let distance = 4.2;
@@ -64,16 +69,87 @@ let lookPitch = 0;
 let camLift = 0;
 let camDist = distance;
 
-function setPose(x: number, z: number, heading: number) {
+/** Stands the player at a spot, on the floor nearest below `feet`. */
+function setPose(x: number, z: number, heading: number, feet?: number) {
   player.x = x;
   player.z = z;
-  player.y = world.surface(x, z);
+  player.y = world.surface(x, z, feet);
   player.vx = player.vz = 0;
   player.heading = heading;
   yaw = heading;
 }
 
-const chapter = createChapter({ scene, camera, world, sound, ui, me, player, dev, params, setPose });
+// The farm works in its own metres, and lies turned half round in this map.
+const ray = new THREE.Raycaster();
+const rayAt = new THREE.Vector2();
+const farm: Omit<FarmHost, 'goToMandalay'> = {
+  game, world: world.farm, avatar: me, sound,
+  player: {
+    get x() { return VILLAGE.x - player.x; }, set x(v) { player.x = VILLAGE.x - v; },
+    get z() { return VILLAGE.z - player.z; }, set z(v) { player.z = VILLAGE.z - v; },
+    get y() { return player.y - VILLAGE.y; }, set y(v) { player.y = v + VILLAGE.y; },
+    get heading() { return player.heading - Math.PI; }, set heading(v) { player.heading = v + Math.PI; },
+    get vx() { return -player.vx; }, set vx(v) { player.vx = -v; },
+    get vz() { return -player.vz; }, set vz(v) { player.vz = -v; },
+  },
+  ray(x, y) {
+    ray.setFromCamera(rayAt.set(x, y), camera);
+    const { origin: o, direction: d } = ray.ray;
+    o.set(VILLAGE.x - o.x, o.y - VILLAGE.y, VILLAGE.z - o.z);
+    d.set(-d.x, d.y, -d.z);
+    return ray.ray;
+  },
+  setPose(x, z, heading) { const q = F(x, z); setPose(q.x, q.z, heading + Math.PI); },
+  setYaw(v) { yaw = v + Math.PI; },
+  get yaw() { return yaw - Math.PI; },
+};
+
+const chapter = createChapter({ game, farm, scene, camera, world, sound, ui, me, player, dev, params, setPose });
+{
+  // back where the game was left, or on the nearest open ground
+  const { pose } = game.player;
+  const q = F(pose.x, pose.z);
+  const feet = pose.y + VILLAGE.y;
+  let at = q;
+  for (let i = 0; i < 400 && !world.walkable(at.x, at.z, world.surface(at.x, at.z, feet)); i++) {
+    const a = i * 2.4;
+    at = { x: q.x + Math.cos(a) * i * 0.1, z: q.z + Math.sin(a) * i * 0.1 };
+  }
+  setPose(at.x, at.z, pose.heading + Math.PI, feet);
+  if (dev && params.get('chapter') === '2' && !game.player.story.tutorialDone) chapter.farm.devStart();
+  const start = params.get('start');
+  if (dev && start) setTimeout(() => chapter.devJump(start), 50);
+}
+
+// ---------------------------------------------------------------------------
+// Views: over the shoulder, through the eyes, and taking aim
+
+const viewSelect = document.querySelector<HTMLSelectElement>('#view')!;
+const lightSelect = document.querySelector<HTMLSelectElement>('#light')!;
+const eyeDot = document.querySelector<HTMLElement>('#fp-dot')!;
+const reticle = document.querySelector<HTMLElement>('#aim-reticle')!;
+const minimap = document.querySelector<HTMLElement>('#minimap')!;
+let view: 'first' | 'third' = params.get('view') === 'first' ? 'first' : 'third';
+let aimKey = false;
+let aimMouse = false;
+/** On foot, where these views belong; vehicles bring their own. */
+const afoot = () => !chapter.rideKind && !chapter.farm.riding;
+const aiming = () => (aimKey || aimMouse) && afoot();
+const throughEyes = () => view === 'first' && afoot();
+
+function setView(next: 'first' | 'third') {
+  view = next;
+  viewSelect.value = next;
+}
+setView(view);
+viewSelect.addEventListener('change', () => { setView(viewSelect.value === 'first' ? 'first' : 'third'); viewSelect.blur(); });
+
+/** The Light menu: shows the world at that time of day without touching the clock, until the clock's own light changes. */
+function pickLight(name: LightName) {
+  override.hour = LIGHT_HOURS[name];
+  lightSelect.value = name;
+}
+lightSelect.addEventListener('change', () => { pickLight(lightSelect.value as LightName); lightSelect.blur(); });
 
 function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -93,6 +169,7 @@ const ndc = (cx: number, cy: number) => [cx / window.innerWidth * 2 - 1, -(cy / 
 
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
+  if (e.button === 2) { aimMouse = true; return; }
   down = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
   canvas.setPointerCapture(e.pointerId);
 });
@@ -108,19 +185,22 @@ canvas.addEventListener('pointermove', (e) => {
         lookYaw -= dx * 0.004;
         lookPitch = THREE.MathUtils.clamp(lookPitch - dy * 0.004, -0.7, 0.6);
       } else {
-        yaw -= dx * 0.005;
-        pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.2, 0.35);
+        const slow = aiming() ? 0.3 : 1;
+        yaw -= dx * 0.005 * slow;
+        pitch = THREE.MathUtils.clamp(pitch - dy * 0.004 * slow, -1.2, throughEyes() ? 1.1 : 0.35);
       }
       canvas.style.cursor = 'grabbing';
     }
     return;
   }
+  if (aimMouse) { yaw -= e.movementX * 0.0011; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0011, -1.2, 0.35); }
   const [x, y] = ndc(e.clientX, e.clientY);
   const hit = chapter.pointer(x, y, 'move', e.clientX, e.clientY);
   canvas.style.cursor = hit ? 'pointer' : '';
 });
 canvas.addEventListener('pointerleave', () => chapter.pointer(9, 9, 'move'));
 window.addEventListener('pointerup', (e) => {
+  if (e.button === 2) aimMouse = false;
   if (!down || e.pointerId !== down.id) return;
   const wasClick = down.moved <= 5;
   down = null;
@@ -137,6 +217,7 @@ canvas.addEventListener('wheel', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLSelectElement) return;
   if (e.target instanceof HTMLInputElement) {
     if (e.code === 'Enter') chapter.key('Enter');
     return;
@@ -148,10 +229,18 @@ window.addEventListener('keydown', (e) => {
   if (chapter.key(e.code)) return;
   if (e.code === 'KeyP') { stats = !stats; return; }
   if (e.code === 'KeyB') { ui.toggleBag(); return; }
+  if (e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
+  if (e.code === 'KeyF') { aimKey = true; return; }
+  if (e.code === 'KeyL') { pickLight(LIGHTS[(LIGHTS.indexOf(lightSelect.value as LightName) + 1) % LIGHTS.length]); return; }
+  if (dev && e.code === 'KeyT') { skip(e.shiftKey ? 1440 : 360); return; }
   keys.add(e.code);
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'KeyF') aimKey = false;
+  chapter.keyUp(e.code);
+});
+window.addEventListener('blur', () => { keys.clear(); aimKey = aimMouse = false; chapter.keyUp('KeyE'); });
 
 const muteButton = document.querySelector<HTMLButtonElement>('#mute')!;
 muteButton.addEventListener('click', () => {
@@ -159,8 +248,27 @@ muteButton.addEventListener('click', () => {
   muteButton.textContent = sound.toggleMute() ? 'Sound off' : 'Sound on';
   muteButton.blur();
 });
-document.querySelector('#home')!.addEventListener('click', () => chapter.leaving());
-document.querySelector('#restart')!.addEventListener('click', () => location.reload());
+const press = (id: string, fn: (b: HTMLButtonElement) => void) => {
+  const b = document.querySelector<HTMLButtonElement>(id)!;
+  b.addEventListener('click', () => { fn(b); b.blur(); });
+};
+press('#save', () => { chapter.persist(); ui.toast(game.frozen ? 'စမ်းသပ်ဆန်နဲ့ဆို မသိမ်းဘူး · Nothing is saved while testing' : 'သိမ်းပြီးပါပြီ · Saved', !game.frozen); });
+// back to the last save: whatever happened since is dropped
+press('#load', () => { game.freeze(); location.reload(); });
+let sure = 0;
+press('#new', (b) => {
+  if (performance.now() - sure < 4000) { game.restart(); return; }
+  sure = performance.now();
+  b.textContent = 'အကုန်ဖျက်မလား · Erase and restart?';
+  setTimeout(() => { b.textContent = 'New game'; }, 4000);
+});
+
+/** Dev: lets time pass. */
+function skip(minutes: number) {
+  game.pass(minutes);
+  chapter.persist();
+  ui.toast(`Dev: +${minutes / 60} h`, true);
+}
 const devPanel = document.querySelector<HTMLElement>('#dev')!;
 devPanel.hidden = !dev;
 let fast = false;
@@ -170,6 +278,9 @@ devPanel.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEvent
   if (k === 'fast') { fast = !fast; chapter.setFast(fast); b.textContent = fast ? '×1 time' : '×8 time'; return; }
   if (k === 'weather') { b.textContent = `Weather: ${nextWeather() ?? 'forecast'}`; return; }
   if (k === 'hour') { override.hour = (Math.floor(sky.hour) + 1) % 24; return; }
+  if (k === 'sixhours') { skip(360); return; }
+  if (k === 'day') { skip(1440); return; }
+  if (k === 'chapter2') { chapter.farm.devStart(); return; }
   chapter.devJump(k);
 }));
 
@@ -190,17 +301,22 @@ function walk(dt: number) {
     });
     return;
   }
+  const f = input('KeyW', 'KeyS') + input('ArrowUp', 'ArrowDown');
+  const s = input('KeyD', 'KeyA');
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  yaw += input('ArrowLeft', 'ArrowRight') * 1.8 * dt * (aiming() ? 0.5 : 1);
+  if (chapter.move(dt, { forward: f, strafe: s, run })) return;
   if (!chapter.locked && !chapter.auto) {
-    const f = input('KeyW', 'KeyS') + input('ArrowUp', 'ArrowDown');
-    const s = input('KeyD', 'KeyA');
-    yaw += input('ArrowLeft', 'ArrowRight') * 1.8 * dt;
     let mx = -Math.sin(yaw) * f + Math.cos(yaw) * s;
     let mz = -Math.cos(yaw) * f - Math.sin(yaw) * s;
     const L = Math.hypot(mx, mz);
     if (L > 0) { mx /= L; mz /= L; }
-    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
     const cycling = chapter.cycling;
-    const speed = cycling ? (fast ? 9.5 : 6) : fast ? 3.8 : 2.0;
+    let speed = cycling ? (run ? 9.5 : 6) : aiming() ? 1.2 : run ? 3.8 : 2.0;
+    const under = world.footing(player.x, player.z, player.y);
+    if (under.kind === 'water') speed *= 0.55;
+    if (under.stairs) speed *= 0.8;
+    speed *= chapter.pace;
     const k = 1 - Math.exp(-dt * (cycling ? 2.2 : 10));
     player.vx += (mx * speed - player.vx) * k;
     player.vz += (mz * speed - player.vz) * k;
@@ -208,11 +324,12 @@ function walk(dt: number) {
     const nz = player.z + player.vz * dt;
     // walls, trees and people stop a walker; a bicycle does not climb house steps either
     const open = (x: number, z: number) => world.walkable(x, z, player.y) && !chapter.inTheWay(x, z)
-      && (!cycling || Math.abs(world.surface(x, z, player.y) - player.y) < 0.35);
+      && (cycling ? Math.abs(world.surface(x, z, player.y) - player.y) < 0.35 : !inFarm(x, z) || world.surface(x, z, player.y) <= player.y + STEP_UP);
     if (open(nx, player.z)) player.x = nx; else player.vx = 0;
     if (open(player.x, nz)) player.z = nz; else player.vz = 0;
     const moved = Math.hypot(player.x - startX, player.z - startZ);
-    if (moved / Math.max(dt, 1e-4) > 0.2) {
+    if (throughEyes() || aiming()) player.heading = yaw;
+    else if (moved / Math.max(dt, 1e-4) > 0.2) {
       const want = Math.atan2(-(player.x - startX), -(player.z - startZ));
       player.heading += Math.atan2(Math.sin(want - player.heading), Math.cos(want - player.heading)) * (1 - Math.exp(-dt * 10));
     }
@@ -227,9 +344,22 @@ let reach = distance;
 let lastFollowHeading = 0;
 let lookedAt = 0;
 let shownY = player.y;
+const walls = new THREE.Raycaster();
+
+function setFov(want: number, dt: number) {
+  const next = Math.abs(camera.fov - want) < 0.1 ? want : camera.fov + (want - camera.fov) * (1 - Math.exp(-dt * 12));
+  if (next === camera.fov) return;
+  camera.fov = next;
+  camera.updateProjectionMatrix();
+}
 
 function updateCamera(dt: number) {
   const mode = chapter.camera();
+  const aim = aiming();
+  const eyes = throughEyes() && mode.kind === 'follow';
+  eyeDot.hidden = !eyes || aim;
+  reticle.hidden = !aim;
+  minimap.classList.toggle('hidden', aim);
   if (mode.kind === 'eye') {
     const y = mode.yaw + lookYaw;
     const pch = mode.pitch + lookPitch;
@@ -237,13 +367,22 @@ function updateCamera(dt: number) {
     look.set(-Math.sin(y) * Math.cos(pch), Math.sin(pch), -Math.cos(y) * Math.cos(pch));
     camera.lookAt(look.add(camera.position));
     me.root.visible = false;
-    if (Math.abs(camera.fov - 70) > 0.1) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    setFov(70, 1);
     return;
   }
   lookYaw *= 0.9;
   lookPitch *= 0.9;
   me.root.visible = true;
-  if (Math.abs(camera.fov - 60) > 0.1) { camera.fov = 60; camera.updateProjectionMatrix(); }
+  setFov(eyes ? (aim ? 56 : 74) : aim ? 50 : 60, dt);
+  if (eyes) {
+    const ahead = aim ? 0.18 : 0.08;
+    camera.position.set(player.x - Math.sin(yaw) * ahead, shownY + 1.58 + me.bob * 0.5, player.z - Math.cos(yaw) * ahead);
+    look.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    camera.lookAt(look.add(camera.position));
+    me.root.visible = false;
+    lastFollowHeading = player.heading;
+    return;
+  }
   // while riding or auto-walking, the camera swings slowly behind the character
   if (chapter.rideKind || chapter.auto || chapter.phase === 'lead') {
     const dh = Math.atan2(Math.sin(player.heading - lastFollowHeading), Math.cos(player.heading - lastFollowHeading));
@@ -257,19 +396,28 @@ function updateCamera(dt: number) {
   }
   lastFollowHeading = player.heading;
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
-  camDist += ((mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * 2));
+  camDist += ((aim ? 1.7 : mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * (aim ? 12 : 2)));
   const p = pitch - camLift * 0.35;
-  pivot.set(player.x, shownY + 1.5 + camLift, player.z);
+  // taking aim, the camera comes in over the right shoulder
+  const shoulder = aim ? 0.55 : 0;
+  pivot.set(player.x + Math.cos(yaw) * shoulder, shownY + (aim ? 1.6 : 1.5) + camLift, player.z - Math.sin(yaw) * shoulder);
   eye.set(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p));
   // stay on this side of walls and roofs
   back.copy(eye).negate();
-  const allowed = chapter.riding ? camDist : cameraReach(world, pivot, back, camDist);
+  let allowed = chapter.riding ? camDist : cameraReach(world, pivot, back, camDist);
+  if (world.farmyard.visible) {
+    // the farm's house, hut, mill and stalls are drawn, not measured: look for their walls and roofs
+    walls.set(pivot, back);
+    walls.far = allowed + 0.3;
+    const hit = walls.intersectObjects(world.farm.occluders, false)[0];
+    if (hit) allowed = Math.min(allowed, Math.max(0.35, hit.distance - 0.3));
+  }
   if (allowed < reach) reach = allowed; else reach += (allowed - reach) * (1 - Math.exp(-dt * 5));
   me.root.visible = reach > 0.8 && driven?.kind !== 'car';
   camera.position.copy(pivot).addScaledVector(eye, -reach);
   const floor = world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.4;
   if (camera.position.y < Math.max(floor, 0.5)) camera.position.y = Math.max(floor, 0.5);
-  camera.lookAt(pivot);
+  if (aim) camera.lookAt(look.copy(camera.position).add(eye)); else camera.lookAt(pivot);
 }
 
 const detail = new DetailCuller(scene);
@@ -282,13 +430,16 @@ let statsTimer = 0;
 let last: number | undefined;
 let elapsed = 0;
 const focus = new THREE.Vector3();
-let shownLight: LightName = 'day';
+let shownLight: LightName | null = null;
+let clockLight = lightFor(game.minutes % 1440 / 60);
+let lawnSeen = lawnVersion.n;
 
-renderer.setAnimationLoop((now) => {
+function frame(now: number) {
   const raw = last === undefined ? 16.7 : now - last;
   last = now;
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
+  wind.value = elapsed;
   const sx = player.x;
   const sz = player.z;
   walk(dt);
@@ -298,8 +449,9 @@ renderer.setAnimationLoop((now) => {
   chapter.setLook(lookYaw, lookPitch);
   const moved = Math.hypot(player.x - sx, player.z - sz);
   const speed = chapter.rideKind ? 0 : moved / Math.max(dt, 1e-4);
-  const planted = me.update(dt, chapter.rideKind ? 0 : moved, speed > 20 ? 0 : speed, false);
-  for (const _ of planted) sound.step(player.x < -40 && player.x > -66 && Math.abs(player.z) < 1.6 ? 'wood' : 'dirt', false, autoWalked ? 0.8 : 1);
+  const under = world.footing(player.x, player.z, player.y);
+  const planted = me.update(dt, chapter.rideKind ? 0 : moved, speed > 20 ? 0 : speed, under.stairs);
+  for (const _ of planted) sound.step(under.kind, under.stairs, autoWalked ? 0.8 : speed > 2.8 ? 1.25 : 1);
   // steps and door sills are climbed, not jumped
   const rise = player.y - shownY;
   shownY = chapter.riding || Math.abs(rise) > 1.6 ? player.y : shownY + rise * (1 - Math.exp(-dt * 14));
@@ -313,10 +465,14 @@ renderer.setAnimationLoop((now) => {
   // the same light for the hour as on the farm
   const inVehicle = chapter.rideKind === 'bus' || chapter.rideKind === 'coach' || chapter.rideKind === 'boat';
   sky.sheltered = inVehicle || world.room(player.x, player.y + 1, player.z) ? 1 : 0;
-  atmosphere.update(dt, elapsed, focus, ui.minutes, inVehicle);
+  if (lawnSeen !== lawnVersion.n) { lawnSeen = lawnVersion.n; atmosphere.grass.replant(); }
+  // a light picked by hand lasts until the clock reaches the next one
+  const due = lightFor(game.minutes % 1440 / 60);
+  if (due !== clockLight) { clockLight = due; if (!params.has('hour')) override.hour = null; }
+  atmosphere.update(dt, elapsed, focus, game.minutes, inVehicle);
   world.city.setNight(sky.lamps);
   world.city.setWet(sky.wet);
-  if (sky.light !== shownLight) { shownLight = sky.light; sound.setMode(sky.light === 'night' ? 'night' : 'day'); }
+  if (sky.light !== shownLight) { shownLight = sky.light; lightSelect.value = sky.light; }
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
@@ -340,7 +496,8 @@ renderer.setAnimationLoop((now) => {
       statsEl.textContent = `${Math.round(1000 / frameAvg)} fps · ${info.calls} draws · ${Math.round(info.triangles / 1000)}k tris · ${pixelRatio.toFixed(2)}×`;
     }
   }
-});
+}
+renderer.setAnimationLoop(frame);
 
 document.addEventListener('visibilitychange', () => { keys.clear(); last = undefined; });
 
@@ -348,12 +505,17 @@ document.addEventListener('visibilitychange', () => { keys.clear(); last = undef
 let shotCam: number[] | null = null;
 (window as unknown as { __trip: unknown }).__trip = {
   get chapter() { return chapter.debug; },
+  game,
+  setView,
+  farmPose(x: number, z: number, heading = 0) { farm.setPose(x, z, heading); },
+  key: (code: string) => chapter.key(code),
+  keyUp: (code: string) => chapter.keyUp(code),
   get player() { return { ...player }; },
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,
   /** Runs the world on by this many seconds without drawing. */
-  simulate(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { elapsed += 0.05; chapter.update(0.05, elapsed); } },
+  simulate(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { elapsed += 0.05; walk(0.05); chapter.update(0.05, elapsed); } },
   walkable: world.walkable,
   route: BUS_ROUTE,
   /** Stands in front of the n-th roadside house, facing its steps, and says where its middle is. */
@@ -367,6 +529,7 @@ let shotCam: number[] | null = null;
   /** Pins the camera at x,y,z looking at tx,ty,tz (null lets go). */
   shot(v: number[] | null) { shotCam = v; },
   setYaw(y: number, p = pitch) { yaw = y; pitch = p; },
+  frame,
   renderer,
   scene,
   sky,

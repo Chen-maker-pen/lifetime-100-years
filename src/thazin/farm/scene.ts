@@ -130,6 +130,16 @@ export class FarmScene {
     const r = random(901);
     const statics = new Batch();
 
+    /** A roof the camera may not pass through; the drawn one is joined with other things. */
+    const cameraRoof = (x: number, y: number, z: number, w: number, d: number, tilt: number) => {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d));
+      roof.position.set(x, y, z);
+      roof.rotation.z = tilt;
+      roof.visible = false;
+      scene.add(roof);
+      world.occluders.push(roof);
+    };
+
     // -------------------------------------------------------------------
     // Field hut (တဲ): bamboo platform under a thatch lean-to roof.
     const H = HUT;
@@ -151,6 +161,7 @@ export class FarmScene {
       const angle = Math.atan2(0.4, run);
       addBox(statics, m.thatch, (H.x0 + H.x1) / 2, gy + 2.12, (H.z0 + H.z1) / 2, run + 0.1, 0.16, H.z1 - H.z0 + 0.8, 2,
         new THREE.Euler(0, 0, angle));
+      cameraRoof((H.x0 + H.x1) / 2, gy + 2.12, (H.z0 + H.z1) / 2, run + 0.1, H.z1 - H.z0 + 0.8, angle);
     }
     addObstacle(H.x0, H.z0, H.x1, H.z1, { pad: 0.2 });
 
@@ -441,6 +452,7 @@ export class FarmScene {
       }
       const angle = Math.atan2(0.35, x1 - x0);
       addBox(statics, roof, cx - 0.1, y + 2.22, cz, x1 - x0 + 0.7, 0.05, depth + 0.5, 2, new THREE.Euler(0, 0, angle));
+      cameraRoof(cx - 0.1, y + 2.22, cz, x1 - x0 + 0.7, depth + 0.5, angle);
       // table of planks on bamboo legs
       for (const z of [z0 + 0.2, z1 - 0.2]) {
         for (const x of [cx + 0.2, cx + 0.8]) addRod(statics, m.bamboo, v3(x, y - 0.1, z), v3(x, y + 0.75, z), 0.03, 0.03, 0.4, 6);
