@@ -925,6 +925,13 @@ class Person:
 
     # ---- finishing
 
+    def along_arm(self, p):
+        """How far down the lowered arm a point is: 0 at the shoulder, 1 at the elbow, 2 at the wrist."""
+        side = 'L' if p.x > 0 else 'R'
+        a, b, c = (self.rig.data.bones[f'{n}.{side}'].head_local for n in ('upperarm01', 'lowerarm01', 'wrist'))
+        t = (p - a).dot(b - a) / (b - a).length_squared
+        return t if t < 1 else 1 + max(0, (p - b).dot(c - b) / (c - b).length_squared)
+
     def hide_lining(self, shirt, jacket):
         """Drops the shirt where the jacket hides it, all but a margin at the openings."""
         tree = BVHTree.FromObject(jacket, bpy.context.evaluated_depsgraph_get())
@@ -949,7 +956,11 @@ class Person:
             bone = names[max(v.groups, key=lambda g: g.weight).group]
             if bone.startswith(('wrist', 'finger', 'metacarpal')):
                 continue  # the palms face the longyi
-            reach = 0.035 if bone.startswith(('upperarm', 'lowerarm')) else 0.16
+            reach = 0.16
+            if bone.startswith(('upperarm', 'lowerarm')):
+                if self.along_arm(v.co) > self.s['sleeve'] - 0.12:
+                    continue  # bare, and only near the shirt because the arm hangs by the side
+                reach = 0.035
             for t in trees:
                 if t.ray_cast(v.co + v.normal * -0.002, v.normal, reach)[0] is not None:
                     covered[v.index] = True
@@ -963,15 +974,29 @@ class Person:
         edges = np.empty(len(me.edges) * 2, dtype=int)
         me.edges.foreach_get('vertices', edges)
         edges = edges.reshape(-1, 2)
-        for _ in range(2):  # keep a margin of skin inside the openings
+        normals = np.array([v.normal for v in me.vertices])
+        for depth in (0.005, 0.01, 0.013, 0.013):  # keep a margin of skin inside the openings, sunk so a lifted arm can't push it out
+            ring = grow.copy()
             hit = grow[edges[:, 0]] | grow[edges[:, 1]]
-            grow[edges[hit].ravel()] = True
+            ring[edges[hit].ravel()] = True
+            co[ring & ~grow] -= normals[ring & ~grow] * depth
+            grow = ring
+        set_coords(body, co)
         bm = bmesh.new()
         bm.from_mesh(me)
         bm.verts.ensure_lookup_table()
         bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(~grow)[0]], context='VERTS')
         bm.to_mesh(me)
         bm.free()
+
+    def tuck(self, o, cover, depth):
+        """Draws the part of a garment that another one hides a little inwards."""
+        tree = BVHTree.FromObject(cover, bpy.context.evaluated_depsgraph_get())
+        co = coords(o)
+        for v in o.data.vertices:
+            if tree.ray_cast(v.co - v.normal * 0.004, v.normal, 0.05)[0] is not None:
+                co[v.index] -= np.array(v.normal) * depth
+        set_coords(o, co)
 
     def shade(self, objects, rays=28, reach=0.22):
         """Bakes soft contact shadow into vertex colours: under collars, in armpits, folds and eye sockets."""
@@ -1042,10 +1067,13 @@ class Person:
             if o:
                 pin = o.vertex_groups.new(name='pin')
                 neck = Vector(bl(self.joint('neck01')))
+                shoulder = abs(bl(self.joint('upperarm01.L'))[0]) + 0.04
                 for v in o.data.vertices:
                     k = 1 - min(1, max(0, ((v.co - neck).length - 0.075) / 0.05))
                     if o is shirt and v.co.y < neck.y - 0.02 and abs(v.co.x) < 0.045:
                         k = max(k, 0.97 * min(1, (0.045 - abs(v.co.x)) / 0.02))  # buttoned down the front
+                    if o is shirt:  # sleeves are led by the arm, so they don't ride up and bunch
+                        k = max(k, 0.2 * min(1, max(0, (abs(v.co.x) - shoulder) / 0.12)))
                     if k > 0.01:
                         pin.add([v.index], k, 'REPLACE')
                 if not CROWD:
@@ -1087,6 +1115,7 @@ class Person:
             buttons = [self.make_buttons(jacket, 5, True)]
         cloths = [c for c in (shirt, jacket, longyi) if c]
         self.hide_covered_skin(body, cloths)
+        self.tuck(longyi, jacket or shirt, 0.006)
         objects = [body, *extras, *cloths, *buttons, *hat]
         for o in objects:
             if 'pin' in o.vertex_groups:
@@ -1094,6 +1123,7 @@ class Person:
         self.shade(objects, rays=16 if CROWD else 28)
         if jacket:
             self.hide_lining(shirt, jacket)
+            self.tuck(shirt, jacket, 0.008)
         for c in cloths:  # after the shading, so the turned-in edge is as light as the cloth it belongs to
             self.hem(c, 0.008, 0.0018)
             c.data.shade_smooth()
