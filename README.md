@@ -313,7 +313,8 @@ here is required and nothing closes the open world. Press **J** for the journal.
   the corner map show who has something to ask; the gold ring is the next step.
 - **Work and money.** Ko Thura at the riverside market pays for parcels by
   distance. A market stall earns while its keeper is paid, and sells the farm's
-  rice; a house in Zee Kone has a bed. Tea stalls and the bed pass the time.
+  rice; a house in Zee Kone has a bed. Ko Zaw's motorbike is handed over
+  through `chapter.drive.give` and is the player's to ride. Tea stalls and the bed pass the time.
   Prices are in `src/living/state.ts`, which is saved beside the farm save.
 - **Cost.** Unnamed people are instanced and walk in the vertex shader
   (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.

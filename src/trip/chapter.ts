@@ -21,7 +21,7 @@ import {
 import { drawMap } from './mapdraw';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
-import { createRoam, LANE, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
+import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
 import { createLiving } from '../living';
 import { sky } from '../sky/state';
@@ -273,8 +273,12 @@ export function createChapter(env: ChapterEnv) {
     say: (line) => say(lineBeat(line, () => living.endTalk())),
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
-
-  drive.obstacles.push(() => living.walking().map((w) => ({ ...w, r: 0.35 })));
+  // drivers brake for people crossing, and people look round at a horn
+  drive.obstacles.push(() => living.walkers().map((w) => ({ ...w, r: 0.4 })));
+  drive.onHorn((h) => living.startle(h.x, h.z));
+  /** Traffic close enough for people on foot to step away from. */
+  const passing = () => drive.traffic.drivers.filter((d) => d.v > 0.6 && Math.hypot(d.at.x - p.x, d.at.z - p.z) < 90)
+    .map((d) => ({ x: d.at.x, z: d.at.z, vx: d.vx, vz: d.vz, speed: d.v }));
 
   // -----------------------------------------------------------------------
   // The two sacks
@@ -333,6 +337,9 @@ export function createChapter(env: ChapterEnv) {
   let stuck = 0;
   let lastD = Infinity;
   let nudge = 0;
+  /** Which way round a car, 0 when none is near, and seconds until that is forgotten. */
+  let skirt = 0;
+  let clearOf = 0;
   /** Times stepped aside for whatever is in the way; each goes further, so a parked car is passed too. */
   let detours = 0;
   /** The rest of the last carry, to take up again after stopping on the way. */
@@ -468,7 +475,16 @@ export function createChapter(env: ChapterEnv) {
       const speed = (carried() ? 1.7 : 2.2) * timeWalk();
       let dx = (at.x - p.x) / d;
       let dz = (at.z - p.z) / d;
-      if (nudge > 0) { nudge -= dt; [dx, dz] = [-dz * side, dx * side]; }
+      // round a car standing in the way, keeping to the same side of it
+      const car = drive.traffic.hit(p.x + dx * 0.4, p.z + dz * 0.4, 0.3) ?? drive.traffic.hit(p.x, p.z, 0.3);
+      if (car) {
+        if (!skirt) skirt = car.nx * dz - car.nz * dx >= 0 ? 1 : -1;
+        clearOf = 0.5;
+        // along its side, and a little outwards if already against it
+        dx = -car.nz * skirt + car.nx * 0.25;
+        dz = car.nx * skirt + car.nz * 0.25;
+      } else if ((clearOf -= dt) <= 0) skirt = 0;
+      if (nudge > 0) { nudge -= dt; if (!car) [dx, dz] = [-dz * side, dx * side]; }
       const len = Math.min(d, speed * dt);
       const nx = p.x + dx * len;
       const nz = p.z + dz * len;
@@ -483,7 +499,7 @@ export function createChapter(env: ChapterEnv) {
       const after = dist(at, pos());
       if (after > lastD - speed * dt * 0.25) stuck += dt; else stuck = Math.max(0, stuck - dt);
       lastD = after;
-      if (stuck > 0.7 && nudge <= 0) { nudge = Math.min(4, 0.6 * 1.7 ** detours++); side = -side; }
+      if (stuck > 0.7 && nudge <= 0 && !skirt) { nudge = Math.min(4, 0.6 * 1.7 ** detours++); side = -side; }
       if (stuck === 0) detours = 0;
       if (stuck > 15) { cancelPlan(false); ui.toast('လမ်းပိတ်နေတယ် · Can’t get there. Walk closer and try again', false); }
       return true;
@@ -1148,7 +1164,8 @@ export function createChapter(env: ChapterEnv) {
   /** On the lane into the old village. */
   const farmDoor = F(-6.2, -60);
   const things: Thing[] = [
-    ...living.things,
+    // get off first: nobody buys, gives or sleeps from the saddle
+    ...living.things.map((t) => ({ ...t, menu: () => t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) })),
     ...sacks.map((s): Thing => ({
       id: `sack${s.n}`, r: 0.5, pos: () => (s.at.on === 'sold' ? null : s.mesh.position.clone()),
       name: () => sackName(s), state: () => sackState(s), menu: () => sackMenu(s),
@@ -1536,10 +1553,22 @@ export function createChapter(env: ChapterEnv) {
     return rolled;
   }
 
-  /** As fast as a bus may go without running into the traffic in front of it. */
-  function behind(root: THREE.Object3D) {
+  /** Seconds each bus has been held up, then below zero while it squeezes past. */
+  const heldUp = new Map<THREE.Object3D, number>();
+  /**
+   * As fast as a bus may go without running into the traffic in front of it.
+   * At a corner a bus and the cars can end up waiting for each other, so after
+   * a while it creeps through, as the other drivers do.
+   */
+  function behind(root: THREE.Object3D, dt: number) {
     const gap = drive.traffic.gap(root.position.x, root.position.z, root.rotation.y, 40);
-    return gap >= 40 ? Infinity : Math.sqrt(Math.max(0, 2 * 3 * (gap - 7)));
+    const most = gap >= 40 ? Infinity : Math.sqrt(Math.max(0, 2 * 3 * (gap - 7)));
+    let held = heldUp.get(root) ?? 0;
+    if (held < 0) held = Math.min(0, held + dt);
+    else held = most < 0.3 ? held + dt : 0;
+    if (held > 7) held = -4;
+    heldUp.set(root, held);
+    return held < 0 ? Math.max(2.2, most) : most;
   }
 
   function updateBus(dt: number) {
@@ -1562,7 +1591,7 @@ export function createChapter(env: ChapterEnv) {
     if (b.s < STOP_S + 60 || b.s > END_S - 160) vmax = 10;
     if (target >= 0) {
       const left = target - b.s;
-      const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)), behind(bus.root));
+      const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)), behind(bus.root, dt));
       b.v += Math.max(-4 * dt, Math.min(2 * dt, want - b.v));
       if (b.v < 0.05 && left < 0.6) b.v = 0;
       b.s = Math.min(target, b.s + b.v * dt);
@@ -1758,7 +1787,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, garage: drive.owned(), dots: living.dots(), zoom: mapBig ? undefined : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2 });
   }
 
   // -----------------------------------------------------------------------
@@ -1898,10 +1927,8 @@ export function createChapter(env: ChapterEnv) {
       updateFerry(dt, time);
       updateTrishaw(dt);
       updateTraffic(dt);
-      const news = roam.update(dt, (minutes % 1440) / 60, behind(roam.coach.root));
-      living.update(dt, time, me.leftHand, drive.traffic.drivers
-        .filter((d) => Math.hypot(d.at.x - p.x, d.at.z - p.z) < 90)
-        .map((d) => ({ x: d.at.x, z: d.at.z, vx: d.vx, vz: d.vz, speed: d.v })), sky.rain);
+      const news = roam.update(dt, (minutes % 1440) / 60, behind(roam.coach.root, dt));
+      living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing(), sky.rain);
       // the brass gong that goes ahead of the monks
       const monk = living.monks();
       gong = monk ? gong - dt : 2;
