@@ -259,6 +259,30 @@ end of Thazin's lane, or open `mandalay.html?roam`.
 
 Money and the clock carry over to the farm save.
 
+#### The living city
+
+People keep the hours of the day, answer back and have things to ask. Nothing
+here is required and nothing closes the open world. Press **J** for the journal.
+
+- **Routines.** Villagers wait at their gates at dawn, work the morning, rest in
+  the heat, meet at the tea stall and are indoors by ten
+  (`src/living/routines.ts`). The riverside market fills from 05:00, peaks
+  around 08:00 and packs up by 18:00. Monks walk for alms from 05:12 to 07:24 in
+  every village and along Merchant Street; stop them with **E** to offer rice.
+- **Reactions.** People step out of the way of anyone fast, complain when they are
+  knocked, and call out to someone they know. *Goodwill* (စေတနာ) rises and falls
+  with what the player does, and changes greetings, prices and pay.
+- **Stories.** Told by the residents, each with a choice that has a consequence
+  (`src/living/missions.ts`: plain data and text). Teal marks over heads and on
+  the corner map show who has something to ask; the gold ring is the next step.
+- **Work and money.** Ko Thura at the riverside market pays for parcels by
+  distance. A market stall earns while its keeper is paid, and sells the farm's
+  rice; a house in Zee Kone has a bed. Tea stalls and the bed pass the time.
+  Prices are in `src/living/state.ts`, which is saved beside the farm save.
+- **Cost.** Unnamed people are instanced and walk in the vertex shader
+  (`src/living/crowd.ts`), only within 85 m, with shadows within 32 m.
+  `tools/crowd.html` shows them up close.
+
 #### One village for every chapter
 
 The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)

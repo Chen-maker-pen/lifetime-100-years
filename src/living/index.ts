@@ -36,8 +36,8 @@ export interface LivingHost {
   chime(): void;
   /** Opens a conversation. */
   say(line: TalkLine): void;
-  /** Hands a bought motorbike to the player, parked near `at`. */
-  giveBike(at: P2): void;
+  /** Hands a bought motorbike to the player, parked near `at`. Without it, nobody offers one for sale. */
+  giveBike: ((at: P2) => void) | null;
 }
 
 export interface LivingChoice { my: string; en: string; ok: boolean; reason?: string; go?: () => void; }
@@ -131,6 +131,8 @@ export function createLiving(host: LivingHost) {
     host.coins();
     host.toast(`+${ks(n)} · ${what[0]} · ${what[1]}`, true);
   }
+  /** The stories that can be played: no bike is sold until there is one to ride. */
+  const stories = () => MISSIONS.filter((m) => m.id !== 'bike' || host.giveBike);
   const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
   const ctx: Ctx = {
     get s() { return s; },
@@ -154,7 +156,7 @@ export function createLiving(host: LivingHost) {
     buyBike(papers) {
       s.owned.motorbike = { papers };
       const zaw = folk.all.find((t) => t.r.id === 'yt1');
-      host.giveBike(clear({ x: (zaw?.x ?? p.x) + 2, z: (zaw?.z ?? p.z) + 1 }));
+      host.giveBike?.(clear({ x: (zaw?.x ?? p.x) + 2, z: (zaw?.z ?? p.z) + 1 }));
       keep();
     },
     buyHouse() { s.owned.house = true; host.chime(); keep(); },
@@ -285,7 +287,7 @@ export function createLiving(host: LivingHost) {
     const label = `${t.r.name[0]} · ${t.r.name[1]} · ${t.r.role[1]}`;
     const say: Say = (my, en, choices) => ({ who: label, my: `“${my}”`, en: `“${en}”`, choices: choices ?? [{ my: 'ကောင်းပါပြီ။', en: 'All right.', pick: () => null }] });
     return [
-      ...MISSIONS.filter((m) => !s.missions[m.id]?.end || m.id === 'bike').flatMap((m) => m.talk(ctx, t.r.id, say)),
+      ...stories().filter((m) => !s.missions[m.id]?.end || m.id === 'bike').flatMap((m) => m.talk(ctx, t.r.id, say)),
       ...shopTalk(ctx, t.r.id, say),
       ...(t.r.id === 'md6' || t.r.id === 'md7' ? stallTalk(say) : []),
       ...(t.r.id === 'md4' ? parcelTalk(say, t) : []),
@@ -343,7 +345,7 @@ export function createLiving(host: LivingHost) {
   }
 
   /** Stories nobody has told the player yet, with who tells them. */
-  const offers = () => MISSIONS.filter((m) => !s.missions[m.id]);
+  const offers = () => stories().filter((m) => !s.missions[m.id]);
 
   function view() {
     trade(s, host.minutes());
@@ -525,7 +527,7 @@ export function createLiving(host: LivingHost) {
     },
     save: () => { if (host.saving()) saveLiving(s); },
     /** Where the player's own bed is, for tests. */
-    debug: { get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
+    debug: { get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, host, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
   };
 }
 

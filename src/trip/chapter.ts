@@ -290,7 +290,8 @@ export function createChapter(env: ChapterEnv) {
     saving: () => !test, persist: () => persistRoam(),
     toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
-    giveBike: () => { /* the driving code parks it here */ },
+    // set this once there is a motorbike to ride: (at) => drive.give({ id: 'my-moto', kind: 'moto', at })
+    giveBike: null,
   });
 
   // -----------------------------------------------------------------------
