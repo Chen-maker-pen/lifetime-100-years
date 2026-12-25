@@ -1,4 +1,6 @@
-import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, ROADSIDE, SPOT, STREETS, VILLAGE_LANE, type P2 } from './layout';
+import { SHAPES, type Home } from '../open/homefield';
+import { PADDY, PAGODA, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
+import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, SPOT, STREETS, VILLAGE_LANE, VILLAGES, type P2 } from './layout';
 // Colours match the farm chapters' round minimap (src/thazin/hud.ts).
 
 // The drawn map (like the reference sketch): village left, the wide river,
@@ -58,13 +60,17 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   for (const [x, z, w, d] of PADDIES) c.fillRect(X(x - w / 2), Z(z - d / 2), w * sx, d * sz);
   // town and village grounds
   c.fillStyle = '#7b6a4c';
-  c.fillRect(X(62), Z(-250), X(285) - X(62), Z(100) - Z(-250));
-  c.fillStyle = '#6e5e44';
-  c.fillRect(X(FARM_RECT.x0 + 75), Z(FARM_RECT.z0 + 30), 70 * sx, 110 * sz);
+  c.fillRect(X(62), Z(-250), X(316) - X(62), Z(104) - Z(-250));
+  c.fillStyle = '#5d5a40';
+  c.fillRect(X(FARM_RECT.x0), Z(FARM_RECT.z0), (F(-30, 0).x - FARM_RECT.x0) * sx, (FARM_RECT.z1 - FARM_RECT.z0) * sz);
   c.fillStyle = '#4c5a3a';
-  c.fillRect(X(FARM_RECT.x0), Z(FARM_RECT.z0), 62 * sx, (FARM_RECT.z1 - FARM_RECT.z0) * sz);
+  {
+    const a = F(PADDY.x1, PADDY.z1);
+    const b = F(6, PADDY.z0);
+    c.fillRect(X(a.x), Z(a.z), (b.x - a.x) * sx, (b.z - a.z) * sz);
+  }
   c.fillStyle = '#6e5e44';
-  for (const v of ROADSIDE) { c.beginPath(); c.arc(X(v.x), Z(v.z), v.r * sx, 0, Math.PI * 2); c.fill(); }
+  for (const v of VILLAGES) { c.beginPath(); c.arc(X(v.x), Z(v.z), (v.r + 8) * sx, 0, Math.PI * 2); c.fill(); }
   // palace
   const P = SPOT.palace;
   c.fillStyle = '#3f5f63';
@@ -88,6 +94,24 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   for (const s of STREETS) line([s.a, s.b], '#d8c48f', Math.max(1.5, s.w * sx * 0.7));
   line([F(3, 46), F(0, 12), F(-3, 2), F(-1.5, -15), F(0, -34), F(-3, -46), F(-6, -66)], '#c2a27a', 2);
   line(VILLAGE_LANE, '#c2a27a', 2);
+  for (const l of THAZIN_LANES) line(l.map((p) => F(p.x, p.z)), '#c2a27a', Math.max(1, 2.6 * sx));
+  for (const v of VILLAGES) for (const l of v.lanes) line(l, '#c2a27a', Math.max(1, 2.6 * sx));
+  // houses and pagodas
+  const house = (h: Home, x: number, z: number, turn: number) => {
+    const k = SHAPES[h.kind];
+    const w = Math.max(2, k.w * sx);
+    const d = Math.max(2, (k.d + k.porch) * sz);
+    c.save();
+    c.translate(X(x), Z(z));
+    c.rotate(-turn);
+    c.fillRect(-w / 2, -d / 2, w, d);
+    c.restore();
+  };
+  c.fillStyle = '#c08a5a';
+  for (const h of THAZIN_HOMES) { const p = F(h.x, h.z); house(h, p.x, p.z, h.r); }
+  for (const v of VILLAGES) for (const h of v.homes) house(h, h.x, h.z, h.r);
+  c.fillStyle = '#e8c04a';
+  for (const p of [F(PAGODA.x, PAGODA.z), ...VILLAGES.map((v) => v.pagoda)]) { c.beginPath(); c.arc(X(p.x), Z(p.z), Math.max(2, 2.6 * sx), 0, Math.PI * 2); c.fill(); }
   line(CART_TO_BUS, '#c2a27a', 2);
   line(CART_TO_GHAT, '#c2a27a', 2);
   // bus route
@@ -128,7 +152,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   dot(SPOT.busStation, '#4a8cff', 'မြို့ကားဂိတ်', 'Bus Station', 'left');
   dot({ x: P.x, z: P.z + P.half }, '#d1a640', 'နန်းတော်', 'Palace', 'center', 16);
   dot({ x: RIVER.cx, z: BRIDGE.z }, '#d9dcd9', 'တောင်တံတား', 'South Bridge', 'center', 14);
-  if (!o.zoom || o.zoom < 1.6) for (const v of ROADSIDE) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
+  if (!o.zoom || o.zoom < 1.6) for (const v of VILLAGES) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
   if (!o.zoom || o.zoom < 1.6) {
     c.textAlign = 'center';
     c.font = "700 16px Georgia, serif";

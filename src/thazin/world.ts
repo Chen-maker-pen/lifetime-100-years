@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addObstacle, STAIR_FOOT_Y, STAIR_RISE, surfaceAt } from './physics';
+import { addObstacle, homeField, STAIR_FOOT_Y, STAIR_RISE, surfaceAt } from './physics';
 import {
   bundX, FENCE, fieldFactor, GATE, groundHeight, groundKind, groundMask, HOUSE, MASK, pathDistance,
   PATH_HALF, STAIRS, WATER_Y, yardDirt,
 } from './terrain';
 import type { Textures } from './textures';
 import { RIVER, riverCenter } from './farm/layout';
+import { HomeBuilder } from '../open/homes';
+import { Landmarks, wayBoard } from '../open/landmarks';
+import { GROUND, NORTH_GATE, PADDY, PAGODA, TEA, THAZIN_HOMES, THAZIN_TREES, WELL } from '../open/thazin';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -202,9 +205,9 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   // The mask is read in the ground's own coordinates, so the village looks the same
   // when chapter 3 moves and turns it to face the river.
   const mask = groundMask();
-  const groundGeometry = new THREE.PlaneGeometry(160, 160, 320, 320);
+  const groundGeometry = new THREE.PlaneGeometry(GROUND.x1 - GROUND.x0, GROUND.z1 - GROUND.z0, (GROUND.x1 - GROUND.x0) * 2, (GROUND.z1 - GROUND.z0) * 2);
   groundGeometry.rotateX(-Math.PI / 2);
-  groundGeometry.translate(20, 0, 0);
+  groundGeometry.translate((GROUND.x0 + GROUND.x1) / 2, 0, (GROUND.z0 + GROUND.z1) / 2);
   const pos = groundGeometry.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
   groundGeometry.computeVertexNormals();
@@ -249,8 +252,13 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     normalMap: tex.ripples, normalScale: new THREE.Vector2(0.25, 0.25),
   });
   tex.ripples.repeat.set(30, 60);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(60.5, 160).rotateX(-Math.PI / 2), waterMaterial);
-  water.position.set(5.6 + 30.25, WATER_Y, 0);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(PADDY.x1 - 6, PADDY.z1 - PADDY.z0 - 1).rotateX(-Math.PI / 2), waterMaterial);
+  water.position.set((PADDY.x1 + 5) / 2, WATER_Y, (PADDY.z0 + PADDY.z1) / 2);
+  {
+    // ripples keep their size: 60.5 m and 160 m to one repeat of the shared texture
+    const uv = water.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (PADDY.x1 - 6) / 60.5, uv.getY(i) * (PADDY.z1 - PADDY.z0 - 1) / 160);
+  }
   water.receiveShadow = true;
   scene.add(water);
 
@@ -321,9 +329,9 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   {
     const r = random(77);
     const cells: THREE.Matrix4[] = [];
-    for (let z = -64; z < 44; z += 0.35) {
+    for (let z = -78; z < GROUND.z1 - 4; z += 0.35) {
       for (const side of [1]) {
-        if (Math.abs(z - 18) < 2.4 || Math.abs(z + 36) < 3) continue; // keep the bathing steps and the ferry jetty clear // keep the bathing steps clear
+        if (Math.abs(z - 18) < 2.4 || Math.abs(z + 36) < 3) continue; // keep the bathing steps and the ferry jetty clear
         const c = riverCenter(z);
         const x = c + side * (RIVER.half + 0.9 + r() * 1.6);
         const zz = z + (r() - 0.5) * 0.3;
@@ -346,9 +354,12 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
     const r = random(31);
     const cells: THREE.Matrix4[] = [];
     let tries = 0;
-    while (cells.length < 4200 && tries++ < 60000) {
-      const x = -40 + r() * 50;
-      const z = -62 + r() * 104;
+    while (cells.length < 8200 && tries++ < 120000) {
+      // half round the old village, half through the new quarters
+      const old = cells.length < 4200;
+      const x = old ? -40 + r() * 50 : -30 + r() * 128;
+      const z = old ? -62 + r() * 104 : 44 + r() * 150;
+      if (!old && homeField.blocked(x, z, groundHeight(x, z))) continue;
       if (groundKind(x, z) !== 'grass') continue;
       if (x > HOUSE.x0 - 0.6 && x < STAIRS.xFoot + 0.4 && z > HOUSE.z0 - 0.6 && z < HOUSE.z1 + 0.6) continue;
       const verge = Math.min(Math.abs(pathDistance(x, z) - PATH_HALF - 0.3), Math.abs(x - bundX(z) + 0.9));
@@ -739,26 +750,24 @@ export function createWorld(tex: Textures, options: { soloSpots?: boolean } = {}
   palm(-19, 6, 7.6, 15);
   palm(4.6, -29, 7.9, 16);
   palm(-8, 20, 8.8, 17);
-  for (const [x, z, h] of [[33, -33, 9], [44, 12, 8], [58, -9, 9.5], [61, 24, 8.5], [52, -40, 9], [67, 2, 10], [70, -18, 9]] as const) {
-    palm(x, z, h, Math.round(x * 7 + z));
+  for (const [x, z, h] of [[33, -33, 9], [44, 12, 8], [58, -9, 9.5], [71, 24, 8.5], [52, -40, 9], [84, 2, 10], [85, -18, 9]] as const) {
+    if (!homeField.blocked(x, z, groundHeight(x, z))) palm(x, z, h, Math.round(x * 7 + z));
   }
+  THAZIN_TREES.forEach((t, i) => { if (t.palm) palm(t.x, t.z, 6 + t.s * 2.2, 200 + i); else broadleaf(t.x, t.z, t.s, 200 + i); });
   trees.build(scene);
   const canopy = new THREE.Mesh(mergeGeometries(canopyParts)!, canopyMaterial);
   canopy.castShadow = true;
   canopy.receiveShadow = true;
   scene.add(canopy);
 
-  // Distant thatched huts on the far side of the fields, and the hills.
-  const far = new Batch();
-  for (const [x, z, rot] of [[72, -22, 0.2], [74, -6, -0.1], [71, 12, 0.3], [78, 30, 0]] as const) {
-    const g = groundHeight(x, z);
-    for (const dx of [-2, 2]) for (const dz of [-1.6, 1.6]) addRod(far, wood, new THREE.Vector3(x + dx, g - 0.2, z + dz), new THREE.Vector3(x + dx, g + 3.2, z + dz), 0.1, 0.1, 0.6, 6);
-    addBox(far, weave, x, g + 2.3, z, 4.2, 1.8, 3.4, 1.2, new THREE.Euler(0, rot, 0));
-    for (const side of [-1, 1]) {
-      addBox(far, thatch, x + side * 1.3, g + 3.9, z, 3.1, 0.2, 4.6, 1.3, new THREE.Euler(0, rot, -side * 0.62));
-    }
-  }
-  far.build(scene, false);
+  // The wider village: houses to walk into, the pagoda green, a well, a tea stall and boards.
+  new HomeBuilder(tex).place(scene, THAZIN_HOMES, groundHeight);
+  const marks = new Landmarks(tex);
+  marks.pagoda(scene, PAGODA.x, groundHeight(PAGODA.x, PAGODA.z), PAGODA.z, Math.PI);
+  marks.well(scene, WELL.x, groundHeight(WELL.x, WELL.z), WELL.z);
+  marks.tea(scene, TEA.x, groundHeight(TEA.x, TEA.z), TEA.z, TEA.r);
+  wayBoard(scene, 'ကားလမ်းမကြီးသို့ ↑', 'To the main road · all villages', NORTH_GATE.x + 3.4, groundHeight(NORTH_GATE.x + 3.4, NORTH_GATE.z), NORTH_GATE.z, 0);
+  wayBoard(scene, 'တောင်ပိုင်း ↓', 'South quarter · pagoda and tea', 5.9, groundHeight(5.9, 45), 45, 0, 2.2);
   const hillMaterial = new THREE.MeshStandardMaterial({ color: '#34492d', roughness: 1, flatShading: false });
   const hr = random(61);
   for (let i = 0; i < 14; i++) {

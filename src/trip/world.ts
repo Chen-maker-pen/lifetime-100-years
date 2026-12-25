@@ -3,17 +3,20 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { compact, hullGeometry } from './vehicles';
 import { makePeople } from './people';
 import { plantTrees } from './trees';
-import { blocked as farmBlocked, surfaceAt as farmSurface } from '../thazin/physics';
+import { blocked as farmBlocked, homeField as farmHomes, surfaceAt as farmSurface } from '../thazin/physics';
 import { createWorld as createFarmWorld } from '../thazin/world';
 import type { Textures } from '../thazin/textures';
+import { HomeBuilder } from '../open/homes';
+import { Landmarks } from '../open/landmarks';
+import { buildTowers, towerHeight, TOWERS } from '../open/towers';
 import { FarmScene } from '../thazin/farm/scene';
 import { Avatar } from '../thazin/avatar';
 import { PLAYER_LOOK } from '../thazin/looks';
 import { loadPlayer, loadVillage, LOCAL_PLAYER } from '../thazin/farm/save';
 import { newPlayer, newVillage } from '../thazin/farm/state';
 import {
-  BANK_Y, BRIDGE, BUS_ROUTE, CART_TO_GHAT, dist, F, farmOutside, groundHeight, HUTS, inFarm, PADDIES, RIVER, ROADSIDE,
-  segDistance, SPOT, STREETS, toFarm, VILLAGE, VILLAGE_LANE, WORLD, type P2,
+  BANK_Y, BRIDGE, BUS_ROUTE, CART_TO_GHAT, dist, F, farmOutside, groundHeight, homeField, inFarm, PADDIES, RIVER, VILLAGES,
+  segDistance, SPOT, STREETS, toFarm, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, VILLAGE, WALK_GHAT_TO_SCALE, VILLAGE_LANE, WORLD, type P2,
 } from './layout';
 
 // Everything that stands still on the chapter 3 map: ground, river, roads,
@@ -22,7 +25,7 @@ import {
 // Repeated things (houses, trees, stalls, crowds) are instanced so Safari
 // stays near 60 fps.
 
-export interface Rect { x0: number; x1: number; z0: number; z1: number; }
+export interface Rect { x0: number; x1: number; z0: number; z1: number; /** Height of its top above the ground, where it matters. */ h?: number; }
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -319,14 +322,6 @@ function shopSign(my: string, en: string, bg: string, fg: string) {
   });
 }
 
-function hutGeometry() {
-  // a stilt house: four posts, a woven body, a steep thatch roof and a ladder
-  const parts: THREE.BufferGeometry[] = [];
-  for (const [x, z] of [[-2.4, -1.8], [2.4, -1.8], [-2.4, 1.8], [2.4, 1.8]]) parts.push(new THREE.CylinderGeometry(0.12, 0.14, 1.8, 6).translate(x, 0.9, z));
-  parts.push(new THREE.BoxGeometry(5.4, 0.2, 4.2).translate(0, 1.8, 0));
-  return { frame: mergeGeometries(parts)!, body: new THREE.BoxGeometry(5, 2.2, 3.8).translate(0, 3, 0), roof: roofGeometry(6.4, 5, 2.4).translate(0, 4.1, 0) };
-}
-
 /** Hipped roof (a squashed four-sided pyramid with a ridge). */
 function roofGeometry(w: number, d: number, h: number) {
   const g = new THREE.CylinderGeometry(0.0001, Math.SQRT1_2, 1, 4, 1, true);
@@ -467,8 +462,11 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       c.offsetHSL((Math.sin(x * 0.13) * Math.cos(z * 0.11)) * 0.02, 0, (r() - 0.5) * 0.05);
       if (h > BANK_Y + 4) c.lerp(forest, Math.min(1, (h - BANK_Y - 4) / 8));
       if (h > 55) c.lerp(rock, Math.min(0.85, (h - 55) / 40));
-      if (x > 60 && x < 280 && z < 110 && z > -255) c.lerp(town, 0.85);
-      for (const v of ROADSIDE) if (Math.hypot(x - v.x, z - v.z) < v.r * 0.8) c.lerp(yard, 0.45);
+      if (x > 60 && x < 318 && z < 110 && z > -255) c.lerp(town, 0.85);
+      for (const v of VILLAGES) {
+        const vd = Math.hypot(x - v.x, z - v.z);
+        if (vd < v.r + 10) c.lerp(yard, vd < 15 ? 0.85 : 0.35 * Math.min(1, (v.r + 10 - vd) / 14));
+      }
       if (paddyAt(x, z, 2)) c.lerp(paddy, 0.8);
       if (ax < RIVER.half + RIVER.bank + 3) c.lerp(sand, Math.min(1, (RIVER.half + RIVER.bank + 3 - ax) / 6));
       if (h < 0.2) c.lerp(mud, 0.7);
@@ -655,48 +653,38 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   // Villages along the bus road (Thazin itself is the farm world, below)
   const tin = mat('#8b8f8c', 0.5, { metalness: 0.5 });
   {
-    const hut = hutGeometry();
-    const n = HUTS.length;
-    const frames = new THREE.InstancedMesh(hut.frame, darkWood, n);
-    const bodies = new THREE.InstancedMesh(hut.body, new THREE.MeshStandardMaterial({ color: '#c9ae7c', roughness: 1, map: tex.weave.map }), n);
-    const roofs = new THREE.InstancedMesh(hut.roof, new THREE.MeshStandardMaterial({ color: '#b39a68', roughness: 1, map: tex.thatch.map }), n);
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    HUTS.forEach((h, i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.r);
-      m4.compose(new THREE.Vector3(h.x, groundHeight(h.x, h.z), h.z), q, new THREE.Vector3(h.s, h.s, h.s));
-      frames.setMatrixAt(i, m4);
-      bodies.setMatrixAt(i, m4);
-      roofs.setMatrixAt(i, m4);
-    });
-    for (const m of [frames, bodies, roofs]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
-    // a name board at the edge of each village, facing the road
-    for (const v of ROADSIDE) {
-      let best = BUS_ROUTE[0];
-      for (const q2 of BUS_ROUTE) if (dist(q2, v) < dist(best, v)) best = q2;
-      const sx = best.x + (v.x - best.x) * 0.25;
-      const sz = best.z + (v.z - best.z) * 0.25;
-      const sign = signBoard(v.my, v.en, '#2f4a2f', '#f6f0d8', 3.2, 0.9);
-      const y = groundHeight(sx, sz);
-      sign.position.set(sx, y + 2.2, sz);
-      sign.lookAt(best.x, y + 2.2, best.z);
+    new HomeBuilder(tex).place(scene, homeField.homes, groundHeight);
+    const marks = new Landmarks(tex);
+    for (const v of VILLAGES) {
+      for (const lane of v.lanes) scene.add(ribbon(lane, 3.3, dirtRoad, 0.07));
+      const face = Math.atan2(v.gate.x - v.x, v.gate.z - v.z);
+      marks.pagoda(scene, v.pagoda.x, groundHeight(v.pagoda.x, v.pagoda.z), v.pagoda.z, face);
+      block(v.pagoda.x, v.pagoda.z, 5.6, 5.6);
+      marks.well(scene, v.well.x, groundHeight(v.well.x, v.well.z), v.well.z);
+      block(v.well.x, v.well.z, 1.5, 1.5);
+      marks.tea(scene, v.tea.x, groundHeight(v.tea.x, v.tea.z), v.tea.z, v.tea.r);
+      block(v.tea.x + Math.sin(v.tea.r) * 1.35, v.tea.z + Math.cos(v.tea.r) * 1.35, 1.6, 1.6, 0);
+      // the name board at the mouth of the lane, facing the road
+      const at = (out: number, along: number) => ({ x: v.gate.x + v.n.x * out + v.t.x * along, z: v.gate.z + v.n.z * out + v.t.z * along });
+      const b = at(8.5, -4);
+      const y = groundHeight(b.x, b.z);
+      const sign = signBoard(v.my, v.en, '#2f4a2f', '#f6f0d8', 3.4, 0.95);
+      sign.position.set(b.x, y + 2.2, b.z);
+      sign.rotation.y = Math.atan2(-v.n.x, -v.n.z);
       scene.add(sign);
-      box(darkWood, 0.12, 2.2, 0.12, sx, y + 1.1, sz, scene);
-      // a small gilded stupa in every village
-      const stupa = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 1.2, 12), white);
-      base.position.y = 0.6;
-      const bell = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.25, 1), gold);
-      bell.position.y = 1.2;
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 3.6, 12), gold);
-      spire.position.y = 4.8;
-      stupa.add(base, bell, spire);
-      const ang = Math.atan2(v.z - best.z, v.x - best.x);
-      const px = v.x + Math.cos(ang) * v.r * 0.6;
-      const pz = v.z + Math.sin(ang) * v.r * 0.6;
-      stupa.position.set(px, groundHeight(px, pz), pz);
-      stupa.traverse((o) => { o.castShadow = true; });
-      scene.add(stupa);
+      for (const e of [-1.5, 1.5]) box(darkWood, 0.12, 2.6, 0.12, b.x + v.t.x * e + v.n.x * 0.06, y + 1.2, b.z + v.t.z * e + v.n.z * 0.06, scene);
+      // the bus stop: a post with a blue plate and a bench
+      const g = new THREE.Group();
+      g.position.set(v.stop.x, groundHeight(v.stop.x, v.stop.z), v.stop.z);
+      g.rotation.y = Math.atan2(-v.n.x, -v.n.z);
+      box(iron, 0.08, 2.7, 0.08, 0, 1.35, 0, g);
+      const plate = signBoard('ကားမှတ်တိုင်', 'Bus Stop', '#1d4f9a', '#ffffff', 1.4, 0.45);
+      plate.position.set(0, 2.45, 0.05);
+      box(wood, 1.8, 0.08, 0.42, 1.6, 0.45, -0.5, g);
+      for (const e of [0.9, 2.3]) box(darkWood, 0.08, 0.45, 0.36, e, 0.22, -0.5, g);
+      g.add(plate);
+      compact(g, [plate]);
+      scene.add(g);
     }
   }
   {
@@ -855,6 +843,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     compact(g, [s]);
     scene.add(g);
     block(x, z, 8, 8);
+    colliders[colliders.length - 1].h = 6.7;
     reserve(x, z, 9, 9);
   };
   namedShop(142, -7, 1, 'ကိရိယာဆိုင်', 'Tools', '#cfd4c8', '#3a4a5a');
@@ -1038,18 +1027,30 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     interface House { rr: Rect; k: number; face: 'x+' | 'x-' | 'z+' | 'z-' | null; color: THREE.Color; }
     const houses: House[] = [];
     const palette = ['#f1e6cf', '#e3cdb0', '#cfe0d6', '#ead5c4', '#f5edd8', '#ddd0a8', '#c4d3e2', '#ecd9ae', '#e8b89a', '#b7d1b0', '#f0d0d8', '#d8e8f0'];
+    // every way a wheel or a loaded walker takes through town, as points with a half width
+    const ways: { x: number; z: number; w: number }[] = [];
+    const way = (a: P2, b: P2, w: number) => {
+      const n = Math.ceil(dist(a, b) / 1.5);
+      for (let i = 0; i <= n; i++) ways.push({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n, w });
+    };
+    for (const s of STREETS) way(s.a, s.b, s.w / 2 + 1.6);
+    for (let i = 1; i < BUS_ROUTE.length; i++) if (BUS_ROUTE[i].z < 170 && BUS_ROUTE[i].x > 60) way(BUS_ROUTE[i - 1], BUS_ROUTE[i], 6.5);
+    for (const path of [TRISHAW_FROM_STATION, TRISHAW_FROM_GHAT, WALK_GHAT_TO_SCALE]) for (let i = 1; i < path.length; i++) way(path[i - 1], path[i], 1.8);
+    const clearOfRoads = (rr: Rect) => ways.every((p) => Math.hypot(Math.max(rr.x0 - p.x, 0, p.x - rr.x1), Math.max(rr.z0 - p.z, 0, p.z - rr.z1)) > p.w);
     const ok = (rr: Rect) => {
       if (rr.x0 < 64) return false;
       for (const s of special) if (rr.x1 > s.x0 && rr.x0 < s.x1 && rr.z1 > s.z0 && rr.z0 < s.z1) return false;
       for (const h of houses) { const p = h.rr; if (rr.x1 > p.x0 - 0.2 && rr.x0 < p.x1 + 0.2 && rr.z1 > p.z0 - 0.2 && rr.z0 < p.z1 + 0.2) return false; }
-      for (const s of STREETS) {
-        const cx = (rr.x0 + rr.x1) / 2;
-        const cz = (rr.z0 + rr.z1) / 2;
-        const half = Math.max(rr.x1 - rr.x0, rr.z1 - rr.z0) / 2;
-        if (segDistance({ x: cx, z: cz }, s.a, s.b).d < s.w / 2 + 1.4 + half * 0.5) return false;
-      }
-      return true;
+      return clearOfRoads(rr);
     };
+    // the tall buildings of the business quarter take their lots first
+    for (const t of TOWERS) {
+      const rr = { x0: t.x - t.w / 2 - 0.6, x1: t.x + t.w / 2 + 0.6, z0: t.z - t.d / 2 - 0.6, z1: t.z + t.d / 2 + 0.6 };
+      if (!clearOfRoads(rr)) console.warn(`tower on a road: ${t.en}`);
+      special.push({ x0: rr.x0 - 0.8, x1: rr.x1 + 0.8, z0: rr.z0 - 0.8, z1: rr.z1 + 0.8 });
+      colliders.push({ ...rr, h: towerHeight(t) });
+    }
+    buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
     for (const s of STREETS) {
       const L = dist(s.a, s.b);
       const ux = (s.b.x - s.a.x) / L;
@@ -1059,7 +1060,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
         while (t < L - 3) {
           const w = 5.5 + r() * 3;
           const d = 9 + r() * 3;
-          const k = 1 + Math.floor(r() * 3.2);
+          // taller toward the business quarter, low by the palace moat
+          const mid = { x: s.a.x + ux * t, z: s.a.z + uz * t };
+          const tall = mid.z < -50 ? 0 : Math.max(0, Math.min(1, (mid.x - 90) / 130));
+          const k = Math.min(6, 2 + Math.floor(r() * (2.2 + tall * 2.8)));
           const off = s.w / 2 + 2.6 + d / 2;
           const cx = s.a.x + ux * (t + w / 2) + -uz * off * side;
           const cz = s.a.z + uz * (t + w / 2) + ux * off * side;
@@ -1070,30 +1074,31 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
           const nz = -ux * side;
           const face = along ? (nz > 0 ? 'z+' : 'z-') : (nx > 0 ? 'x+' : 'x-');
           if (ok(rr)) {
-            houses.push({ rr, k: Math.min(3, k), face, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
-            colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2 });
+            houses.push({ rr, k, face, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
+            colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2, h: 3.5 + (k - 1) * 3.1 });
           }
           t += w + 0.15;
         }
       }
     }
     // back blocks fill the town behind the street fronts
-    for (let i = 0; i < 200; i++) {
-      const cx = 70 + r() * 200;
-      const cz = -150 + r() * 240;
+    for (let i = 0; i < 700; i++) {
+      const cx = 70 + r() * 244;
+      const cz = -150 + r() * 256;
       const w = 7 + r() * 5;
       const d = 7 + r() * 5;
       const rr = { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 };
       if (!ok(rr)) continue;
-      houses.push({ rr, k: 1 + Math.floor(r() * 3), face: null, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
-      colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2 });
+      const k = 1 + Math.floor(r() * (cz < -60 ? 3 : cx > 160 ? 6 : 4));
+      houses.push({ rr, k, face: null, color: new THREE.Color(palette[Math.floor(r() * palette.length)]) });
+      colliders.push({ x0: rr.x0 - 0.2, x1: rr.x1 + 0.2, z0: rr.z0 - 0.2, z1: rr.z1 + 0.2, h: 3.5 + (k - 1) * 3.1 });
     }
     const facade = facadeTexture();
     facade.wrapS = facade.wrapT = THREE.RepeatWrapping;
     const wallM = new THREE.MeshStandardMaterial({ map: facade, roughness: 0.92 });
     const storeyH = 3.1;
     const ground = 3.5;
-    const bodies = [1, 2, 3].map((k) => {
+    const bodies = [1, 2, 3, 4, 5, 6].map((k) => {
       const g = new THREE.BoxGeometry(1, 1, 1);
       const uv = g.attributes.uv as THREE.BufferAttribute;
       // faces 0-1 are ±x, 4-5 are ±z; tile one storey per 3.1 m, two bays wide
@@ -1119,7 +1124,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       shopSign('စက်ဘီးပြင်', 'Bicycle Repair', '#30505a', '#f0f0e0'), shopSign('လက်ဖက်ရည်', 'Tea', '#5a2a3a', '#ffe0b0'),
     ].map((t) => new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), fronts.length));
     // balconies on the upper storeys of street fronts: a slab and a grille
-    const balconyMax = fronts.length * 2;
+    const balconyMax = fronts.length * 5;
     const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#ece4d4', 0.9), balconyMax);
     const grilleTex = canvasTexture(128, 64, (c) => {
       c.clearRect(0, 0, 128, 64);
@@ -1248,6 +1253,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
 
   // -------------------------------------------------------------------
   // Trees: broadleaf and palms, thick on the hills, sparse in town
+  const treeTrunks: P2[] = [];
   {
     const max = 3800;
     const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
@@ -1293,8 +1299,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     const leafTints = ['#ffffff', '#e8f2d8', '#f4ffe0', '#d8e6c4', '#fff6dc'];
     /** Close enough to where the player goes to deserve a detailed tree. */
     const seen = (x: number, z: number) => {
-      if (x > 40 && x < 300 && z > -270 && z < 120) return true; // town
-      if (ROADSIDE.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 40)) return true;
+      if (x > 40 && x < 330 && z > -270 && z < 120) return true; // town
+      if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 40)) return true;
       if (farmOutside(x, z) < 70) return true;
       for (let i = 1; i < BUS_ROUTE.length; i++) {
         const a = BUS_ROUTE[i - 1];
@@ -1317,9 +1323,15 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       for (const c of colliders) if (inRect(x, z, c, 1.5)) return true;
       for (const s of special) if (inRect(x, z, s, 1)) return true;
       if (paddyAt(x, z, 1.5)) return true;
-      for (const h of HUTS) if (Math.hypot(x - h.x, z - h.z) < 4.5) return true;
+      for (const v of VILLAGES) {
+        if (Math.hypot(x - v.x, z - v.z) > v.r + 30) continue;
+        if (Math.hypot(x - v.x, z - v.z) < 16) return true;
+        for (const h of v.homes) if (Math.hypot(x - h.x, z - h.z) < 6.6) return true;
+        for (const l of v.lanes) for (let i = 1; i < l.length; i++) if (segDistance({ x, z }, l[i - 1], l[i]).d < 2.8) return true;
+        if (Math.hypot(x - v.stop.x, z - v.stop.z) < 5) return true;
+      }
       if (Math.hypot(x - SPOT.busCartPark.x, z - SPOT.busCartPark.z) < 8) return true;
-      if (x > 60 && x < 280 && z > -255 && z < 105) return r() > 0.12; // town: a few street trees
+      if (x > 60 && x < 318 && z > -255 && z < 108) return r() > 0.12; // town: a few street trees
       return false;
     };
     for (let i = 0; i < 40000 && n < max; i++) {
@@ -1328,12 +1340,13 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       const h = groundHeight(x, z);
       const dense = h > BANK_Y + 4;
       if (h > 95) continue; // bare rock near the tops
-      const nearVillage = ROADSIDE.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 14);
+      const nearVillage = VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 14);
       if (!dense && !nearVillage && r() > 0.12) continue;
       if (bad(x, z)) continue;
       const palm = !dense && r() < 0.55 && np < 900;
       const s = 0.8 + r() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
+      if (h < 40) treeTrunks.push({ x, z });
       if (seen(x, z)) {
         // near the road, the villages and the town: the Blender-made trees
         if (palm) {
@@ -1388,7 +1401,6 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
   for (let i = 0; i < 7; i++) people.push({ x: SPOT.busStation.x - 10 + i * 3.2, z: SPOT.busStation.z + 1.5 });
   people.push({ x: SPOT.brokerage.x - 5, z: SPOT.brokerage.z + 4 }, { x: SPOT.brokerage.x + 4, z: SPOT.brokerage.z + 3.5 });
   people.push({ x: 236, z: -86 }, { x: 241, z: -88 }, { x: 160, z: 7 }, { x: 196, z: 0 });
-  for (const v of ROADSIDE) for (let i = 0; i < 5; i++) people.push({ x: v.x + Math.cos(i * 1.7) * (6 + i * 3), z: v.z + Math.sin(i * 1.7) * (6 + i * 3) });
   // planters bent over the paddies are drawn standing in the water, hats on
   for (const [x, z, w] of PADDIES.filter((_, i) => i % 4 === 0)) for (let k = 0; k < 3; k++) people.push({ x: x - w * 0.3 + k * 1.4, z: z + (k - 1) * 0.8, hat: true, heading: 0 });
   crowd(people);
@@ -1407,6 +1419,21 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     scene.add(g);
   }
 
+  // Solid things by 16 m square, so a step only looks at its neighbours.
+  const cells = new Map<string, Rect[]>();
+  const CELL = 16;
+  const file = (c: Rect) => {
+    for (let i = Math.floor(c.x0 / CELL); i <= Math.floor(c.x1 / CELL); i++) for (let j = Math.floor(c.z0 / CELL); j <= Math.floor(c.z1 / CELL); j++) {
+      const k = `${i},${j}`;
+      const list = cells.get(k);
+      if (list) list.push(c); else cells.set(k, [c]);
+    }
+  };
+  colliders.forEach(file);
+  for (const t of treeTrunks) file({ x0: t.x - 0.42, x1: t.x + 0.42, z0: t.z - 0.42, z1: t.z + 0.42 });
+  /** Something solid here; with a height, only what stands taller than that (trunks and low things aside). */
+  const solid = (x: number, z: number, y?: number) => cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.some((c) => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (y === undefined || (c.h ?? 0) > y)) ?? false;
+
   // -------------------------------------------------------------------
   /** Raised floors: the brokerage front. */
   const platforms = [
@@ -1421,7 +1448,9 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       const f = toFarm(x, z);
       return farmSurface(f.x, f.z, feet - VILLAGE.y).h + VILLAGE.y;
     }
-    return groundHeight(x, z);
+    // the bridge deck and its approaches
+    if (Math.abs(z - BRIDGE.z) < 4.2 && x > BRIDGE.x0 && x < BRIDGE.x1) return BRIDGE.y + 0.06;
+    return Math.max(groundHeight(x, z), homeField.surface(x, z, feet));
   }
 
   function walkable(x: number, z: number, feet = 0) {
@@ -1432,12 +1461,23 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       const f = toFarm(x, z);
       return !farmBlocked(f.x, f.z, feet - VILLAGE.y);
     }
+    if (x > BRIDGE.x0 - 1 && x < BRIDGE.x1 + 1 && Math.abs(z - BRIDGE.z) < 4.0) return true;
     if (groundHeight(x, z) < 0.35) return false;
-    for (const c of colliders) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) return false;
-    return true;
+    return !solid(x, z) && !homeField.blocked(x, z, feet);
   }
 
-  return { waterMaterial, colliders, surface, walkable, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  /** What part of a building a point is in, for keeping the camera on the player's side of walls. */
+  function room(x: number, y: number, z: number) {
+    if (inFarm(x, z)) {
+      const f = toFarm(x, z);
+      return farmHomes.room(f.x, y - VILLAGE.y, f.z);
+    }
+    const r = homeField.room(x, y, z);
+    if (r) return r;
+    return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';
+  }
+
+  return { waterMaterial, colliders, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

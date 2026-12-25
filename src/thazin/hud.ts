@@ -1,4 +1,6 @@
-import { BOUNDS, bundX, FENCE, GATE, HOUSE, pathPoints, PATH_HALF, STAIRS } from './terrain';
+import { PADDY, PAGODA, THAZIN_HOMES } from '../open/thazin';
+import { SHAPES } from '../open/homefield';
+import { BOUNDS, bundX, FENCE, GATE, HOUSE, LANES, PATH_HALF, STAIRS } from './terrain';
 import type { Spot } from './world';
 import { HUT, LOT, MARKET, MILL, PLOT, RIVER, riverCenter } from './farm/layout';
 
@@ -20,21 +22,21 @@ function bakeMap() {
   // paddies
   c.fillStyle = '#3d5d55';
   c.beginPath();
-  c.moveTo(X(bundX(oz)), 0);
-  for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(bundX(z) + 0.5), Z(z));
-  c.lineTo(width, depth);
-  c.lineTo(width, 0);
+  c.moveTo(X(bundX(PADDY.z0) + 0.5), Z(PADDY.z0));
+  for (let z = PADDY.z0; z <= PADDY.z1; z += 1) c.lineTo(X(bundX(z) + 0.5), Z(z));
+  c.lineTo(X(PADDY.x1), Z(PADDY.z1));
+  c.lineTo(X(PADDY.x1), Z(PADDY.z0));
   c.fill();
   c.strokeStyle = '#8d7d58';
   c.lineWidth = 0.9 * PX;
   c.beginPath();
-  for (let z = oz; z <= oz + depth / PX; z += 1) c.lineTo(X(bundX(z)), Z(z));
+  for (let z = PADDY.z0; z <= PADDY.z1; z += 1) c.lineTo(X(bundX(z)), Z(z));
   c.stroke();
   c.lineWidth = 0.5 * PX;
-  for (let z = -76; z < 80; z += 16) {
+  for (let z = -60; z < PADDY.z1; z += 16) {
     c.beginPath();
     c.moveTo(X(bundX(z)), Z(z));
-    c.lineTo(width, Z(z));
+    c.lineTo(X(PADDY.x1), Z(z));
     c.stroke();
   }
   // river
@@ -55,9 +57,26 @@ function bakeMap() {
   c.strokeStyle = '#c2a27a';
   c.lineWidth = PATH_HALF * 2 * PX;
   c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const lane of LANES) {
+    c.beginPath();
+    lane.forEach((p, i) => (i ? c.lineTo(X(p.x), Z(p.y)) : c.moveTo(X(p.x), Z(p.y))));
+    c.stroke();
+  }
+  // the houses of the new quarters and their pagoda
+  c.fillStyle = '#7b5a3c';
+  for (const h of THAZIN_HOMES) {
+    const k = SHAPES[h.kind];
+    c.save();
+    c.translate(X(h.x), Z(h.z));
+    c.rotate(-h.r);
+    c.fillRect(-k.w / 2 * PX, -k.d / 2 * PX, k.w * PX, (k.d + k.porch) * PX);
+    c.restore();
+  }
+  c.fillStyle = '#d1a640';
   c.beginPath();
-  pathPoints.forEach((p, i) => (i ? c.lineTo(X(p.x), Z(p.y)) : c.moveTo(X(p.x), Z(p.y))));
-  c.stroke();
+  c.arc(X(PAGODA.x), Z(PAGODA.z), 2.6 * PX, 0, Math.PI * 2);
+  c.fill();
   // house and stairs
   c.fillStyle = '#7b5a3c';
   c.fillRect(X(HOUSE.x0 - 0.9), Z(HOUSE.z0 - 0.9), (HOUSE.x1 - HOUSE.x0 + 1.8) * PX, (HOUSE.z1 - HOUSE.z0 + 1.8) * PX);

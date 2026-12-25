@@ -3,6 +3,7 @@ import { Avatar, type Look } from '../thazin/avatar';
 import { makePeople } from './people';
 import { Cart, CART, Ox } from '../thazin/farm/rigs';
 import { advance } from '../thazin/farm/logic';
+import { START_KYAT } from '../thazin/farm/rules';
 import { loadPlayer, loadVillage, LOCAL_PLAYER, save } from '../thazin/farm/save';
 import type { PlayerState, VillageState } from '../thazin/farm/state';
 import type { TripSound } from './audio';
@@ -13,11 +14,12 @@ import {
 } from './deal';
 import {
   along, BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, dist, FOREST_HALT, groundHeight, pathLength, SPOT, TRISHAW_FROM_GHAT,
-  TRISHAW_FROM_STATION, WALK_GHAT_TO_SCALE, type P2,
+  F, inFarm, toFarm, TRISHAW_FROM_STATION, VILLAGES, WALK_GHAT_TO_SCALE, type P2,
 } from './layout';
 import { drawMap } from './mapdraw';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeCar, makeSack, Trishaw } from './vehicles';
+import { createRoam, LANE, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import type { TripWorld } from './world';
 
 // "Two Sacks to Mandalay" (မြို့တက်တဲ့ ဆန်နှစ်အိတ်). The player's own two
@@ -81,7 +83,7 @@ interface Beat {
 }
 
 type Phase =
-  | 'missing' | 'intro' | 'load' | 'route' | 'lead'
+  | 'missing' | 'roam' | 'intro' | 'load' | 'route' | 'lead'
   | 'busWait' | 'busLoad' | 'busBoard' | 'busPay' | 'busSeat' | 'busRide' | 'busArrived' | 'busUnload'
   | 'ghat' | 'boatLoad' | 'boatBoard' | 'boatWait' | 'crossing' | 'boatUnload' | 'cityGhat'
   | 'trishawAsk' | 'trishawLoad' | 'trishawSit' | 'trishawRide' | 'toScale' | 'broker' | 'sold' | 'free' | 'end';
@@ -109,7 +111,7 @@ export function createChapter(env: ChapterEnv) {
   let village: VillageState | null = loadVillage('thazin');
   const pyiHeld = () => (farmer?.bag.rice ?? 0) + (village?.cart.load.rice ?? 0);
   let test = false;
-  let money = farmer?.kyat ?? 0;
+  let money = farmer?.kyat ?? START_KYAT;
   let minutes = 0;
   let timeScale = 1;
   let name = readName();
@@ -237,6 +239,7 @@ export function createChapter(env: ChapterEnv) {
   const merchant = [{ x: 70, z: 6 }, { x: 232, z: 6 }];
   const stationRd = [{ x: 120, z: 50 }, { x: 120, z: 6 }, { x: 236, z: 2 }];
   const palaceRd = [{ x: 150, z: 4 }, { x: 150, z: -60 }, { x: 238, z: -60 }, { x: 238, z: 4 }];
+  const quarter = [{ x: 164, z: 54 }, { x: 306, z: 54 }, { x: 306, z: 4 }, { x: 238, z: 4 }, { x: 238, z: 96 }, { x: 304, z: 96 }];
   const highway = BUS_ROUTE.slice(2);
   const cars = [
     { g: makeCar('#c9372c'), path: merchant, s: 0, v: 7, dir: 1 },
@@ -246,6 +249,10 @@ export function createChapter(env: ChapterEnv) {
     { g: makeCar('#1f1f1f', 'bike'), path: stationRd, s: 10, v: 7.5, dir: -1 },
     { g: makeCar('#e0c040', 'bike'), path: palaceRd, s: 30, v: 8, dir: 1 },
     { g: makeCar('#f2f2ee', 'sedan'), path: palaceRd, s: 120, v: 7, dir: -1 },
+    { g: makeCar('#d8d8d4', 'sedan'), path: quarter, s: 20, v: 8, dir: 1 },
+    { g: makeCar('#2a4f8a', 'sedan'), path: quarter, s: 150, v: 7, dir: -1 },
+    { g: makeCar('#f0c040', 'van'), path: quarter, s: 250, v: 6.5, dir: 1 },
+    { g: makeCar('#7a1f2a', 'bike'), path: quarter, s: 90, v: 8.5, dir: -1 },
     { g: makeCar('#5a6a3a', 'pickup'), path: highway, s: 300, v: 13, dir: -1 },
     { g: makeCar('#8a2a2a', 'pickup'), path: highway, s: 900, v: 12, dir: 1 },
     { g: makeCar('#d8d2c4', 'van'), path: highway, s: 1400, v: 14, dir: -1 },
@@ -253,6 +260,14 @@ export function createChapter(env: ChapterEnv) {
     { g: makeCar('#202020', 'bike'), path: highway, s: 1100, v: 10, dir: -1 },
   ];
   for (const c of cars) scene.add(c.g);
+  const carNow = new Map(cars.map((c) => [c, c.v]));
+  const carLen = new Map(cars.map((c) => [c.path, pathLength(c.path)]));
+
+  // -----------------------------------------------------------------------
+  // Open world: villagers, bicycles and the country bus
+  const roam = createRoam({ scene, world, me, p });
+  /** Free to go anywhere and take any ride. */
+  const free = () => phase === 'roam' || phase === 'free';
 
   // -----------------------------------------------------------------------
   // The two sacks
@@ -312,7 +327,7 @@ export function createChapter(env: ChapterEnv) {
   let lastD = Infinity;
   let nudge = 0;
   let side = 1;
-  type Ride = { kind: 'bus' | 'boat' | 'trishaw' | 'cart'; local: THREE.Vector3; sit: boolean; yaw: number };
+  type Ride = { kind: 'bus' | 'coach' | 'boat' | 'trishaw' | 'cart'; local: THREE.Vector3; sit: boolean; yaw: number };
   let ride: Ride | null = null;
   let getOff = false;
   let beats: Beat[] = [];
@@ -487,7 +502,7 @@ export function createChapter(env: ChapterEnv) {
 
   function rideRoot() {
     if (!ride) return null;
-    return ride.kind === 'bus' ? bus.root : ride.kind === 'boat' ? ferry.root : ride.kind === 'trishaw' ? hired?.t.root ?? null : cart.root;
+    return ride.kind === 'bus' ? bus.root : ride.kind === 'coach' ? roam.coach.root : ride.kind === 'boat' ? ferry.root : ride.kind === 'trishaw' ? hired?.t.root ?? null : cart.root;
   }
 
   // -----------------------------------------------------------------------
@@ -593,6 +608,12 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function busPress(b: string) {
+    if (ride?.kind === 'coach') {
+      if (b === 'music') sound.music(!sound.musicOn);
+      else if (b === 'off') { roam.run.pull = true; ui.toast('ကားဆရာက ဘေးကပ်ရပ်ပေးမယ် · The driver pulls over for you', true); }
+      else ui.toast('“ဆင်း” ကို နှိပ်ရင် ကြိုက်တဲ့နေရာမှာ ရပ်ပေးမယ် · “Get Off” stops the bus anywhere', true);
+      return;
+    }
     if (!ride || ride.kind !== 'bus') return;
     const moving = busState.v > 0.3;
     if (b === 'music') { sound.music(!sound.musicOn); return; }
@@ -930,6 +951,109 @@ export function createChapter(env: ChapterEnv) {
   }
 
   // -----------------------------------------------------------------------
+  // Open world: talking, cycling, riding the country bus and the ferry
+
+  function talkBeat(line: TalkLine, t: Townsman): Beat {
+    return { who: line.who, my: line.my, en: line.en, choices: line.choices.map((c) => ({ my: c.my, en: c.en, then: () => {
+      const next = c.pick?.() ?? null;
+      if (next) sayNow(talkBeat(next, t));
+      else roam.folk.talking = null;
+    } })) };
+  }
+
+  function talkTo(t: Townsman) {
+    roam.dismount();
+    startPlan(`${t.r.name[0]} / To ${t.r.name[1]}`, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
+      face({ x: t.x, z: t.z });
+      roam.folk.talking = t;
+      say(talkBeat(talk(t), t));
+    })]);
+  }
+
+  const canCycle = () => !carried() && !ride && !['intro', 'missing', 'lead', 'end'].includes(phase);
+
+  function busChoices(from: Stop): Choice[] {
+    if (!free() || ride) return [];
+    return STOPS.filter((s) => s !== from).map((dest) => {
+      const fare = stopFare(from, dest);
+      return {
+        my: `${dest.my}သို့ — ${kyat(fare)}`, en: `Bus to ${dest.en}`,
+        ok: money >= fare && ['off', 'leaving'].includes(roam.run.mode), reason: money < fare ? 'ငွေမလောက် · Not enough kyat' : 'ကား လာနေပြီ · The bus is already coming',
+        go: () => { roam.dismount(); roam.call(from, dest); sound.horn(0.4); ui.toast('ကား လာနေပြီ။ ခဏစောင့် · The bus is on its way', true); },
+      };
+    });
+  }
+
+  function boardCoach() {
+    const { from, dest } = roam.run;
+    if (!from || !dest) return;
+    startPlan('ကားပေါ်တက် / Board the bus', roam.doorPath().map((at, i, all) => go('တံခါးဆီ / To the door', () => at, 0.6, i < all.length - 1 ? undefined : () => {
+      if (roam.run.mode !== 'waiting') return;
+      const seat = roam.coach.seats[roam.coach.windowSeat];
+      board('coach', v3(seat.x, seat.y - 0.12, seat.z), true);
+      money -= stopFare(from, dest);
+      sound.coins();
+      ui.toast(`−${kyat(stopFare(from, dest))} · ${dest.my} · to ${dest.en}`, true);
+      roam.depart();
+    })));
+  }
+
+  function leaveCoach() {
+    const d = roam.coach.doorStep;
+    const out = roam.coach.root.localToWorld(v3(d.x + 0.8, 0, d.z));
+    sound.music(false);
+    leave(out.x, out.z, roam.coach.root.rotation.y - Math.PI / 2);
+    const pl = placeName();
+    ui.toast(`${pl.my} ရောက်ပြီ · ${pl.en}`, true);
+    persistRoam();
+  }
+
+  let crossTo: 'village' | 'city' | null = null;
+  /** Across the river for the fare, no sacks, whenever the boat is in. */
+  function ferryChoices(): Choice[] {
+    if (!free() || ride) return [];
+    const here: 'village' | 'city' = p.x < 0 ? 'village' : 'city';
+    const f = ferryState;
+    const fare = FARES.ferry.passenger;
+    if (f.mode !== 'moored' || f.side !== here) return [{ my: 'မြစ်ကူး', en: 'Cross the river', ok: false, reason: 'လှေ ပြန်လာနေပြီ၊ ခဏစောင့် · The ferry is on its way back, wait a moment' }];
+    return [{ my: `မြစ်ကူး — ${kyat(fare)}`, en: 'Cross the river', ok: money >= fare, reason: 'ငွေမလောက် · Not enough kyat', go: () => {
+      roam.dismount();
+      f.idleTimer = 40;
+      const on = () => {
+        if (f.mode !== 'moored' || f.side !== here) return;
+        money -= fare;
+        sound.coins();
+        board('boat', v3(ferry.seat.x, ferry.seat.y - 0.08, ferry.seat.z), true, Math.PI);
+        f.idleTimer = 1.5;
+        crossTo = here === 'village' ? 'city' : 'village';
+      };
+      startPlan('လှေပေါ်တက် / Board the ferry', here === 'village'
+        ? [...viaJetty(), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x1 - 0.4, z: 0.3 }), 0.6, on)]
+        : [go('ဆိပ်ခံဆီ / To the jetty', () => ({ x: SPOT.cityJetty.x1 + 1, z: 0.2 }), 0.8), go('ဆိပ်ခံ', () => ({ x: SPOT.cityJetty.x0 + 0.6, z: 0.3 }), 0.6, on)]);
+    } }];
+  }
+
+  /** Money and the clock go back into the farm save; the player stays where they stand if that is in the village. */
+  function persistRoam() {
+    if (test || !free() || !farmer || !village) return;
+    farmer.kyat = money;
+    const passed = minutes - village.minutes;
+    if (passed > 0) advance(village, [farmer], passed);
+    farmer.kyat = money;
+    if (inFarm(p.x, p.z)) {
+      const f = toFarm(p.x, p.z);
+      farmer.pose = { x: f.x, z: f.z, y: 0, heading: p.heading + Math.PI };
+    }
+    save(farmer, village);
+  }
+  window.addEventListener('beforeunload', persistRoam);
+
+  function explore() {
+    phase = 'roam';
+    ui.toast('ဘယ်ကိုမဆို သွားလို့ရတယ် · Go anywhere you like', true);
+  }
+
+  // -----------------------------------------------------------------------
   // Things in the world: hover names them, a click lists what can be done.
 
   const at = (x: number, y: number, z: number) => v3(x, y, z);
@@ -992,6 +1116,8 @@ export function createChapter(env: ChapterEnv) {
     return out;
   }
 
+  /** On the lane into the old village. */
+  const farmDoor = F(-6.2, -60);
   const things: Thing[] = [
     ...sacks.map((s): Thing => ({
       id: `sack${s.n}`, r: 0.5, pos: () => (s.at.on === 'sold' ? null : s.mesh.position.clone()),
@@ -1015,7 +1141,10 @@ export function createChapter(env: ChapterEnv) {
       id: 'utun', r: 0.6, pos: () => utun.root.position.clone().setY(utun.root.position.y + 1.2),
       name: () => 'ဦးထွန်း · U Tun', state: () => 'ရွာဆန်စက်ပိုင်ရှင် · owner of the village mill',
       menu: () => [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => {
-        if (phase === 'intro' && !beats.length) intro();
+        if (phase === 'roam' && pyiHeld() >= PYI_TRIP) {
+          say({ who: 'ဦးထွန်း · U Tun', my: '“ဆန်နှစ်အိတ် ပြည့်ပြီပဲ။ မြို့ သွားရောင်းမလား။”', en: '“You have your two sacks. Will you take them to town?”', choices: [
+            { my: 'သွားမယ်', en: 'Yes, let’s go', then: () => begin('normal') }, { my: 'နောက်မှ', en: 'Later' }] });
+        } else if (phase === 'intro' && !beats.length) intro();
         else say({ who: 'ဦးထွန်း · U Tun', my: '“ဈေးပြောတာနဲ့ ခေါင်းမညိတ်လိုက်နဲ့ဦး။ ဆန်ကို အရင်ပြ။”', en: '“Don’t nod at the first price. Show the rice first.”' });
       } }],
     },
@@ -1054,14 +1183,14 @@ export function createChapter(env: ChapterEnv) {
       name: () => 'ရွာကားဂိတ် · Village bus stop',
       state: () => `နောက်ကား ${hhmm(phase === 'busWait' ? busState.due : nextDeparture('bus', minutes))} · next bus`,
       menu: () => (phase === 'busWait' && busState.mode === 'away' ? [{ my: 'ခုံတန်းမှာ ထိုင်စောင့်', en: `Sit on the bench and wait (bus at ${hhmm(busState.due)})`, ok: true,
-        go: () => startPlan('ကားစောင့် / Wait for the bus', [go('ခုံတန်းဆီ', () => SPOT.busBench, 0.5, () => { me.work = 'sit'; timeScale = 12; ui.toast('စောင့်နေသည် · Waiting… (time runs faster)', true); })]) }] : []),
+        go: () => startPlan('ကားစောင့် / Wait for the bus', [go('ခုံတန်းဆီ', () => SPOT.busBench, 0.5, () => { me.work = 'sit'; timeScale = 12; ui.toast('စောင့်နေသည် · Waiting… (time runs faster)', true); })]) }] : busChoices(STOPS[0])),
     },
     {
       id: 'ferry', r: 3, pos: () => ferry.root.position.clone().setY(1.4),
       name: () => 'ကူးတို့လှေ · Ferry',
       state: () => (ferryState.mode === 'crossing' ? 'မြစ်ကူးနေ · crossing' : `${ferryState.side === 'village' ? 'ရွာဆိပ်' : 'မြို့ဆိပ်'}မှာ ဆိုက်ထား · moored · နောက်ထွက်ချိန် ${hhmm(nextDeparture('ferry', minutes))}`),
       menu: () => {
-        const out: Choice[] = [];
+        const out: Choice[] = ferryChoices();
         if (phase === 'ghat') out.push({ my: 'မြို့ဘက်ကမ်းသွား', en: 'Ask for Town Crossing', ok: true, go: () => startPlan('လှေဆရာဆီ / To the boatman', [...viaJetty(), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x1 - 1.2, z: 0.2 }), 0.8, () => askBoatman())]) });
         const onCart = sacks.find((s) => s.at.on === 'cart');
         if (onCart && phase === 'boatLoad') out.push(...sackMenu(onCart));
@@ -1131,12 +1260,12 @@ export function createChapter(env: ChapterEnv) {
     {
       id: 'station', r: 5, pos: () => at(SPOT.busStation.x, 5, SPOT.busStation.z),
       name: () => 'မြို့ကားဂိတ် · Town bus station', state: () => `ရွာပြန်ကား ${hhmm(nextDeparture('bus', minutes))} · bus to Thazin`,
-      menu: () => (phase === 'free' && route === 'ferry' ? [{ my: 'ဘတ်စ်ကားနဲ့ ရွာပြန်', en: `Bus home (${kyat(FARES.bus.passenger)})`, ok: true, go: () => goHome() }] : []),
+      menu: () => (phase === 'free' && route === 'ferry' ? [{ my: 'ဘတ်စ်ကားနဲ့ ရွာပြန်', en: `Bus home (${kyat(FARES.bus.passenger)})`, ok: true, go: () => goHome() }] : phase === 'roam' ? busChoices(STOPS[STOPS.length - 1]) : []),
     },
     {
       id: 'cityghat', r: 4, pos: () => at(SPOT.cityJetty.x0 + 6, 2.2, 0),
       name: () => 'မြို့ကူးတို့ဆိပ် · Town ghat', state: () => `ရွာပြန်လှေ ${hhmm(nextDeparture('ferry', minutes))} · ferry to Thazin`,
-      menu: () => (phase === 'free' && route === 'bus' ? [{ my: 'ကူးတို့နဲ့ ရွာပြန်', en: `Ferry home (${kyat(FARES.ferry.passenger)})`, ok: true, go: () => goHome() }] : []),
+      menu: () => (phase === 'free' && route === 'bus' ? [{ my: 'ကူးတို့နဲ့ ရွာပြန်', en: `Ferry home (${kyat(FARES.ferry.passenger)})`, ok: true, go: () => goHome() }] : phase === 'roam' ? ferryChoices() : []),
     },
     {
       id: 'self', r: 0.5, pos: () => (carried() || purse.visible ? v3(p.x, p.y + 1.1, p.z) : null),
@@ -1147,6 +1276,32 @@ export function createChapter(env: ChapterEnv) {
         if (phase === 'free') out.push({ my: 'ရွာပြန်', en: 'Go home the other way', ok: true, go: () => goHome() });
         return out;
       },
+    },
+    ...roam.folk.all.map((t): Thing => ({
+      id: `folk-${t.r.id}`, r: 0.6, pos: () => (t.avatar?.root.visible ? v3(t.x, t.y + 1.2, t.z) : null),
+      name: () => label(t), state: () => `${t.r.role[0]} · ${t.r.role[1]}`,
+      menu: () => (ride ? [] : [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => talkTo(t) }]),
+    })),
+    ...roam.bikes.map((b): Thing => ({
+      id: `bike-${b.id}`, r: 0.7, pos: () => (b.g.visible && b !== roam.bike ? v3(b.x, b.g.position.y + 0.6, b.z) : null),
+      name: () => 'စက်ဘီး · Bicycle', state: () => 'ရွာသုံး — ယူစီးလို့ရ · shared, take it anywhere',
+      menu: () => [{ my: 'စက်ဘီးစီး', en: 'Ride it', ok: canCycle(), reason: carried() ? 'အိတ် အရင်ချ · Put the sack down first' : 'အခု စီးလို့မရ · Not right now',
+        go: () => startPlan('စက်ဘီးဆီ / To the bicycle', [go('စက်ဘီးဆီ', () => ({ x: b.x, z: b.z }), 1, () => { roam.mount(b); sound.bikeBell(); ui.toast('E နဲ့ ဆင်း · Shift နဲ့ မြန်မြန် · E gets off, Shift goes faster', true); })]) }],
+    })),
+    ...STOPS.slice(1, -1).map((s): Thing => ({
+      id: `stop-${s.id}`, r: 1.3, pos: () => v3(s.x, groundHeight(s.x, s.z) + 2, s.z),
+      name: () => `${s.my} ကားမှတ်တိုင် · ${s.en} bus stop`, state: () => 'ရွာစဉ်ကား · the country bus stops here',
+      menu: () => (free() ? busChoices(s) : [{ my: 'ကားစီး', en: 'Take the bus', ok: false, reason: 'ဆန်အိတ်ကိစ္စ အရင်ပြီးအောင်လုပ် · Finish the rice trip first' }]),
+    })),
+    {
+      id: 'coach', r: 2.4, pos: () => (roam.run.mode === 'waiting' ? roam.coach.root.position.clone().setY(roam.coach.root.position.y + 1.8) : null),
+      name: () => 'ရွာစဉ်ကား · Country bus', state: () => (roam.run.dest ? `${roam.run.dest.my}သို့ · to ${roam.run.dest.en}` : ''),
+      menu: () => (ride ? [] : [{ my: 'ကားပေါ်တက်', en: 'Get on', ok: true, go: boardCoach }]),
+    },
+    {
+      id: 'farmgate', r: 1.2, pos: () => (phase === 'roam' ? v3(farmDoor.x, groundHeight(farmDoor.x, farmDoor.z) + 1.4, farmDoor.z) : null),
+      name: () => 'လယ်လုပ်ငန်း · Your farm', state: () => 'ကိုယ့်လယ်၊ ကိုယ့်အိမ် · your field and family house',
+      menu: () => [{ my: 'လယ်အလုပ် ပြန်လုပ်', en: 'Go back to farming', ok: true, go: () => { persistRoam(); location.href = './farm.html'; } }],
     },
   ];
 
@@ -1179,7 +1334,35 @@ export function createChapter(env: ChapterEnv) {
 
   function openMenu(x: number, y: number) {
     const t = pick(x, y);
+    return t ? menuFor(t, x, y) : false;
+  }
+
+  /** The nearest thing within arm's reach that something can be done with. */
+  function reachable(): Thing | null {
+    if (ride || roam.bike || beats.length || plan.length || phase === 'lead' || phase === 'end') return null;
+    let best: Thing | null = null;
+    let d = 1.7;
+    for (const t of things) {
+      if (t.id === 'self') continue;
+      const c = t.pos();
+      if (!c || Math.abs(c.y - p.y) > 4.5) continue;
+      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r;
+      if (k < d && t.menu().some((m) => m.ok)) { d = k; best = t; }
+    }
+    return best;
+  }
+
+  function useNearest() {
+    if (roam.bike) { roam.dismount(); return true; }
+    const t = reachable();
     if (!t) return false;
+    const items = t.menu();
+    if (items.length === 1) items[0].go?.();
+    else menuFor(t, 0, 0.2);
+    return true;
+  }
+
+  function menuFor(t: Thing, x: number, y: number) {
     const items = t.menu();
     if (!items.length) {
       ui.toast(`${t.name()} — ${t.state()}`, true);
@@ -1212,6 +1395,7 @@ export function createChapter(env: ChapterEnv) {
     const n = (k: SackAt['on']) => count(k);
     switch (phase) {
       case 'missing': return { my: 'ကိုယ်ပိုင်လယ်က ဆန်နှစ်အိတ် လိုသေးတယ်', en: 'You need two bags of rice from your own field' };
+      case 'roam': return { my: 'လွတ်လွတ်လပ်လပ် လျှောက်လည်ပါ။ ရွာသားတွေနဲ့ စကားပြော၊ အိမ်ထဲဝင်၊ စက်ဘီးစီး၊ မှတ်တိုင်က ကားစီး', en: 'Go anywhere: talk to villagers, step into houses, borrow a bicycle, take the bus from any stop (E or click)' };
       case 'intro': return { my: 'ဦးထွန်းနဲ့ စကားပြောပါ', en: 'Talk to U Tun at the mill', at: SPOT.utun };
       case 'load': return { my: `ဆန်အိတ်ကို လှည်းပေါ်တင်ပါ · ${myNum(n('cart'))}/${myNum(2)}`, en: `Load the rice onto the cart · ${n('cart')}/2`, at: SPOT.sacks[0] };
       case 'route': return { my: 'ခရီးလမ်း ရွေးပါ (လှည်းကို click)', en: 'Choose the way to town (click the cart)', at: cartState };
@@ -1348,17 +1532,8 @@ export function createChapter(env: ChapterEnv) {
     const visible = b.mode !== 'away';
     bus.root.visible = visible;
     if (!visible) return;
-    const a = along(BUS_ROUTE, Math.max(0, b.s));
     const prev = bus.root.position.clone();
-    const yAt = (q: { x: number; y: number; z: number }) => Math.max(q.y, groundHeight(q.x, q.z));
-    const y = yAt(a);
-    bus.root.position.set(a.x, y, a.z);
-    bus.root.rotation.order = 'YXZ';
-    bus.root.rotation.y = lerpAngle(bus.root.rotation.y, a.heading, b.s < 1 ? 1 : Math.min(1, dt * 3));
-    const ahead = along(BUS_ROUTE, b.s + 4);
-    const behind = along(BUS_ROUTE, Math.max(0, b.s - 4));
-    const pitch = Math.atan2(yAt(ahead) - yAt(behind), Math.max(1, dist(ahead, behind)));
-    bus.root.rotation.x += (pitch - bus.root.rotation.x) * Math.min(1, dt * 4);
+    setOnRoad(bus.root, BUS_ROUTE, Math.max(0, b.s), b.s < 1 ? 1 : Math.min(1, dt * 4));
     const rolled = prev.distanceTo(bus.root.position);
     bus.update(rolled < 5 ? rolled : 0, dt);
   }
@@ -1473,18 +1648,37 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function updateTraffic(dt: number) {
+    const blockers: { x: number; z: number; o: THREE.Object3D | null }[] = [
+      { x: p.x, z: p.z, o: null }, ...cars.map((c) => ({ x: c.g.position.x, z: c.g.position.z, o: c.g })),
+    ];
+    for (const b of [bus.root, roam.coach.root]) if (b.visible) for (const k of [-5, 0, 5]) {
+      blockers.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, o: b });
+    }
     for (const c of cars) {
-      const L = pathLength(c.path);
-      c.s += c.v * dt * c.dir;
+      const L = carLen.get(c.path)!;
+      // brake for whoever is in the lane ahead: a walker, a bus, a slower car
+      const hx = -Math.sin(c.g.rotation.y);
+      const hz = -Math.cos(c.g.rotation.y);
+      let gap = 40;
+      for (const b of blockers) {
+        if (b.o === c.g) continue;
+        const dx = b.x - c.g.position.x;
+        const dz = b.z - c.g.position.z;
+        const ahead = dx * hx + dz * hz;
+        if (ahead > 0.5 && ahead < gap && Math.abs(dx * hz - dz * hx) < 1.5) gap = ahead;
+      }
+      const want = Math.min(c.v, Math.max(0, (gap - 5.5) * 1.1));
+      const v = Math.max(0, carNow.get(c)! + Math.max(-9 * dt, Math.min(2.5 * dt, want - carNow.get(c)!)));
+      carNow.set(c, v);
+      c.s += v * dt * c.dir;
       if (c.s > L) { c.s = L; c.dir = -1; }
       if (c.s < 0) { c.s = 0; c.dir = 1; }
       const a = along(c.path, c.s);
-      const side = c.dir > 0 ? 1.6 : -1.6;
-      const h = a.heading + (c.dir > 0 ? 0 : Math.PI);
+      const side = c.dir * LANE;
       const gx = a.x + Math.cos(a.heading) * side;
       const gz = a.z - Math.sin(a.heading) * side;
-      c.g.position.set(gx, Math.max(groundHeight(gx, gz), (a as { y?: number }).y && a.y > 0 ? a.y : 0), gz);
-      c.g.rotation.y = h;
+      c.g.position.set(gx, Math.max(groundHeight(gx, gz), a.y > 0 ? a.y : 0), gz);
+      c.g.rotation.y = lerpAngle(c.g.rotation.y, a.heading + (c.dir > 0 ? 0 : Math.PI), Math.min(1, dt * 5));
     }
   }
 
@@ -1566,16 +1760,25 @@ export function createChapter(env: ChapterEnv) {
   }
 
   env.setPose(startPose.x, startPose.z, -Math.PI / 2);
-  if (pyiHeld() >= PYI_TRIP) {
+  if (env.params.has('roam')) {
+    // walked out of the village by the north end: carry on from the same spot
+    if (farmer) {
+      const f = F(farmer.pose.x, farmer.pose.z);
+      env.setPose(f.x, f.z, farmer.pose.heading + Math.PI);
+      minutes = village?.minutes ?? minutes;
+    }
+    explore();
+  } else if (pyiHeld() >= PYI_TRIP) {
     money = farmer!.kyat;
     begin('normal');
   } else {
     phase = 'missing';
     const have = pyiHeld();
-    money = farmer?.kyat ?? 0;
+    money = farmer?.kyat ?? START_KYAT;
     say({ who: 'ဦးထွန်း · U Tun', my: `မြို့ကို သယ်ဖို့ ကိုယ်ပိုင်လယ်က ဆန် ${myNum(PYI_TRIP)} ပြည် (နှစ်အိတ်) လိုတယ်။ အခု ${myNum(have)} ပြည်ပဲ ရှိသေးတယ်။`,
       en: `This trip needs ${PYI_TRIP} pyi (two bags) of rice from your own field. Your save has ${have} pyi.`, choices: [
         { my: 'ရွာပြန်ပြီး ဆက်စိုက်မယ်', en: 'Back to the village to farm', then: () => { location.href = './farm.html'; } },
+        { my: 'လွတ်လွတ်လပ်လပ် လျှောက်လည်မယ်', en: 'Explore the open world freely', then: () => explore() },
         { my: 'စမ်းသပ်ဆန်နှစ်အိတ်နဲ့ ကစားမယ် (မသိမ်းဘူး)', en: 'Play with two test sacks (nothing is saved)', then: () => begin('test') },
       ] });
   }
@@ -1584,12 +1787,25 @@ export function createChapter(env: ChapterEnv) {
 
   // -----------------------------------------------------------------------
 
-  const placeName = () => {
+  const placeName = (): { my: string; en: string } => {
+    const v = VILLAGES.find((q) => Math.hypot(p.x - q.x, p.z - q.z) < q.r + 22);
+    if (v) return { my: v.my, en: v.en };
+    if (p.x < -40 && !inFarm(p.x, p.z) && Math.hypot(p.x - SPOT.busStop.x, p.z - SPOT.busStop.z) > 40) {
+      return groundHeight(p.x, p.z) > 14 ? { my: 'တောင်တန်း', en: 'The Hills' } : { my: 'ရွာစဉ်လမ်း', en: 'The Country Road' };
+    }
     if (p.x < -40) return { my: 'သဇင်ရွာ', en: 'Thazin Village' };
     if (p.x < 45) return { my: 'မြစ်ကျယ်ကြီး', en: 'The Wide River' };
+    if (p.x > 60 && p.z > 116) return { my: 'အရှေ့ဘက်ကမ်း', en: 'The East Bank' };
     if (p.z > 160) return { my: 'တောင်ဘက်တံတား', en: 'South Bridge' };
     if (Math.hypot(p.x - SPOT.palace.x, p.z - SPOT.palace.z) < 120) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
     return { my: 'မန္တလေး', en: 'Mandalay' };
+  };
+
+  /** The line under the crosshair: what E would do here. */
+  const hintFor = (t: Thing | null) => {
+    if (!t) return null;
+    const m = t.menu();
+    return m.length === 1 ? `E · ${m[0].my} · ${m[0].en} (${t.name()})` : `E · ${t.name()}`;
   };
 
   let uiTimer = 0;
@@ -1610,6 +1826,22 @@ export function createChapter(env: ChapterEnv) {
       updateFerry(dt, time);
       updateTrishaw(dt);
       updateTraffic(dt);
+      const news = roam.update(dt);
+      if (news === 'here' && !ride) {
+        sound.horn(0.6);
+        if (roam.coach.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) < 25) boardCoach();
+      }
+      if (ride?.kind === 'coach') {
+        const { from, dest } = roam.run;
+        if (from && dest) minutes += roam.rideMinutes(from, dest) * roam.run.v * dt / Math.max(1, Math.abs(from.s - dest.s));
+        if (news === 'there') leaveCoach();
+      }
+      if (crossTo && ride?.kind === 'boat' && ferryState.mode === 'moored' && ferryState.side === crossTo) {
+        if (crossTo === 'city') leave(SPOT.cityJetty.x0 + 1.2, -0.6, -Math.PI / 2);
+        else leave(SPOT.villageJetty.x1 - 1.2, -0.6, Math.PI / 2);
+        crossTo = null;
+        persistRoam();
+      }
       const walked = updatePlan(dt);
       // ride: pinned to the vehicle
       const root = rideRoot();
@@ -1624,7 +1856,7 @@ export function createChapter(env: ChapterEnv) {
       } else if (phase !== 'lead') {
         p.y = world.surface(p.x, p.z, p.y);
       }
-      if (ride?.sit) me.work = 'sit';
+      if (ride?.sit || roam.bike) me.work = 'sit';
       settle();
       placeSacks();
       // far things are hidden: people, parked rides
@@ -1652,11 +1884,12 @@ export function createChapter(env: ChapterEnv) {
       const villageVoices = p.x < -40 ? 0.35 * Math.max(0, 1 - Math.hypot(p.x + 112, p.z) / 90) : 0;
       sound.places(ride?.kind === 'boat' ? 0.8 : nearVillageRiver, nearMill, Math.max(town, villageVoices));
       sound.town(town + (ride?.kind === 'bus' && busState.s > BRIDGE_S0 + 150 ? 0.5 : 0));
-      const busNear = bus.root.visible ? Math.max(0, 1 - bus.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) / 60) : 0;
-      sound.busEngine(ride?.kind === 'bus' ? 1 : busNear, busState.v / 13, busState.v);
+      const busNear = Math.max(0, ...[bus.root, roam.coach.root].map((b) => (b.visible ? 1 - b.position.distanceTo(tmp.set(p.x, p.y, p.z)) / 60 : 0)));
+      const engine = roam.run.mode === 'off' ? busState.v : Math.max(roam.run.v, busState.v);
+      sound.busEngine(ride?.kind === 'bus' || ride?.kind === 'coach' ? 1 : busNear, engine / 13, engine);
       const fNear = Math.max(0, 1 - ferry.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) / 50);
       sound.ferry(ride?.kind === 'boat' ? 1 : fNear, ferryState.mode === 'crossing', ride?.kind === 'boat' ? 1 : fNear * 0.6);
-      if (ride?.kind !== 'bus' && sound.musicOn) sound.music(false);
+      if (ride?.kind !== 'bus' && ride?.kind !== 'coach' && sound.musicOn) sound.music(false);
       sound.tick(dt);
       // HUD
       uiTimer -= dt;
@@ -1668,8 +1901,8 @@ export function createChapter(env: ChapterEnv) {
         const pl = placeName();
         ui.place(pl.my, pl.en);
         const c = carried();
-        ui.cargo(c ? `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}` : plan.length ? `→ ${planLabel} · WASD ရပ်` : null);
-        ui.ride(ride?.kind === 'bus' ? { sitting: ride.sit, moving: busState.v > 0.3, getOff, music: sound.musicOn } : null);
+        ui.cargo(c ? `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}` : plan.length ? `→ ${planLabel} · WASD ရပ်` : roam.bike ? 'E · စက်ဘီးပေါ်က ဆင်း · Get off the bicycle' : hintFor(reachable()));
+        ui.ride(ride?.kind === 'coach' ? { sitting: true, moving: roam.run.v > 0.3, getOff: false, music: sound.musicOn } : ride?.kind === 'bus' ? { sitting: ride.sit, moving: busState.v > 0.3, getOff, music: sound.musicOn } : null);
         // hover tag follows the mouse
         if (hoverAt && !ui.menuOpen && !beats.length) {
           const t = pick(hoverAt.x, hoverAt.y);
@@ -1709,7 +1942,8 @@ export function createChapter(env: ChapterEnv) {
         if (code.startsWith('Digit') && n >= 1) { chooseMenu(n - 1); return true; }
         if (code === 'Escape') { closeMenu(); return true; }
       }
-      if (ride?.kind === 'bus') {
+      if (code === 'KeyE') return useNearest();
+      if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
         if (map[code]) { busPress(map[code]); return true; }
       }
@@ -1725,20 +1959,29 @@ export function createChapter(env: ChapterEnv) {
     },
 
     camera(): CameraMode {
-      if (ride?.kind === 'bus') {
+      if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);
-        const h = bus.root.rotation.y;
+        const h = rideRoot()!.rotation.y;
         return { kind: 'eye', pos: tmp.clone().add(v3(0, 0.08, 0)), yaw: h + (ride.sit ? 1.15 : 0.2), pitch: ride.sit ? -0.06 : -0.1 };
       }
       if (ride?.kind === 'boat') return { kind: 'follow', lift: 0.5, distance: 7 };
       if (ride?.kind === 'trishaw') return { kind: 'follow', lift: 0.3, distance: 5.5 };
+      if (roam.bike) return { kind: 'follow', lift: 0.25, distance: 5.6 };
       if (phase === 'lead') return { kind: 'follow', lift: 0.4, distance: 7.5 };
       return { kind: 'follow' };
     },
 
     setLook(yaw: number, pitch: number) { lookYaw = yaw; lookPitch = pitch; },
     get look() { return { yaw: lookYaw, pitch: lookPitch }; },
-    get rideKind() { return ride?.kind ?? null; },
+    get rideKind() { return ride?.kind ?? (roam.bike ? 'bike' as const : null); },
+    /** Pinned to a bus, a boat, a trishaw or the cart. */
+    get riding() { return !!ride; },
+    get cycling() { return !!roam.bike; },
+    /** How far above the floor the body's root sits: on a saddle or a bench. */
+    get seat() { return roam.bike ? SADDLE : me.work === 'sit' && !ride ? 0.4 : 0; },
+    /** Someone is standing there (never traps a player already too close). */
+    inTheWay: (x: number, z: number) => roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z),
+    leaving: persistRoam,
     devJump,
     setFast(on: boolean) { timeScale = on ? 8 : 1; },
 
@@ -1758,6 +2001,10 @@ export function createChapter(env: ChapterEnv) {
       act(id: string, i = 0) { const t = things.find((x) => x.id === id); const m = t?.menu() ?? []; const c = m[i]; if (c?.ok) c.go?.(); return m.map((x) => x.my); },
       choose,
       skip(m: number) { minutes += m; },
+      explore,
+      get roam() { return roam; },
+      get prompt() { return hintFor(reachable()); },
+      use: useNearest,
       ride: () => ride && { kind: ride.kind, sit: ride.sit },
       busPress,
       openRoute,

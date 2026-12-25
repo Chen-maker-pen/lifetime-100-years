@@ -228,6 +228,32 @@ The villagers, crowds and roadside trees in both pages are made with Blender
 
 `tools/avatar.html?who=elder,player,woman` and `tools/models.html` (on the dev server) show them up close.
 
+#### The open world
+
+Everything between Thazin and Mandalay is one walkable map, with no rice or
+story needed: pick **Explore the open world freely**, press `E` at the north
+end of Thazin's lane, or open `mandalay.html?roam`.
+
+- **Villages.** Thazin has a south quarter and an east row (54 more houses,
+  `src/open/thazin.ts`). Nyaung Pin, Kyauk Taing, Kan Oo, Ywa Thit and Zee Kone
+  stand to one side of the bus road (`src/open/villages.ts`), each with lanes, a
+  pagoda, a well and a tea stall. `ROAD_CLEAR` keeps every house, step and fence
+  at least 12 m from the middle of the road.
+- **Houses.** Thatch, timber and brick houses are open and furnished
+  (`src/open/homes.ts`); their walls, floors and stairs are in
+  `src/open/homefield.ts`, which also keeps the camera on your side of a wall.
+- **People.** `src/open/residents.ts` holds who lives where and what they say,
+  in Burmese and English. Click them, or press `E` nearby. Figures are only made
+  for the nearest few (`src/open/people.ts`).
+- **Getting about** (`src/trip/roam.ts`). Borrow a bicycle, take the country bus
+  from any stop (**Get Off** stops it anywhere), or cross by ferry. Traffic keeps
+  right and brakes for walkers and buses.
+- **Mandalay.** Shophouses rise to six storeys and a business quarter of 17
+  towers stands south and east of the market (`src/open/towers.ts`); the palace
+  surroundings stay low.
+
+Money and the clock carry over to the farm save.
+
 #### One village for every chapter
 
 The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
