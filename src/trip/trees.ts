@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { leafy } from '../sky/foliage';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // The Blender-made trees (tools/blender/build_trees.py): two spreading
@@ -62,6 +63,7 @@ export function loadTree(kind: TreeKind) {
       leafMat.transparent = false;
       leafMat.side = THREE.FrontSide;
       leafMat.roughness = 0.9;
+      leafy(leafMat);
       const woodMat = (wood.material as THREE.MeshStandardMaterial).clone();
       woodMat.roughness = 0.95;
       return { wood: w, leaves: l, woodMat, leafMat };

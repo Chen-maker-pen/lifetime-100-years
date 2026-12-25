@@ -276,9 +276,33 @@ Money and the clock carry over to the farm save.
 The farm chapters (`farm.html`) and the Mandalay chapter (`mandalay.html`)
 share one Thazin Village: the same ground, house, trees and fields (chapter 3
 places the farm world by the wide river), the same light for the hour
-(`lightFor` in `src/thazin/lighting.ts`), the same player, and the same HUD
+(`lightFor` in `src/sky/state.ts`), the same player, and the same HUD
 (money, clock and Time Wallet pills, the Activities card, the bag and the round
 minimap, styled in `src/thazin/thazin.css`).
+
+#### Sky, weather and ground
+
+Every page reads the hour and the weather from one object, `sky` in
+`src/sky/state.ts` (hour, day, lamps, rain, wet, wind, cloud, lightning,
+sheltered). The page's game clock drives it, and the weather for a given minute
+is always the same, so the farm and Mandalay agree.
+
+- **Light.** `src/thazin/lighting.ts` moves the sun and moon through the day and
+  casts two shadow maps: a sharp one near the player, drawn every frame, and a
+  wide one that is redrawn now and then.
+- **Ground.** `src/sky/ground.ts` blends scanned grass, earth, mud, leaf litter
+  and rock by slope and use, and darkens, floods and shines the roads when wet.
+  `src/sky/grass.ts` draws grass blades around the camera.
+- **Rain.** `src/sky/rain.ts`. Rain stops under roofs; roads dry afterwards.
+- **Lamps.** `src/sky/lamps.ts` lights windows, bulbs and street lamps from dusk.
+  Only the six nearest lamps are real lights.
+
+To look at one hour or one kind of weather, add `?hour=18.2` or
+`?weather=clear|cloudy|rain|storm` to `farm.html`, `thazin.html` or
+`mandalay.html?roam`.
+
+The ground textures in `public/textures/ground` are CC0 scans from
+[Poly Haven](https://polyhaven.com), packed by `tools/ground/pack.py`.
 
 The multiplayer service runs on a Cloudflare Worker.
 To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
