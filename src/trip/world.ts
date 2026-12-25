@@ -14,11 +14,10 @@ import { HomeBuilder } from '../open/homes';
 import { Landmarks } from '../open/landmarks';
 import { buildCity } from '../city/city';
 import { buildTowers, towerHeight, TOWERS } from '../open/towers';
+import { ChapterScene } from '../thazin/farm/fieldscene';
 import { FarmScene } from '../thazin/farm/scene';
-import { Avatar } from '../thazin/avatar';
-import { PLAYER_LOOK } from '../thazin/looks';
-import { loadPlayer, loadVillage, LOCAL_PLAYER } from '../thazin/farm/save';
-import { newPlayer, newVillage } from '../thazin/farm/state';
+import type { Surface } from '../thazin/terrain';
+import type { Avatar } from '../thazin/avatar';
 import {
   BANK_Y, BRIDGE, BUS_ROUTE, CART_TO_GHAT, dist, F, farmOutside, groundHeight, homeField, inFarm, PADDIES, RIVER, VILLAGES,
   segDistance, SPOT, STREETS, toFarm, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, VILLAGE, WALK_GHAT_TO_SCALE, VILLAGE_LANE, WORLD, type P2,
@@ -256,7 +255,7 @@ function boatFleet(hullM: THREE.Material, deckM: THREE.Material, paintM: THREE.M
   };
 }
 
-export function createWorld(scene: THREE.Scene, tex: Textures) {
+export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   const ripples = tex.ripples;
   const colliders: Rect[] = [];
   const block = (x: number, z: number, w: number, d: number, pad = 0.3) =>
@@ -273,14 +272,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
 
   // -------------------------------------------------------------------
   // Thazin Village: the farm chapters' own world, turned to face the river
-  const farm = createFarmWorld(tex, { soloSpots: false });
-  const farmScene = new FarmScene(farm, new Avatar(PLAYER_LOOK));
-  try {
-    const pose = { x: 0, z: 0, y: 0, heading: 0 };
-    farmScene.sync(loadVillage('thazin') ?? newVillage(), loadPlayer(LOCAL_PLAYER, pose) ?? newPlayer(LOCAL_PLAYER, pose), null, 0, 0, 0);
-  } catch (e) {
-    console.warn('village state', e);
-  }
+  const farm = createFarmWorld(tex);
+  const farmScene = new FarmScene(farm, me);
   const village = new THREE.Group();
   village.position.set(VILLAGE.x, VILLAGE.y, VILLAGE.z);
   village.rotation.y = Math.PI;
@@ -288,7 +281,12 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     if (o.name === 'river' || o.name === 'horizon' || o.name === 'farHill') continue;
     village.add(o);
   }
+  // the oxen, the cart, the player's field: hidden together when the village is far away
+  const farmyard = new THREE.Group();
+  village.add(farmyard);
   scene.add(village);
+  farm.scene = farmyard;
+  const chapterScene = new ChapterScene(farm, me);
   // the ferry path from the lane to the jetty, a small sign at the mill corner
   {
     const s0 = F(-1.6, -35.8);
@@ -333,9 +331,33 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
       wEarth *= 1.0 - wMud;
       wRock = clamp(smoothstep(0.10, 0.22, slope + (patchy - 0.5) * 0.08) * smoothstep(8.0, 22.0, y) + smoothstep(56.0, 96.0, y + patchy * 24.0), 0.0, 1.0) * (1.0 - wEarth) * (1.0 - wMud);
       wLitter = smoothstep(4.5, 11.0, y + (patchy - 0.5) * 5.0) * 0.62;`);
-    const ground = new THREE.Mesh(g, groundM);
-    ground.receiveShadow = true;
-    scene.add(ground);
+    // drawn in squares that share the one sheet, so only the ones in view cost anything
+    const { cols, rows } = sheet;
+    const all = g.getIndex()!;
+    const side = 28; // cells to a square, about 126 m
+    const v = new THREE.Vector3();
+    for (let r0 = 0; r0 < rows; r0 += side) {
+      for (let c0 = 0; c0 < cols; c0 += side) {
+        const index: number[] = [];
+        const box = new THREE.Box3();
+        for (let row = r0; row < Math.min(rows, r0 + side); row++) {
+          for (let col = c0; col < Math.min(cols, c0 + side); col++) {
+            for (let k = (row * cols + col) * 6, end = k + 6; k < end; k++) {
+              index.push(all.getX(k));
+              box.expandByPoint(v.fromBufferAttribute(p, all.getX(k)));
+            }
+          }
+        }
+        const part = new THREE.BufferGeometry();
+        for (const [name, attribute] of Object.entries(g.attributes)) part.setAttribute(name, attribute);
+        part.setIndex(index);
+        part.boundingBox = box;
+        part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        const ground = new THREE.Mesh(part, groundM);
+        ground.receiveShadow = true;
+        scene.add(ground);
+      }
+    }
     // beyond the map: a far plain so the horizon never shows an edge
     const far = new THREE.Mesh(new THREE.RingGeometry(900, 4000, 48, 1).rotateX(-Math.PI / 2), mat('#55693a', 1));
     far.position.set((WORLD.x0 + WORLD.x1) / 2, -1, (WORLD.z0 + WORLD.z1) / 2);
@@ -1069,6 +1091,15 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     return !solid(x, z) && !homeField.blocked(x, z, feet);
   }
 
+  /** What is underfoot, for the sound of a step and how fast it is walked. */
+  function footing(x: number, z: number, feet: number): { kind: Surface; stairs: boolean } {
+    if (inFarm(x, z)) {
+      const f = toFarm(x, z);
+      return farmSurface(f.x, f.z, feet - VILLAGE.y);
+    }
+    return { kind: 'dirt', stairs: false };
+  }
+
   /** What part of a building a point is in, for keeping the camera on the player's side of walls. */
   function room(x: number, y: number, z: number) {
     if (inFarm(x, z)) {
@@ -1131,7 +1162,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     return { h, d: Math.max(0, 1 - bare * 1.5) * Math.max(0, 1 - town * 1.6) * Math.max(0, 1 - none * 2) };
   }
 
-  return { city, waterMaterial, colliders, lawn, lamps, surface, walkable, room, farm, farmScene, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  return { city, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

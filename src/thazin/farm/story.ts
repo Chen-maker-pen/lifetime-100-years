@@ -1,4 +1,4 @@
-import type { EngineContext } from '../engine';
+import type { FarmHost } from './host';
 import type { Work as Pose } from '../avatar';
 import { blocked } from '../physics';
 import { groundHeight } from '../terrain';
@@ -9,7 +9,9 @@ import { LOOSE, MARKET, MILL, RIVER, riverCenter, TARGETS } from './layout';
 import { advance, apply, durationText, hourOf, kyatText, myNum, type Step } from './logic';
 import { HOURS, MILL_FEE, OWN, RICE_PRICE } from './rules';
 import type { OwnField, PlayerState, Tool, VillageState } from './state';
-import type { DialogView, FarmUI } from './ui';
+import type { DialogView } from '../../trip/ui';
+import type { FarmUI } from './ui';
+import type { Whereabouts } from './index';
 
 // Chapter 2 controller: "the first bag of rice from your own field".
 // It turns key presses into the commands in chapter.ts, moves the oxen,
@@ -52,7 +54,7 @@ interface Team {
 }
 
 export interface StoryEnv {
-  ctx: EngineContext;
+  ctx: FarmHost;
   ui: FarmUI;
   scene: ChapterScene;
   player(): PlayerState;
@@ -61,6 +63,8 @@ export interface StoryEnv {
   runMill(seconds: number): void;
   openShop(): void;
   farmBusy(): boolean;
+  /** Nobody else is speaking and no other panel is open. */
+  quiet(): boolean;
 }
 
 export function storyController(env: StoryEnv) {
@@ -116,8 +120,8 @@ export function storyController(env: StoryEnv) {
     if (Math.hypot(dx, dz) > 0.2) ctx.player.heading = headingTo(dx, dz);
   }
 
-  function say(who: string, my: string, en: string, choices: DialogView['choices'] = [{ my: 'ဟုတ်ကဲ့', en: 'OK' }], choose: (i: number) => void = () => {}, story = false) {
-    dialog = { view: { who, my, en, choices, story }, choose };
+  function say(who: string, my: string, en: string, choices: DialogView['choices'] = [{ my: 'ဟုတ်ကဲ့', en: 'OK' }], choose: (i: number) => void = () => {}) {
+    dialog = { view: { who, my, en, choices }, choose };
     ui.dialog(dialog.view);
   }
 
@@ -522,7 +526,7 @@ export function storyController(env: StoryEnv) {
       { my: `မန္တလေး · ${myNum(OWN.mandalay.km)} km · ${kyatText(OWN.mandalay.price)}/ပြည် · ${kyatText(mandalay)}`, en: pyi >= twoSacks ? 'Take two sacks to town yourself, by bus or ferry' : `Needs two full sacks (${twoSacks} pyi)`, disabled: pyi < twoSacks },
       { my: 'နောက်မှ', en: 'Not now' },
     ], (i) => {
-      if (i === 1) { env.persist(); location.href = './mandalay.html'; }
+      if (i === 1) ctx.goToMandalay();
       if (i !== 0) return;
       const first = !flags().firstOwnSale;
       start('ဆန်အိတ် ချပေးနေသည် / Handing over the rice', 'hand', 1.8, () => {
@@ -1111,7 +1115,6 @@ export function storyController(env: StoryEnv) {
       }
       if (driving()) { dismount(); return true; }
       if (ploughing()) { lowerOrRaise(); return true; }
-      const p = P();
       if (startPlanting()) return true;
       near = findCandidate();
       if (!near) return false;
@@ -1209,16 +1212,17 @@ export function storyController(env: StoryEnv) {
       return near.ok === false ? `${near.label.split(' / ')[0]} · ${near.reason ?? ''}` : `E · ${near.label}`;
     },
 
-    /** Runs each frame after the tutorial controller. */
-    update(dt: number) {
+    /** Runs each frame after the tutorial controller. `seen` is the player as the body shows it, or null when nothing is drawn. */
+    update(dt: number, where: Whereabouts, seen: PlayerState | null) {
+      const here = where === 'farm';
       const p = P();
       const v = V();
       // the story card, once the tutorial sale is done
-      if (p.story.tutorialDone && !p.story.flags.intro && !dialog && !env.farmBusy()) {
+      if (here && p.story.tutorialDone && !p.story.flags.intro && !dialog && !env.farmBusy() && env.quiet()) {
         p.story.flags.intro = true;
         say('', 'အိမ်ရှေ့ကြမ်းခင်း မပြီးသေးဘူး။ မနေ့ညက မိုးရွာတော့ ပျိုးခြင်းကို အိမ်ထဲရွှေ့ရင်း ကြမ်းပျဉ်တစ်ချပ် လှုပ်နေတာ သတိထားမိတယ်။',
           'The front floor of the house isn\'t finished. Last night it rained; carrying the seedling basket inside, you noticed a loose floor plank.',
-          [{ my: 'ဦးဘလှဆီ သွားမယ်', en: 'Go and see U Ba Hla' }], () => {}, true);
+          [{ my: 'ဦးဘလှဆီ သွားမယ်', en: 'Go and see U Ba Hla' }]);
         env.persist();
       }
       // tasks
@@ -1236,7 +1240,10 @@ export function storyController(env: StoryEnv) {
         }
       }
       if (planting) plantHere(dt);
-      updateOxen(dt);
+      // the oxen do not follow a bus, or out of the village
+      if (!here) for (const o of v.oxen) if (o.mode === 'follow') o.mode = 'stand';
+      if (!here) build = false;
+      if (seen) updateOxen(dt);
       if (!driving()) motion.cartRolled = 0;
       if (!ploughing()) { team = null; motion.liveFurrow = null; }
       motion.team = team ? { x: team.x, z: team.z, heading: team.heading, lowered: team.lowered } : null;
@@ -1249,7 +1256,7 @@ export function storyController(env: StoryEnv) {
       liftTimer = Math.max(0, liftTimer - dt);
 
       // what the body is doing when no job runs
-      if (!task && !env.farmBusy()) {
+      if (where !== 'away' && !task && !env.farmBusy()) {
         if (driving()) ctx.avatar.work = 'sit';
         else if (ploughing()) ctx.avatar.work = 'plough';
         else if (planting) ctx.avatar.work = 'bend';
@@ -1266,14 +1273,14 @@ export function storyController(env: StoryEnv) {
         landView = { ok: c.ok, text: `${c.ok ? '✓' : '✗'} ${c.my} · ${c.en} · မြစ် ${myNum(Math.round(d.river))} m · ဆန်စက် ${myNum(Math.round(d.mill))} m` };
       }
 
-      near = task || dialog ? null : findCandidate();
-      scene.sync(v, p, motion, dt);
-      if (v.plough.where === 'carried') ctx.avatar.hold = 'both';
-      else if (p.bag.plank && motion.laying === null) ctx.avatar.hold = 'shoulder';
+      near = !here || task || dialog ? null : findCandidate();
+      if (seen) scene.sync(v, seen, motion, dt);
+      if (where !== 'away' && v.plough.where === 'carried') ctx.avatar.hold = 'both';
+      else if (where !== 'away' && p.bag.plank && motion.laying === null) ctx.avatar.hold = 'shoulder';
       if (driving() || ploughing()) ctx.avatar.hold = 'none';
-      ui.chapter(p, v, {
-        toolbar: p.story.tutorialDone && !!p.story.flags.lent,
-        pole: !!p.bag.yoke && !task && !driving() && !ploughing(),
+      ui.chapter(p, {
+        toolbar: here && p.story.tutorialDone && !!p.story.flags.lent,
+        pole: here && !!p.bag.yoke && !task && !driving() && !ploughing(),
         land: landView,
         build,
       });
@@ -1281,12 +1288,11 @@ export function storyController(env: StoryEnv) {
       // sounds of the place
       const hour = hourOf(v.minutes);
       const millOpen = hour >= HOURS.mill.open && hour < HOURS.mill.close;
-      sound.hour = hour;
       sound.mill = scene.millRunning > 0 ? 1 : millOpen ? 0.4 : 0;
 
       // villagers notice what you have done
       lineTimer -= dt;
-      if (lineTimer <= 0 && p.story.flags.lent) {
+      if (here && lineTimer <= 0 && p.story.flags.lent) {
         lineTimer = 1;
         const nearBahla = dist(me(), BAHLA) < 5;
         const nbr = scene.neighbour.root.visible ? { x: scene.neighbour.root.position.x, z: scene.neighbour.root.position.z } : null;

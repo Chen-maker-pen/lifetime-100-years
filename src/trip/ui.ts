@@ -1,7 +1,9 @@
-import { MINUTES_PER_YEAR, START_YEARS } from '../thazin/farm/rules';
-import type { PlayerState } from '../thazin/farm/state';
-import { fillBag } from '../thazin/farm/ui';
-// The chapter 3 HUD. One rule all the way through: hovering shows a thing's
+import { count } from '../thazin/farm/logic';
+import { ITEMS, type ItemId } from '../thazin/farm/rules';
+import type { Bag } from '../thazin/farm/state';
+
+// The HUD. The farm, the rice trip and the city share its one menu, one
+// conversation box and one row of notices. One rule all the way through: hovering shows a thing's
 // name and state, clicking shows what can be done with it now, and the
 // top line shows only the single next step.
 
@@ -26,14 +28,33 @@ export const hhmm = (minutes: number) => {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
 
+const BAG_ORDER: ItemId[] = ['seedlings', 'yoke', 'pot_empty', 'pot_full', 'sickle', 'hammer', 'plough', 'paddy', 'rice', 'plank', 'post', 'offering', 'floor_boards'];
+
+function fillBag(list: HTMLElement, bag: Bag) {
+  const items = BAG_ORDER.filter((id) => count(bag, id) > 0);
+  list.replaceChildren(...(items.length ? items.map((id) => {
+    const li = document.createElement('li');
+    const info = ITEMS[id];
+    const n = count(bag, id);
+    li.innerHTML = '<span class="n"></span><span class="my"></span><span class="en"></span>';
+    li.querySelector('.n')!.textContent = info.tool ? '' : `${myNum(n)} ${info.unit}`;
+    li.querySelector('.my')!.textContent = info.my;
+    li.querySelector('.en')!.textContent = info.en;
+    return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'အိတ်ထဲ ဘာမှမရှိ · Bag is empty' })]));
+}
+
+export interface MenuView { x: number; y: number; title: string; items: MenuItem[]; }
+/** Who is speaking, and so who hears the answer and what was typed if there was a box to type in. */
+export interface Speaker { choose(i: number, input?: string): void; }
+/** Who opened the menu, and so who hears what was picked. */
+export interface MenuOwner { choose(i: number): void; close(): void; }
+
 export class TripUI {
   private walletEl = $('#wallet');
   private bagEl = $('#bag');
   private bagList = $('#bag-list');
-  private wallet0 = START_YEARS;
-  private minutes0: number | null = null;
-  /** The chapter clock, as last shown. */
-  minutes = 0;
+  private bagKey = '';
   private kyatEl = $('#kyat');
   private clockEl = $('#clock');
   private nextMy = $('#next .my');
@@ -50,40 +71,48 @@ export class TripUI {
   private placeEl = $('.place .name');
   private placeSubEl = $('.place .sub');
   private cargoEl = $('#cargo');
+  private savedEl = $('#saved');
   private dialogKey = '';
-  onMenu = (_i: number) => {};
-  onMenuClose = () => {};
-  onChoice = (_i: number, _input?: string) => {};
+  private speakers: { by: Speaker; view: DialogView }[] = [];
+  private menuOwner: MenuOwner | null = null;
   onRoute = (_key: string) => {};
   onRide = (_b: string) => {};
   onSlip = (_b: string) => {};
 
   constructor() {
     window.addEventListener('mousedown', (e) => {
-      if (!this.menuEl.hidden && !this.menuEl.contains(e.target as Node)) this.onMenuClose();
-    });
+      if (!this.menuEl.hidden && !this.menuEl.contains(e.target as Node)) this.menuOwner?.close();
+    }, true);
     $('#bag-toggle').addEventListener('click', (e) => { this.toggleBag(); (e.target as HTMLElement).blur(); });
     this.rideEl.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.onRide(b.dataset.b!); b.blur(); }));
   }
 
-  top(k: number, minutes: number) {
+  top(k: number, minutes: number, years: number) {
     this.kyatEl.textContent = kyat(k);
     this.clockEl.textContent = clock(minutes);
-    // the Time Wallet runs on as it does on the farm
-    this.minutes = minutes;
-    this.minutes0 ??= minutes;
-    const years = Math.max(0, this.wallet0 - (minutes - this.minutes0) / MINUTES_PER_YEAR);
     const text = `${years.toFixed(4)} နှစ်`;
     if (this.walletEl.textContent !== text) this.walletEl.textContent = text;
   }
 
-  /** The farm save's Time Wallet and bag, so the HUD matches the farm chapters. */
-  setPlayer(p: PlayerState | null) {
-    this.wallet0 = p?.timeWallet ?? START_YEARS;
-    fillBag(this.bagList, p?.bag ?? {});
+  /** Shows what is in the bag; it lights up when that changes. */
+  bag(bag: Bag) {
+    const key = JSON.stringify(bag);
+    if (key === this.bagKey) return;
+    const first = !this.bagKey;
+    this.bagKey = key;
+    fillBag(this.bagList, bag);
+    if (first) return;
+    this.bagEl.classList.remove('flash');
+    void this.bagEl.offsetWidth;
+    this.bagEl.classList.add('flash');
   }
 
-  setBag(p: PlayerState) { fillBag(this.bagList, p.bag); }
+  saved(ok: boolean) {
+    this.savedEl.textContent = ok ? 'သိမ်းပြီး · Saved' : 'Not saved';
+    this.savedEl.classList.remove('pulse');
+    void this.savedEl.offsetWidth;
+    this.savedEl.classList.add('pulse');
+  }
 
   toggleBag() {
     this.bagEl.classList.toggle('collapsed');
@@ -115,9 +144,17 @@ export class TripUI {
     if (this.hoverEl.innerHTML !== html) this.hoverEl.innerHTML = html;
   }
 
-  menu(view: { x: number; y: number; title: string; items: MenuItem[] } | null) {
-    this.menuEl.hidden = !view;
-    if (!view) return;
+  menu(view: MenuView | null, owner: MenuOwner) {
+    if (!view) {
+      if (this.menuOwner !== owner) return;
+      this.menuOwner = null;
+      this.menuEl.hidden = true;
+      return;
+    }
+    if (this.menuOwner && this.menuOwner !== owner) this.menuOwner.close();
+    this.menuOwner = owner;
+    this.menuEl.hidden = false;
+    this.hover(null);
     this.menuEl.querySelector('.title')!.textContent = view.title;
     this.menuEl.querySelector('ol')!.replaceChildren(...view.items.map((c, i) => {
       const li = document.createElement('li');
@@ -127,7 +164,7 @@ export class TripUI {
       b.innerHTML = `<kbd>${i + 1}</kbd><span></span><small></small>`;
       b.querySelector('span')!.textContent = c.my;
       b.querySelector('small')!.textContent = c.ok ? c.en : `${c.en} — ${c.reason ?? ''}`;
-      b.addEventListener('click', () => { this.onMenu(i); b.blur(); });
+      b.addEventListener('click', () => { owner.choose(i); b.blur(); });
       li.append(b);
       return li;
     }));
@@ -139,12 +176,24 @@ export class TripUI {
 
   get menuOpen() { return !this.menuEl.hidden; }
 
-  dialog(view: DialogView | null) {
-    const key = view ? JSON.stringify(view) : '';
+  /** Shows what someone says, or with null ends it; then whoever was interrupted goes on. */
+  dialog(view: DialogView | null, by: Speaker) {
+    this.speakers = this.speakers.filter((s) => s.by !== by);
+    if (view) this.speakers.push({ by, view });
+    this.showDialog();
+  }
+
+  /** Whose words are on screen. */
+  get speaker(): Speaker | null { return this.speakers[this.speakers.length - 1]?.by ?? null; }
+
+  private showDialog() {
+    const top = this.speakers[this.speakers.length - 1];
+    const key = top ? JSON.stringify(top.view) : '';
     if (key === this.dialogKey) return;
     this.dialogKey = key;
-    this.dialogEl.hidden = !view;
-    if (!view) return;
+    this.dialogEl.hidden = !top;
+    if (!top) return;
+    const { by, view } = top;
     this.dialogEl.querySelector('.who')!.textContent = view.who;
     this.dialogEl.querySelector('.say')!.textContent = view.my;
     this.dialogEl.querySelector('.say-en')!.textContent = view.en;
@@ -162,7 +211,7 @@ export class TripUI {
       b.innerHTML = `<kbd>${i + 1}</kbd><span></span><small></small>`;
       b.querySelector('span')!.textContent = c.my;
       b.querySelector('small')!.textContent = c.note ? `${c.en} — ${c.note}` : c.en;
-      b.addEventListener('click', () => { this.onChoice(i, view.input !== undefined ? field.value : undefined); b.blur(); });
+      b.addEventListener('click', () => { by.choose(i, view.input !== undefined ? field.value : undefined); b.blur(); });
       li.append(b);
       return li;
     }));

@@ -506,11 +506,11 @@ export class ChapterScene {
     if (pl.where !== 'cart') this.plough.scale.setScalar(1);
 
     // lead ropes from the hand to the noses
-    const hand = this.avatar.hand.getWorldPosition(v3(0, 0, 0));
+    const hand = this.world.scene.worldToLocal(this.avatar.hand.getWorldPosition(v3(0, 0, 0)));
     this.ropes.forEach((line, i) => {
       line.visible = !!motion.ropes[i];
       if (!line.visible) return;
-      const nose = this.oxen[i].nose(v3(0, 0, 0));
+      const nose = this.world.scene.worldToLocal(this.oxen[i].nose(v3(0, 0, 0)));
       const mid = hand.clone().lerp(nose, 0.5);
       mid.y -= 0.25;
       line.geometry.setFromPoints([hand, mid, nose]);

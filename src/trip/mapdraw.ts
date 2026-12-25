@@ -1,7 +1,6 @@
 import { SHAPES, type Home } from '../open/homefield';
 import { PADDY, PAGODA, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
 import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, SPOT, STREETS, VILLAGE_LANE, VILLAGES, type P2 } from './layout';
-// Colours match the farm chapters' round minimap (src/thazin/hud.ts).
 
 // The drawn map (like the reference sketch): village left, the wide river,
 // Mandalay right, the South Bridge far below. Used for the route choice and

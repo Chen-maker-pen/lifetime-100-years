@@ -78,5 +78,7 @@ export function clearSave(id = LOCAL_PLAYER) {
     localStorage.removeItem(villageKey(VILLAGE));
     localStorage.removeItem(`${PREFIX}.living.${id}`);
     localStorage.removeItem(`${PREFIX}.garage.${id}`);
+    localStorage.removeItem(`${PREFIX}.trip.${id}`);
+    localStorage.removeItem(`${PREFIX}.trip.name`);
   } catch { /* storage blocked */ }
 }
