@@ -78,7 +78,6 @@ export function storyController(env: StoryEnv) {
   let build = false;
   let liftTimer = 0;
   let lineTimer = 0;
-  let roosterTimer = 3;
   let grazeTimer = 30;
   let near: Candidate | null = null;
   let landView: { ok: boolean; text: string } | null = null;
@@ -1281,17 +1280,9 @@ export function storyController(env: StoryEnv) {
 
       // sounds of the place
       const hour = hourOf(v.minutes);
-      const riverClose = clamp(1 - Math.max(0, riverEdge(ctx.player.x, ctx.player.z)) / 22, 0, 1);
       const millOpen = hour >= HOURS.mill.open && hour < HOURS.mill.close;
-      const millClose = clamp(1 - dist(me(), MILL_SPOT) / 28, 0, 1) * (scene.millRunning > 0 ? 1 : millOpen ? 0.45 : 0);
-      const marketOpen = hour >= HOURS.market.open && hour < HOURS.market.close;
-      const marketClose = clamp(1 - dist(me(), { x: -9.5, z: -44 }) / 26, 0, 1) * (marketOpen ? 1 : 0.1);
-      sound.places(riverClose, millClose, marketClose);
-      roosterTimer -= dt;
-      if (roosterTimer <= 0) {
-        roosterTimer = 9 + Math.random() * 14;
-        if (hour > 5 && hour < 7.5) sound.rooster();
-      }
+      sound.hour = hour;
+      sound.mill = scene.millRunning > 0 ? 1 : millOpen ? 0.4 : 0;
 
       // villagers notice what you have done
       lineTimer -= dt;

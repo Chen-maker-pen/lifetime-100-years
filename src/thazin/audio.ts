@@ -1,66 +1,51 @@
+import { audio } from '../audio';
+import { type Around, Scape } from '../audio/scape';
+import { thazinPlaces } from '../audio/thazin';
+import { RIVER, riverCenter } from './farm/layout';
 import type { LightName } from './lighting';
 import type { Surface } from './terrain';
 
-type Ctx = AudioContext;
-declare global {
-  interface Window { webkitAudioContext?: typeof AudioContext; }
-}
-
 /**
- * Small synthesised sound set. Footsteps fire on the exact frame a foot
- * is planted, the gate creak lasts exactly as long as the swing, and the
- * latch knock plays when the swing ends.
+ * Sounds of the player's own hands and feet, on top of the shared audio
+ * system (src/audio). Footsteps fire on the exact frame a foot is planted,
+ * the gate creak lasts exactly as long as the swing, and the latch knock
+ * plays when the swing ends.
  */
 export class Sound {
-  protected ctx?: Ctx;
-  protected master?: GainNode;
-  protected noise?: AudioBuffer;
-  private crickets?: GainNode;
-  private wind?: GainNode;
-  private birdTimer = 2;
-  private mode: LightName = 'sunset';
-  muted = false;
+  private noiseBuffer?: AudioBuffer;
+  private scape?: Scape;
+  /** The hour heard outside; the farm sets it from its clock. */
+  hour = 17.5;
+  /** The rice mill at work, 0..1. */
+  mill = 0;
+
+  protected get ctx() { return audio.ctx; }
+  protected get master() { return audio.close; }
+  protected get noise() {
+    if (!this.noiseBuffer) {
+      const ctx = audio.ctx!;
+      this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return this.noiseBuffer;
+  }
 
   /** Safari only allows audio after a user gesture. */
-  unlock() {
-    if (!this.ctx) {
-      const Context = window.AudioContext ?? window.webkitAudioContext;
-      if (!Context) return;
-      const ctx = new Context();
-      this.ctx = ctx;
-      this.master = ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.8;
-      this.master.connect(ctx.destination);
-      const length = ctx.sampleRate * 2;
-      this.noise = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = this.noise.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-      this.startAmbience();
+  unlock() { audio.unlock(); }
+  toggleMute() { return audio.toggleMute(); }
+  setMode(mode: LightName) { this.hour = mode === 'night' ? 22 : mode === 'sunset' ? 17.5 : 10; }
+
+  /** Thazin Village in its own metres, heard from the player's place. */
+  village(dt: number, a: Omit<Around, 'hour' | 'town'>) {
+    if (!this.scape) {
+      const places = thazinPlaces((x, z) => ({ x, z }));
+      places.sources.push({ loop: 'river', x: 0, z: 0, nearest: (x, z) => ({ x: Math.min(x, riverCenter(z) + RIVER.half), z }) });
+      this.scape = new Scape(places);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
-  }
-
-  toggleMute() {
-    this.muted = !this.muted;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.05);
-    return this.muted;
-  }
-
-  setMode(mode: LightName) {
-    this.mode = mode;
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    this.crickets?.gain.setTargetAtTime(mode === 'night' ? 0.035 : mode === 'sunset' ? 0.008 : 0, now, 1.2);
-    this.wind?.gain.setTargetAtTime(mode === 'day' ? 0.05 : 0.035, now, 1.2);
-  }
-
-  update(dt: number) {
-    if (!this.ctx || this.mode === 'night') return;
-    this.birdTimer -= dt;
-    if (this.birdTimer <= 0) {
-      this.birdTimer = 2.5 + Math.random() * 5;
-      this.bird();
-    }
+    this.scape.setLevel('mill', this.mill);
+    audio.listen(dt, a.x, a.y, a.z, a.yaw, a.sheltered);
+    this.scape.update(dt, { ...a, hour: this.hour, town: 0 });
   }
 
   step(kind: Surface, stairs: boolean, weight = 1) {
@@ -197,103 +182,6 @@ export class Sound {
   // ---------------------------------------------------------------------
   // Chapter 2: village sounds
 
-  private loops?: { river: GainNode; mill: GainNode; market: GainNode };
-
-  /** 0..1 closeness to the river, the running mill and the market. */
-  places(river: number, mill: number, market: number) {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    if (!this.loops) this.loops = this.startPlaceLoops();
-    const now = ctx.currentTime;
-    this.loops.river.gain.setTargetAtTime(0.11 * river * river, now, 0.4);
-    this.loops.mill.gain.setTargetAtTime(0.3 * mill * mill, now, 0.3);
-    this.loops.market.gain.setTargetAtTime(0.07 * market * market, now, 0.5);
-  }
-
-  private startPlaceLoops() {
-    const ctx = this.ctx!;
-    const noise = () => {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noise!;
-      src.loop = true;
-      src.start(0, Math.random());
-      return src;
-    };
-    // river: broad hiss with a slow gurgle
-    const river = ctx.createGain();
-    river.gain.value = 0;
-    const rf = ctx.createBiquadFilter();
-    rf.type = 'bandpass';
-    rf.frequency.value = 650;
-    rf.Q.value = 0.6;
-    const gurgle = ctx.createOscillator();
-    gurgle.frequency.value = 0.35;
-    const gurgleDepth = ctx.createGain();
-    gurgleDepth.gain.value = 260;
-    gurgle.connect(gurgleDepth).connect(rf.frequency);
-    gurgle.start();
-    noise().connect(rf).connect(river).connect(this.master!);
-    // mill: single-cylinder thump and the huller's rattle
-    const mill = ctx.createGain();
-    mill.gain.value = 0;
-    const thump = ctx.createOscillator();
-    thump.type = 'sawtooth';
-    thump.frequency.value = 52;
-    const tl = ctx.createBiquadFilter();
-    tl.type = 'lowpass';
-    tl.frequency.value = 260;
-    const beat = ctx.createGain();
-    beat.gain.value = 0.5;
-    const lfo = ctx.createOscillator();
-    lfo.type = 'square';
-    lfo.frequency.value = 7;
-    const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = 0.5;
-    lfo.connect(lfoDepth).connect(beat.gain);
-    thump.connect(tl).connect(beat).connect(mill);
-    const rattle = ctx.createBiquadFilter();
-    rattle.type = 'bandpass';
-    rattle.frequency.value = 2600;
-    rattle.Q.value = 1.5;
-    const rattleGain = ctx.createGain();
-    rattleGain.gain.value = 0.35;
-    noise().connect(rattle).connect(rattleGain).connect(mill);
-    mill.connect(this.master!);
-    thump.start();
-    lfo.start();
-    // market: many voices far off, rising and falling
-    const market = ctx.createGain();
-    market.gain.value = 0;
-    const voices = ctx.createBiquadFilter();
-    voices.type = 'bandpass';
-    voices.frequency.value = 900;
-    voices.Q.value = 2.2;
-    const am = ctx.createGain();
-    am.gain.value = 0.6;
-    for (const f of [2.7, 4.3, 6.1]) {
-      const o = ctx.createOscillator();
-      o.frequency.value = f;
-      const d = ctx.createGain();
-      d.gain.value = 0.18;
-      o.connect(d).connect(am.gain);
-      o.start();
-    }
-    noise().connect(voices).connect(am).connect(market).connect(this.master!);
-    return { river, mill, market };
-  }
-
-  /** Rooster at first light. */
-  rooster() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const parts: [number, number, number, number][] = [[0, 520, 700, 0.18], [0.2, 700, 880, 0.22], [0.45, 880, 620, 0.55]];
-    for (const [d, f0, f1, len] of parts) {
-      this.tone(t + d, f0, f1, len, 0.06, 'sawtooth');
-      this.tone(t + d, f0 * 2, f1 * 2, len, 0.02, 'square');
-    }
-  }
-
   /** Brass neck bell of an ox; `level` falls off with distance. */
   bell(level = 1) {
     const ctx = this.ctx;
@@ -315,13 +203,7 @@ export class Sound {
   }
 
   /** A low ox call. */
-  moo() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    this.tone(t, 120, 150, 0.35, 0.12, 'sawtooth');
-    this.tone(t + 0.3, 150, 105, 0.7, 0.1, 'sawtooth');
-  }
+  moo() { audio.play('ox', null, { level: 0.8 }); }
 
   /** A nail driven into teak. */
   hammer() {
@@ -337,17 +219,6 @@ export class Sound {
     this.tone(t, 780, 640, 0.07, 0.22 * weight, 'triangle');
     this.tone(t + 0.055, 820, 700, 0.06, 0.15 * weight, 'triangle');
     this.burst(t, 0.03, 'bandpass', 1800, 2, 0.15 * weight);
-  }
-
-  private bird() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const notes = 2 + Math.floor(Math.random() * 3);
-    const base = 2200 + Math.random() * 1200;
-    for (let i = 0; i < notes; i++) {
-      this.tone(t + i * 0.13, base, base * 1.35, 0.08, 0.025, 'sine');
-    }
   }
 
   protected tone(t: number, f0: number, f1: number, duration: number, level: number, type: OscillatorType) {
@@ -368,7 +239,7 @@ export class Sound {
   protected burst(t: number, duration: number, type: BiquadFilterType, frequency: number, q: number, level: number, sweepTo?: number) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
-    src.buffer = this.noise!;
+    src.buffer = this.noise;
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.setValueAtTime(frequency, t);
@@ -381,42 +252,5 @@ export class Sound {
     src.connect(filter).connect(gain).connect(this.master!);
     src.start(t, Math.random() * 1.5);
     src.stop(t + duration + 0.02);
-  }
-
-  private startAmbience() {
-    const ctx = this.ctx!;
-    const wind = ctx.createBufferSource();
-    wind.buffer = this.noise!;
-    wind.loop = true;
-    const low = ctx.createBiquadFilter();
-    low.type = 'lowpass';
-    low.frequency.value = 420;
-    this.wind = ctx.createGain();
-    this.wind.gain.value = 0;
-    wind.connect(low).connect(this.wind).connect(this.master!);
-    wind.start();
-
-    const chirp = ctx.createOscillator();
-    chirp.frequency.value = 4300;
-    const pulse = ctx.createOscillator();
-    pulse.type = 'square';
-    pulse.frequency.value = 26;
-    const pulseDepth = ctx.createGain();
-    pulseDepth.gain.value = 0.5;
-    const swell = ctx.createOscillator();
-    swell.frequency.value = 0.9;
-    const swellDepth = ctx.createGain();
-    swellDepth.gain.value = 0.5;
-    const am = ctx.createGain();
-    am.gain.value = 0.5;
-    pulse.connect(pulseDepth).connect(am.gain);
-    swell.connect(swellDepth).connect(am.gain);
-    this.crickets = ctx.createGain();
-    this.crickets.gain.value = 0;
-    chirp.connect(am).connect(this.crickets).connect(this.master!);
-    chirp.start();
-    pulse.start();
-    swell.start();
-    this.setMode(this.mode);
   }
 }
