@@ -78,7 +78,7 @@ function revs(speed: number, top: number) {
 export function createSoundscape() {
   const scape = new Scape(places());
   const road = audio.loop('road', { level: 0 });
-  const running = new Map<string | number, { engine: Engine; speed: number; load: number; honk: number; seen: boolean }>();
+  const running = new Map<string | number, { engine: Engine; speed: number; load: number; seen: boolean }>();
 
   return {
     update(dt: number, s: Scene) {
@@ -91,20 +91,13 @@ export function createSoundscape() {
       for (const r of running.values()) r.seen = false;
       for (const v of s.runners) {
         let r = running.get(v.id);
-        if (!r) running.set(v.id, r = { engine: audio.engine(v.kind), speed: v.speed, load: 0.3, honk: 6 + Math.random() * 25, seen: true });
+        if (!r) running.set(v.id, r = { engine: audio.engine(v.kind), speed: v.speed, load: 0.3, seen: true });
         r.seen = true;
         const pull = dt > 0 ? (v.speed - r.speed) / dt : 0;
         r.speed = v.speed;
         r.load += (Math.max(0, Math.min(1, 0.35 + pull * 0.35)) - r.load) * Math.min(1, dt * 5);
         r.engine.set({ x: v.x, y: v.y ?? s.y, z: v.z, rpm: revs(v.speed, v.top), load: r.load });
-        if (v.riding) { tyres = Math.min(1, v.speed / 14); continue; }
-        // drivers here sound the horn to say "I am coming past", and sooner for someone in the way
-        if (v.kind === 'bus' || v.kind === 'boat' || v.speed < 0.5) continue;
-        const d = Math.hypot(v.x - s.x, v.z - s.z);
-        r.honk -= dt * (d < 14 ? 5 : 1);
-        if (r.honk > 0) continue;
-        r.honk = 14 + Math.random() * 40;
-        if (d < 140) audio.play(v.kind === 'motorbike' ? 'horn.motorbike' : v.kind === 'truck' ? 'horn.truck' : 'horn.car', v);
+        if (v.riding) tyres = Math.min(1, v.speed / 14);
       }
       for (const [id, r] of running) if (!r.seen) { r.engine.stop(); running.delete(id); }
       road.set({ level: tyres, rate: 0.7 + tyres * 0.5 });

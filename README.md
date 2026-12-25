@@ -251,13 +251,37 @@ end of Thazin's lane, or open `mandalay.html?roam`.
   in Burmese and English. Click them, or press `E` nearby. Figures are only made
   for the nearest few (`src/open/people.ts`).
 - **Getting about** (`src/trip/roam.ts`). Borrow a bicycle, take the country bus
-  from any stop (**Get Off** stops it anywhere), or cross by ferry. Traffic keeps
-  right and brakes for walkers and buses.
+  from any stop (**Get Off** stops it anywhere), or cross by ferry.
+- **Driving** (`src/drive/`). Click a parked motorbike, trishaw or car and choose
+  to take it; see [Driving and traffic](#driving-and-traffic).
 - **Mandalay.** Shophouses rise to six storeys and a business quarter of 17
   towers stands south and east of the market (`src/open/towers.ts`); the palace
   surroundings stay low.
 
 Money and the clock carry over to the farm save.
+
+#### Driving and traffic
+
+Shared motorbikes, trishaws and cars stand in every village and around town.
+
+| Key | Action |
+| --- | --- |
+| **W** / **S** | Go / brake, then reverse |
+| **A** / **D** | Steer |
+| **Space** | Handbrake |
+| **Shift** | Pedal harder (trishaw) |
+| **H**, **V**, **E** | Horn, driver's-seat view, get off (also on-screen buttons) |
+
+- `handling.ts` is how vehicles drive and `traffic.ts` how other drivers behave;
+  neither uses three.js. `roads.ts` builds the lanes and junctions from `STREETS`
+  and `BUS_ROUTE`, so a new street gets traffic by itself.
+- `models.ts` builds the vehicles and `fleet.ts` draws all the traffic instanced:
+  two draw calls per kind of vehicle, however many there are.
+  `tools/vehicles.html` (on the dev server) shows the models up close.
+- Other code uses `chapter.drive`: `give({ id, kind, at })` hands the player a
+  vehicle of their own (kept in the browser), `state` is what they are driving,
+  `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
+  `obstacles` name anyone else drivers must brake for.
 
 #### Sound
 
@@ -282,7 +306,7 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
   which also gives every bus, ferry, car and motorbike its engine and horn.
 - The radio has four stations and eight original songs (`music.ts`), played on
   models of the harp, drum circle, hne, bamboo xylophone and a small town band.
-  Press **Radio** (**4**) on a bus to change station; tea shops have their own.
+  Press **Radio** (**4**) on a bus or in a car to change station; tea shops have their own.
 
 #### One village for every chapter
 
