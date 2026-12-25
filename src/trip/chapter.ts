@@ -1839,6 +1839,7 @@ export function createChapter(env: ChapterEnv) {
   const radioName = () => { const on = audio.radio.now; return on && (on.song ? `${on.station.en} · ${on.song.en}` : on.station.en); };
 
   const soundscape = createSoundscape();
+  let gong = 2;
   const facing = v3();
   /** Everything that can be heard from where the player is. */
   const ENGINE_OF: Partial<Record<string, Runner['kind']>> = { moto: 'motorbike', truck: 'truck' };
@@ -1890,6 +1891,10 @@ export function createChapter(env: ChapterEnv) {
       living.update(dt, time, me.leftHand, drive.traffic.drivers
         .filter((d) => Math.hypot(d.at.x - p.x, d.at.z - p.z) < 90)
         .map((d) => ({ x: d.at.x, z: d.at.z, vx: d.vx, vz: d.vz, speed: d.v })), sky.rain);
+      // the brass gong that goes ahead of the monks
+      const monk = living.monks();
+      gong = monk ? gong - dt : 2;
+      if (monk && gong <= 0) { gong = 12; audio.play('bell.gong', monk); }
       if (news === 'here' && !ride) {
         sound.horn(0.6);
         if (roam.coach.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) < 25) boardCoach();

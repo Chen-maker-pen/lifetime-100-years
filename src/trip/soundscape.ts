@@ -3,6 +3,7 @@ import type { EngineKind } from '../audio/sounds';
 import { sky } from '../sky/state';
 import { open, Scape, type ScapePlaces } from '../audio/scape';
 import { thazinPlaces } from '../audio/thazin';
+import { marketShoppers } from '../living/routines';
 import { BANK_Y, F, groundHeight, RIVER, SPOT, VILLAGES } from './layout';
 
 // What the open world sounds like: Thazin, the river, the villages on the
@@ -20,9 +21,9 @@ function places(): ScapePlaces {
         loop: 'river', x: 0, z: 0,
         nearest: (x, z) => ({ x: Math.max(RIVER.cx - RIVER.half, Math.min(RIVER.cx + RIVER.half, x)), z, y: RIVER.water }),
       },
-      // the riverside market, on both sides of Merchant Street
-      { loop: 'market', x: 81, z: -8, y, hours: open(4.5, 18.5, 1.5) },
-      { loop: 'market', x: 81, z: 15, y, level: 0.6, range: 60, hours: open(5, 18.5, 1.5) },
+      // the riverside market, on both sides of Merchant Street, as loud as it is full
+      { loop: 'market', x: 81, z: -8, y, hours: marketShoppers },
+      { loop: 'market', x: 81, z: 15, y, level: 0.6, range: 60, hours: marketShoppers },
       { loop: 'market', x: SPOT.busStation.x, z: SPOT.busStation.z, y, level: 0.4, range: 55, hours: open(4.5, 21, 1) },
       { loop: 'teaShop', x: SPOT.teaShop.x, z: SPOT.teaShop.z - 5, y, hours: open(5, 22.5) },
       { loop: 'goldBeaters', x: 158, z: -32, y, hours: open(7.5, 17, 0.2) },
