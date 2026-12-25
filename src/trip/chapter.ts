@@ -19,9 +19,12 @@ import {
 import { drawMap } from './mapdraw';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
-import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
-import { lightFor } from '../thazin/lighting';
+import { createRoam, LANE, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
+import { createLiving } from '../living';
+import { sky } from '../sky/state';
+import { FARM_START } from '../thazin/farm/layout';
+import { newPlayer, newVillage } from '../thazin/farm/state';
 import type { TripWorld } from './world';
 
 // "Two Sacks to Mandalay" (မြို့တက်တဲ့ ဆန်နှစ်အိတ်). The player's own two
@@ -245,6 +248,29 @@ export function createChapter(env: ChapterEnv) {
   const offVehicle = () => { roam.dismount(); drive.dismount(); };
   /** Free to go anywhere and take any ride. */
   const free = () => phase === 'roam' || phase === 'free';
+
+  // -----------------------------------------------------------------------
+  // The living city: street life, stories, parcel work and things to buy
+  const living = createLiving({
+    scene, camera, ground: world, folk: roam.folk, p,
+    free: () => free() && !ride,
+    name: () => name,
+    money: () => money, setMoney: (n) => { money = n; },
+    minutes: () => minutes,
+    pass(m) {
+      ui.fade(true);
+      fadeTimer = 1.6;
+      setTimeout(() => { minutes += m; persistRoam(); ui.fade(false); ui.toast(`${hhmm(minutes)}`, true); }, 1000);
+    },
+    rice: () => farmer?.bag.rice ?? 0,
+    takeRice(n) { if (farmer) { farmer.bag.rice = (farmer.bag.rice ?? 0) - n; if (farmer.bag.rice <= 0) delete farmer.bag.rice; ui.setBag(farmer); } },
+    saving: () => !test, persist: () => persistRoam(),
+    toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
+    say: (line) => say(lineBeat(line, () => living.endTalk())),
+    giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
+  });
+
+  drive.obstacles.push(() => living.walking().map((w) => ({ ...w, r: 0.35 })));
 
   // -----------------------------------------------------------------------
   // The two sacks
@@ -931,11 +957,11 @@ export function createChapter(env: ChapterEnv) {
   // -----------------------------------------------------------------------
   // Open world: talking, cycling, riding the country bus and the ferry
 
-  function talkBeat(line: TalkLine, t: Townsman): Beat {
-    return { who: line.who, my: line.my, en: line.en, choices: line.choices.map((c) => ({ my: c.my, en: c.en, then: () => {
+  function lineBeat(line: TalkLine, done: () => void): Beat {
+    return { who: line.who, my: line.my, en: line.en, choices: line.choices.map((c) => ({ my: c.my, en: c.en, disabled: c.disabled, note: c.note, then: () => {
       const next = c.pick?.() ?? null;
-      if (next) sayNow(talkBeat(next, t));
-      else roam.folk.talking = null;
+      if (next) sayNow(lineBeat(next, done));
+      else done();
     } })) };
   }
 
@@ -944,7 +970,7 @@ export function createChapter(env: ChapterEnv) {
     startPlan(`${t.r.name[0]} / To ${t.r.name[1]}`, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
       face({ x: t.x, z: t.z });
       roam.folk.talking = t;
-      say(talkBeat(talk(t), t));
+      say(lineBeat(talk(t, living.greeting(t), () => living.extra(t)), () => { roam.folk.talking = null; }));
     })]);
   }
 
@@ -1018,6 +1044,7 @@ export function createChapter(env: ChapterEnv) {
     const passed = minutes - village.minutes;
     if (passed > 0) advance(village, [farmer], passed);
     farmer.kyat = money;
+    living.save();
     if (inFarm(p.x, p.z)) {
       const f = toFarm(p.x, p.z);
       farmer.pose = { x: f.x, z: f.z, y: 0, heading: p.heading + Math.PI };
@@ -1028,6 +1055,12 @@ export function createChapter(env: ChapterEnv) {
 
   function explore() {
     phase = 'roam';
+    if (!farmer || !village) {
+      // no farm save yet: begin one, so that money earned out here is kept
+      farmer = newPlayer(LOCAL_PLAYER, { x: FARM_START.x, z: FARM_START.z, y: 0, heading: FARM_START.heading });
+      village = newVillage();
+      minutes = village.minutes;
+    }
     ui.toast('ဘယ်ကိုမဆို သွားလို့ရတယ် · Go anywhere you like', true);
   }
 
@@ -1097,6 +1130,7 @@ export function createChapter(env: ChapterEnv) {
   /** On the lane into the old village. */
   const farmDoor = F(-6.2, -60);
   const things: Thing[] = [
+    ...living.things,
     ...sacks.map((s): Thing => ({
       id: `sack${s.n}`, r: 0.5, pos: () => (s.at.on === 'sold' ? null : s.mesh.position.clone()),
       name: () => sackName(s), state: () => sackState(s), menu: () => sackMenu(s),
@@ -1403,7 +1437,7 @@ export function createChapter(env: ChapterEnv) {
     const n = (k: SackAt['on']) => count(k);
     switch (phase) {
       case 'missing': return { my: 'ကိုယ်ပိုင်လယ်က ဆန်နှစ်အိတ် လိုသေးတယ်', en: 'You need two bags of rice from your own field' };
-      case 'roam': return { my: 'လွတ်လွတ်လပ်လပ် လျှောက်လည်ပါ။ ရွာသားတွေနဲ့ စကားပြော၊ အိမ်ထဲဝင်၊ စက်ဘီးစီး၊ မှတ်တိုင်က ကားစီး', en: 'Go anywhere: talk to villagers, step into houses, borrow a bicycle, take the bus from any stop (E or click)' };
+      case 'roam': return living.next() ?? { my: 'လွတ်လွတ်လပ်လပ် လျှောက်လည်ပါ။ ရွာသားတွေနဲ့ စကားပြော၊ အိမ်ထဲဝင်၊ စက်ဘီးစီး၊ မှတ်တိုင်က ကားစီး', en: 'Go anywhere: talk to villagers, step into houses, borrow a bicycle, take the bus from any stop (E or click)' };
       case 'intro': return { my: 'ဦးထွန်းနဲ့ စကားပြောပါ', en: 'Talk to U Tun at the mill', at: SPOT.utun };
       case 'load': return { my: `ဆန်အိတ်ကို လှည်းပေါ်တင်ပါ · ${myNum(n('cart'))}/${myNum(2)}`, en: `Load the rice onto the cart · ${n('cart')}/2`, at: SPOT.sacks[0] };
       case 'route': return { my: 'ခရီးလမ်း ရွေးပါ (လှည်းကို click)', en: 'Choose the way to town (click the cart)', at: cartState };
@@ -1663,8 +1697,7 @@ export function createChapter(env: ChapterEnv) {
 
   function updateTraffic(dt: number) {
     const hour = (minutes % 1440) / 60;
-    const lamps = { day: 0, sunset: 0.35, night: 1 }[lightFor(hour)];
-    drive.update(dt, { hour, lamps, wet: 0 }, [bus.root, roam.coach.root], camera.position, !ride);
+    drive.update(dt, { hour, lamps: sky.lamps, wet: sky.wet }, [bus.root, roam.coach.root], camera.position, !ride);
     const knock = drive.knock();
     if (knock > 0) sound.thud(knock);
   }
@@ -1706,7 +1739,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, garage: drive.owned(), zoom: mapBig ? undefined : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, garage: drive.owned(), dots: living.dots(), zoom: mapBig ? undefined : 3.2 });
   }
 
   // -----------------------------------------------------------------------
@@ -1800,7 +1833,7 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || phase === 'lead' || phase === 'end'; },
+    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0; },
 
     update(dt: number, time: number) {
@@ -1813,7 +1846,10 @@ export function createChapter(env: ChapterEnv) {
       updateFerry(dt, time);
       updateTrishaw(dt);
       updateTraffic(dt);
-      const news = roam.update(dt, behind(roam.coach.root));
+      const news = roam.update(dt, (minutes % 1440) / 60, behind(roam.coach.root));
+      living.update(dt, time, me.leftHand, drive.traffic.drivers
+        .filter((d) => Math.hypot(d.at.x - p.x, d.at.z - p.z) < 90)
+        .map((d) => ({ x: d.at.x, z: d.at.z, vx: Math.sin(d.at.h) * d.v, vz: Math.cos(d.at.h) * d.v, speed: d.v })), sky.rain);
       if (news === 'here' && !ride) {
         sound.horn(0.6);
         if (roam.coach.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) < 25) boardCoach();
@@ -1914,6 +1950,7 @@ export function createChapter(env: ChapterEnv) {
     },
 
     key(code: string): boolean {
+      if (!beats.length && !ui.routeOpen && !ui.slipOpen && living.key(code)) return true;
       if (beats.length) {
         const n = Number(code.replace('Digit', ''));
         if (code.startsWith('Digit') && n >= 1) { choose(n - 1, ui.dialogInput); return true; }
@@ -1999,8 +2036,10 @@ export function createChapter(env: ChapterEnv) {
       things: () => things.map((t) => ({ id: t.id, pos: t.pos(), name: t.name(), state: t.state(), menu: t.menu().map((m) => `${m.ok ? '' : '✗'}${m.my}`) })),
       act(id: string, i = 0) { const t = things.find((x) => x.id === id); const m = t?.menu() ?? []; const c = m[i]; if (c?.ok) c.go?.(); return m.map((x) => x.my); },
       choose,
+      get choices() { return beats[0]?.choices?.map((c) => `${c.disabled ? '✗' : ''}${c.en}`) ?? []; },
       skip(m: number) { minutes += m; },
       explore,
+      get living() { return living; },
       get roam() { return roam; },
       drive,
       get prompt() { return hintFor(reachable()); },

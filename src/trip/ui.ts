@@ -83,6 +83,8 @@ export class TripUI {
     fillBag(this.bagList, p?.bag ?? {});
   }
 
+  setBag(p: PlayerState) { fillBag(this.bagList, p.bag); }
+
   toggleBag() {
     this.bagEl.classList.toggle('collapsed');
   }

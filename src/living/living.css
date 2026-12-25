@@ -1,0 +1,17 @@
+.journal { position: fixed; z-index: 27; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; padding: 16px 20px 20px; border-radius: 12px; background: #1b1610f5; border: 1px solid #ffd27a66; box-shadow: 0 16px 50px #000c; }
+.journal[hidden] { display: none; }
+.journal h2 { margin: 0; font: 600 1.2rem Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
+.journal h3 { margin: 16px 0 6px; font-size: .84rem; font-weight: 600; color: #ffe2a0; }
+.journal .standing { margin: 6px 0 0; font-size: .84rem; line-height: 1.6; }
+.journal .rows { display: grid; gap: 6px; }
+.journal .row { display: grid; gap: 2px; padding: 8px 10px; text-align: left; border-radius: 8px; background: #2a2318; color: inherit; font: inherit; border: 1px solid transparent; width: 100%; }
+.journal button.row { cursor: pointer; }
+.journal button.row:hover { background: #37301f; }
+.journal .row.on { border-color: #ffd27a; }
+.journal .row b { font-size: .9rem; }
+.journal .row span { font-size: .84rem; line-height: 1.65; }
+.journal .row small, .journal .none { font-size: .76rem; opacity: .75; }
+.journal .close { float: right; }
+.bark { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; display: grid; gap: 1px; max-width: 240px; padding: 5px 10px 6px; border-radius: 10px; background: #fbf4e2ee; color: #2a2218; text-align: center; will-change: transform; }
+.bark b { font-size: .86rem; font-weight: 600; line-height: 1.55; }
+.bark small { font-size: .7rem; opacity: .75; }

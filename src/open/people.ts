@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../thazin/avatar';
 import type { P2 } from './homefield';
+import { LaneNet, ownGate, placeAt, planFor, type Place } from '../living/routines';
 import { facing, standAt, type Places, type Resident, type Standing, type Topic } from './residents';
 
 // Puts the villagers in the world. A figure is only made when the player
@@ -20,7 +21,15 @@ export interface Townsman {
   /** Walkers: distance along the path, and which way. */
   s: number; dir: 1 | -1; pause: number;
   avatar: Avatar | null;
+  /** The day's routine: where they should be now, the way there if they are walking it, and whether they are indoors. */
+  place: Place;
+  route: P2[] | null;
+  indoors: boolean;
+  /** Drops what they are doing to look at something, for this many seconds. */
+  look: { x: number; z: number; t: number } | null;
 }
+
+interface Village { places: Places; net: LaneNet; }
 
 export class Townsfolk {
   readonly all: Townsman[] = [];
@@ -28,15 +37,19 @@ export class Townsfolk {
   private length = new Map<P2[], number>();
   /** Someone the player is talking with: stands still and faces them. */
   talking: Townsman | null = null;
+  /** Someone who is not in the world at all just now (a shop with no keeper yet). */
+  absent = (_r: Resident) => false;
+  private villages = new Map<string, Village>();
 
   constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number) {}
 
   add(village: string, list: Resident[], places: Places, fixed?: P2[]) {
+    this.villages.set(village, { places, net: new LaneNet(fixed ? [] : places.lanes) });
     list.forEach((r, i) => {
       const f = fixed?.[i];
       const stand = f ? { x: f.x, z: f.z, heading: 0, sit: false, path: null } : standAt(r.spot, places);
       if (!stand) return;
-      this.all.push({ r, village, x: stand.x, z: stand.z, y: this.ground(stand.x, stand.z), heading: stand.heading, stand, s: 6 + i * 9, dir: 1, pause: 0, avatar: null });
+      this.all.push({ r, village, x: stand.x, z: stand.z, y: this.ground(stand.x, stand.z), heading: stand.heading, stand, s: 6 + i * 9, dir: 1, pause: 0, avatar: null, place: r.spot, route: null, indoors: false, look: null });
     });
   }
 
@@ -55,11 +68,67 @@ export class Townsfolk {
     return { x: path[0].x, z: path[0].z, h: 0 };
   }
 
-  update(dt: number, px: number, pz: number) {
+  /** Sends everyone where the hour says they should be: on foot if the player could see it, at once if not. */
+  private keepHours(hour: number, px: number, pz: number) {
+    for (const t of this.all) {
+      if (this.talking === t) continue;
+      const away = this.absent(t.r);
+      const place = away ? 'in' : t.r.hours ? (hour >= t.r.hours[0] && hour < t.r.hours[1] ? t.r.spot : 'in') : placeAt(planFor(t.r), hour);
+      const seen = !!t.avatar?.root.visible && Math.hypot(t.x - px, t.z - pz) < 60;
+      if (place === t.place && !(t.route && !seen)) continue;
+      const v = this.villages.get(t.village)!;
+      if (t.r.hours || away) {
+        // town people keep one spot; they come and go while nobody is looking
+        if (seen && place === 'in' && !away) continue;
+        t.place = place;
+        t.indoors = place === 'in';
+        continue;
+      }
+      t.place = place;
+      const to = standAt(place === 'in' ? ownGate(t.r) : place, v.places);
+      if (!to) { t.indoors = true; continue; }
+      const start = to.path ? this.nearestOn(to.path, t) : null;
+      if (start !== null) t.s = start;
+      const goal = to.path ? this.along(to.path, t.s) : to;
+      t.stand = to;
+      if (t.indoors && place !== 'in' && Math.hypot(t.x - px, t.z - pz) < 60) {
+        // out through their own gate
+        const gate = standAt(ownGate(t.r), v.places);
+        if (gate) { t.x = gate.x; t.z = gate.z; }
+        t.indoors = false;
+        t.route = v.net.route({ x: t.x, z: t.z }, goal).slice(1);
+        continue;
+      }
+      if (seen && !t.indoors) { t.route = v.net.route({ x: t.x, z: t.z }, goal).slice(1); continue; }
+      t.route = null;
+      t.indoors = place === 'in';
+      t.x = goal.x;
+      t.z = goal.z;
+      t.heading = to.heading;
+      t.y = this.ground(t.x, t.z);
+    }
+  }
+
+  private nearestOn(path: P2[], at: P2) {
+    let best = 0;
+    let d = Infinity;
+    let L = 0;
+    for (let i = 1; i < path.length; i++) L += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+    for (let s = 0; s <= L; s += 3) {
+      const a = this.along(path, s);
+      const k = Math.hypot(a.x - at.x, a.z - at.z);
+      if (k < d) { d = k; best = s; }
+    }
+    return best;
+  }
+
+  update(dt: number, px: number, pz: number, hour = 12) {
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 0.4;
-      const near = this.all.map((t) => ({ t, d: Math.hypot(t.x - px, t.z - pz) })).sort((a, b) => a.d - b.d);
+      this.keepHours(hour, px, pz);
+      for (const t of this.all) if (t.indoors && t.avatar) t.avatar.root.visible = false;
+      const near = this.all.filter((t) => !t.indoors).map((t) => ({ t, d: Math.hypot(t.x - px, t.z - pz) })).sort((a, b) => a.d - b.d);
       near.forEach(({ t, d }, i) => {
         if (!t.avatar && d < MAKE && i < MOST) {
           t.avatar = new Avatar(t.r.look);
@@ -74,8 +143,26 @@ export class Townsfolk {
       let want = t.stand.heading;
       const path = t.stand.path;
       const heed = d < 2.6 || this.talking === t;
-      if (heed && !t.stand.sit) want = facing(t, { x: px, z: pz });
-      else if (path) {
+      if (t.look && (t.look.t -= dt) <= 0) t.look = null;
+      const seated = t.stand.sit && !t.route;
+      if (t.look && !seated) want = facing(t, t.look);
+      else if (heed && !seated) want = facing(t, { x: px, z: pz });
+      else if (t.route) {
+        // on the way to the next place of the day
+        const to = t.route[0];
+        const left = Math.hypot(to.x - t.x, to.z - t.z);
+        moved = Math.min(left, dt * 1.15);
+        if (left > 0.05) {
+          want = facing(t, to);
+          t.x += (to.x - t.x) / left * moved;
+          t.z += (to.z - t.z) / left * moved;
+        }
+        if (left - moved < 0.15) t.route.shift();
+        if (!t.route.length) {
+          t.route = null;
+          if (t.place === 'in') { t.indoors = true; t.avatar.root.visible = false; continue; }
+        }
+      } else if (path) {
         let L = this.length.get(path);
         if (L === undefined) {
           L = 0;
@@ -97,8 +184,8 @@ export class Townsfolk {
         if (L2 > 4) { t.x = x; t.z = z; moved = 0; } else { t.x += (x - t.x) / L2 * moved; t.z += (z - t.z) / L2 * moved; }
       }
       t.heading += Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading)) * Math.min(1, dt * 5);
-      t.y = this.ground(t.x, t.z) + (t.stand.sit ? 0.2 : 0);
-      t.avatar.work = t.stand.sit ? 'sit' : 'none';
+      t.y = this.ground(t.x, t.z) + (seated ? 0.2 : 0);
+      t.avatar.work = seated ? 'sit' : 'none';
       t.avatar.root.position.set(t.x, t.y, t.z);
       t.avatar.root.rotation.y = t.heading;
       t.avatar.update(dt, moved, dt > 0 ? moved / dt : 0, false);
@@ -118,21 +205,25 @@ export class Townsfolk {
 
   /** Blocks a walker from stepping through someone standing still. */
   blocked(x: number, z: number) {
-    return this.all.some((t) => !t.stand.path && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
+    return this.all.some((t) => !t.stand.path && !t.route && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
   }
 }
 
 export const label = (t: Townsman) => `${t.r.name[0]} · ${t.r.name[1]}`;
 
-export interface TalkLine { who: string; my: string; en: string; choices: { my: string; en: string; pick?: () => TalkLine | null }[] }
+export interface TalkLine { who: string; my: string; en: string; choices: TalkChoice[] }
+export interface TalkChoice { my: string; en: string; disabled?: boolean; note?: string; pick?: () => TalkLine | null }
 
-/** A conversation as a tree of lines: a greeting, then each topic once, then goodbye. */
-export function talk(t: Townsman): TalkLine {
+/**
+ * A conversation as a tree of lines: a greeting, then each topic once, then goodbye.
+ * `greeting` replaces their usual hello and `extra` is what else can be said to them now.
+ */
+export function talk(t: Townsman, greeting?: [string, string] | null, extra: () => TalkChoice[] = () => []): TalkLine {
   const who = `${label(t)} · ${t.r.role[1]}`;
   const bye = { my: 'သွားတော့မယ်နော်။', en: 'Goodbye.', pick: () => null };
   const menu = (my: string, en: string, left: Topic[]): TalkLine => ({
     who, my: `“${my}”`, en: `“${en}”`,
-    choices: [...left.map((q) => ({ my: q.ask[0], en: q.ask[1], pick: () => menu(q.say[0], q.say[1], left.filter((x) => x !== q)) })), bye],
+    choices: [...extra(), ...left.map((q) => ({ my: q.ask[0], en: q.ask[1], pick: () => menu(q.say[0], q.say[1], left.filter((x) => x !== q)) })), bye],
   });
-  return menu(t.r.hello[0], t.r.hello[1], t.r.topics);
+  return menu((greeting ?? t.r.hello)[0], (greeting ?? t.r.hello)[1], t.r.topics);
 }

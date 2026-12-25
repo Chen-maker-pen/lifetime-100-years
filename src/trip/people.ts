@@ -72,7 +72,7 @@ export function parts(sit: boolean, woman: boolean) {
 export const SHIRTS = ['#f1ece0', '#e9e2d0', '#3a5a8a', '#b8463a', '#e0b84a', '#f7f7f2', '#5a7a4a', '#c97aa0', '#7a8fb0', '#d9a066', '#efe0f0'];
 export const LONGYIS = ['#3e4f3a', '#4a3a5a', '#5a4632', '#2f3f5a', '#6a2a3a', '#7a2a4a', '#3a5a5a', '#5e4a7a', '#8a5a2a', '#2a4a3a'];
 export const SKINS = ['#a8734f', '#9a6644', '#b98560', '#8f5e3e', '#b07a55', '#c4916a'];
-const HAIRS = ['#14110e', '#1d1712', '#2a2420', '#8c8a84'];
+export const HAIRS = ['#14110e', '#1d1712', '#2a2420', '#8c8a84'];
 
 /**
  * The Blender-made still figures (tools/blender/build_villagers.py --crowd):

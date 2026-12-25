@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compact, hullGeometry } from './vehicles';
-import { makePeople } from './people';
 import { bySquare, plantTrees } from './trees';
 import { blocked as farmBlocked, homeField as farmHomes, surfaceAt as farmSurface } from '../thazin/physics';
 import { createWorld as createFarmWorld } from '../thazin/world';
@@ -1008,24 +1007,6 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     for (const m of [trunks, crowns, palms, palmTrunks]) { m.castShadow = true; m.receiveShadow = true; scene.add(...bySquare(m, 220)); m.dispose(); }
   }
 
-  // -------------------------------------------------------------------
-  // Still crowds: vendors, people at the teashop and the station
-  const crowd = (spots: { x: number; z: number; sit?: boolean; heading?: number; hat?: boolean }[]) => {
-    scene.add(makePeople(spots.map((p, i) => ({
-      x: p.x, z: p.z, y: groundHeight(p.x, p.z) + (p.sit ? 0.0 : 0), heading: p.heading ?? r() * Math.PI * 2,
-      sit: p.sit, hat: p.hat ?? (r() < 0.25), woman: i % 2 === 1,
-    }))));
-  };
-  const people: { x: number; z: number; sit?: boolean; heading?: number; hat?: boolean }[] = [];
-  for (let i = 0; i < 18; i++) people.push({ x: 72 + (i % 6) * 3.6 + 0.6, z: (Math.floor(i / 6) === 2 ? 15 : -6 - Math.floor(i / 6) * 4.6) - 1.3, sit: i % 3 === 0, heading: Math.PI });
-  for (let i = 0; i < 14; i++) people.push({ x: 73 + r() * 20, z: -1.5 + r() * 2.5 - (i % 2) * 9.5, heading: r() * 6.28 });
-  for (let i = 0; i < 6; i++) people.push({ x: SPOT.teaShop.x - 3 + (i % 3) * 3 + 0.7, z: SPOT.teaShop.z - 5 + Math.floor(i / 3) * 1.5, sit: true });
-  for (let i = 0; i < 7; i++) people.push({ x: SPOT.busStation.x - 10 + i * 3.2, z: SPOT.busStation.z + 1.5 });
-  people.push({ x: SPOT.brokerage.x - 5, z: SPOT.brokerage.z + 4 }, { x: SPOT.brokerage.x + 4, z: SPOT.brokerage.z + 3.5 });
-  people.push({ x: 236, z: -86 }, { x: 241, z: -88 }, { x: 160, z: 7 }, { x: 196, z: 0 });
-  // planters bent over the paddies are drawn standing in the water, hats on
-  for (const [x, z, w] of PADDIES.filter((_, i) => i % 4 === 0)) for (let k = 0; k < 3; k++) people.push({ x: x - w * 0.3 + k * 1.4, z: z + (k - 1) * 0.8, hat: true, heading: 0 });
-  crowd(people);
   // the pagoda on top of Mandalay Hill
   {
     const top = groundHeight(250, -430);
@@ -1096,6 +1077,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures) {
     }
     const r = homeField.room(x, y, z);
     if (r) return r;
+    // under a market stall's tarp the camera stays under it too
+    if (x > 70 && x < 92 && y > BANK_Y + 2.15 && y < BANK_Y + 3.1 && [-6, -10.6, 15].some((row) => Math.abs(z - row) < 1.7)) return 'wall';
     return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';
   }
 
