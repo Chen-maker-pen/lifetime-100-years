@@ -1,0 +1,31 @@
+.counter { position: fixed; z-index: 27; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 150px); display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px; border-radius: 12px; background: #1b1610f2; border: 1px solid #ffd27a66; box-shadow: 0 16px 50px #000c; }
+.counter[hidden] { display: none; }
+.counter header { display: flex; align-items: center; gap: 14px; }
+.counter h2 { flex: 1; margin: 0; font: 600 1.15rem/1.6 Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
+.counter h2 small { margin-left: 10px; font: .8rem system-ui, sans-serif; opacity: .8; }
+.counter .money { color: #ffe2a0; font-variant-numeric: tabular-nums; }
+.counter button { display: inline-grid; justify-items: center; padding: 5px 12px; border-radius: 8px; background: #2b3d30; text-align: center; }
+.counter button span { font-size: .88rem; line-height: 1.6; }
+.counter button small { font-size: .72rem; opacity: .75; }
+.counter button:hover:not(:disabled) { background: #3a5742; }
+.counter button:disabled { opacity: .45; cursor: default; }
+.counter .says b { font-size: .8rem; font-weight: 600; color: #ffe2a0; }
+.counter .says p { margin: 2px 0 0; font-size: 1.05rem; line-height: 1.75; }
+.counter .says small { font-size: .8rem; opacity: .75; }
+.counter .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 8px; overflow: auto; min-height: 120px; }
+.counter .good { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: 8px; background: #2a2318; }
+.counter .good > b { font-size: .92rem; font-weight: 600; line-height: 1.65; }
+.counter .good .en { font-size: .76rem; opacity: .75; }
+.counter .good .price { margin-top: 2px; color: #ffe2a0; font-variant-numeric: tabular-nums; font-size: .92rem; }
+.counter .good .note { font-size: .72rem; line-height: 1.6; color: #b9dcc4; }
+.counter .swatch { height: 16px; border-radius: 4px; border: 1px solid #ffffff30; }
+.counter .acts { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; }
+.counter .acts button { flex: 1; padding: 4px 4px; }
+.counter .acts button span { font-size: .82rem; white-space: nowrap; }
+.counter .asks { display: flex; flex-wrap: wrap; gap: 6px; }
+.counter .asks button { background: #33291a; }
+.counter .asks button:hover { background: #4a3b22; }
+#bag li.own { grid-template-columns: 44px 1fr auto; align-items: center; }
+#bag li.own .my, #bag li.own .en { grid-column: 2; }
+#bag li.own button { grid-column: 3; grid-row: 1 / span 2; font-size: .76rem; line-height: 1.6; padding: 2px 8px; }
+#bag ul { max-height: 46vh; overflow: auto; }

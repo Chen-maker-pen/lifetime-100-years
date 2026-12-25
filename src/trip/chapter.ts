@@ -26,6 +26,7 @@ import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
 import { createLiving } from '../living';
+import { footpath } from './path';
 import { sky } from '../sky/state';
 import type { TripWorld } from './world';
 
@@ -83,6 +84,8 @@ interface Thing {
   id: string;
   pos(): THREE.Vector3 | null;
   r: number;
+  /** E goes to a person or a job close by before this. */
+  yields?: true;
   name(): string;
   state(): string;
   menu(): Choice[];
@@ -278,6 +281,19 @@ export function createChapter(env: ChapterEnv) {
     mended: () => !!G.village.familyFloor,
     vehicle: () => drive.state,
     saying: () => beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
+    shops: world.city.shops, me,
+    walkTo: (label, at, reach, then) => { offVehicle(); 
+      // an elbow's room to either side, so that corners are not caught
+      const ok = (x: number, z: number) => world.walkable(x, z, p.y);
+      const wide = (x: number, z: number) => ok(x, z) && ok(x + 0.2, z) && ok(x - 0.2, z) && ok(x, z + 0.2) && ok(x, z - 0.2);
+      const round = (x: number, z: number) => wide(x, z) && !drive.traffic.hit(x, z, 0.35);
+      const steps = (way: P2[]) => way.map((q, i) => (i < way.length - 1 ? go(label, () => q, 0.25) : go(label, () => q, reach, then)));
+      startPlan(label, steps(footpath(p, at, round) ?? footpath(p, at, wide) ?? footpath(p, at, ok) ?? [at]), () => {
+        const way = footpath(p, at, round) ?? footpath(p, at, ok);
+        return way && steps(way);
+      });
+    },
+    radio: () => tuneRadio(),
     pose: (work) => { if (work) me.work = work; else if (posed) me.work = 'none'; posed = !!work; },
     sound: (name, at) => {
       if (name === 'bigbell') audio.play('bell.temple', at ?? null, { range: 1500 });
@@ -347,6 +363,11 @@ export function createChapter(env: ChapterEnv) {
   let sampleShown = false;
   let boughtPlank = false;
   let plan: Step[] = [];
+  /** The rest of a walk from where the player stands now, for when a car has pushed them off the line. */
+  let reroute: (() => Step[] | null) | null = null;
+  let reroutes = 0;
+  /** Seconds for which the new way, which goes round the cars too, is walked as it is. */
+  let onWay = 0;
   let planLabel = '';
   let stuck = 0;
   let lastD = Infinity;
@@ -423,10 +444,13 @@ export function createChapter(env: ChapterEnv) {
   const viaJetty = (): Step[] => (p.x < SPOT.villageJetty.x0 + 0.5 || Math.abs(p.z) > 1.4 ? [go('ဆိပ်ခံဆီ / To the jetty', () => ({ x: SPOT.villageJetty.x0 - 1, z: 0.2 }), 0.6), go('ဆိပ်ခံ', () => ({ x: SPOT.villageJetty.x0 + 1, z: 0.2 }), 0.6)] : []);
   const pos = () => ({ x: p.x, z: p.z });
 
-  function startPlan(label: string, steps: Step[]) {
+  function startPlan(label: string, steps: Step[], again: (() => Step[] | null) | null = null) {
     drive.dismount();
     farm.cancel();
     plan = steps;
+    reroute = again;
+    reroutes = 0;
+    onWay = 0;
     planLabel = label;
     stuck = 0;
     nudge = 0;
@@ -489,7 +513,14 @@ export function createChapter(env: ChapterEnv) {
       let dx = (at.x - p.x) / d;
       let dz = (at.z - p.z) / d;
       // round a car standing in the way, keeping to the same side of it
-      const car = drive.traffic.hit(p.x + dx * 0.4, p.z + dz * 0.4, 0.3) ?? drive.traffic.hit(p.x, p.z, 0.3);
+      onWay -= dt;
+      const car = onWay > 0 ? null : drive.traffic.hit(p.x + dx * 0.4, p.z + dz * 0.4, 0.3) ?? drive.traffic.hit(p.x, p.z, 0.3);
+      if ((car || stuck > 0.7) && reroute && reroutes < 12) {
+        const rest = reroute();
+        reroutes++;
+        onWay = 1.5;
+        if (rest) { plan = rest; stuck = 0; nudge = 0; skirt = 0; lastD = Infinity; return true; }
+      }
       if (car) {
         if (!skirt) skirt = car.nx * dz - car.nz * dx >= 0 ? 1 : -1;
         clearOf = 0.5;
@@ -528,7 +559,7 @@ export function createChapter(env: ChapterEnv) {
     if (more && more.length) plan.unshift(...more);
     return false;
   }
-  const timeWalk = () => 1;
+  const timeWalk = () => living.shops.pace;
 
   // -----------------------------------------------------------------------
   // Sitting on and leaving vehicles
@@ -1070,9 +1101,9 @@ export function createChapter(env: ChapterEnv) {
   function busChoices(from: Stop): Choice[] {
     if (!free() || ride) return [];
     return STOPS.filter((s) => s !== from).map((dest) => {
-      const fare = stopFare(from, dest);
+      const fare = living.shops.hasTicket ? 0 : stopFare(from, dest);
       return {
-        my: `${dest.my}သို့ — ${kyat(fare)}`, en: `Bus to ${dest.en}`,
+        my: `${dest.my}သို့ — ${fare ? kyat(fare) : 'လက်မှတ် ရှိပြီး'}`, en: `Bus to ${dest.en}`,
         ok: !farm.laden && G.money >= fare && ['off', 'leaving'].includes(roam.run.mode), reason: farm.laden ? LADEN : G.money < fare ? 'ငွေမလောက် · Not enough kyat' : 'ကား လာနေပြီ · The bus is already coming',
         go: () => { offVehicle(); roam.call(from, dest); sound.horn(0.4); ui.toast('ကား လာနေပြီ။ ခဏစောင့် · The bus is on its way', true); },
       };
@@ -1086,9 +1117,14 @@ export function createChapter(env: ChapterEnv) {
       if (roam.run.mode !== 'waiting') return;
       const seat = roam.coach.seats[roam.coach.windowSeat];
       board('coach', v3(seat.x, seat.y - 0.12, seat.z), true);
-      G.money -= stopFare(from, dest);
-      sound.coins();
-      ui.toast(`−${kyat(stopFare(from, dest))} · ${dest.my} · to ${dest.en}`, true);
+      if (living.shops.hasTicket) {
+        living.shops.useTicket();
+        ui.toast(`ကားလက်မှတ် ပေးလိုက်ပြီ · ${dest.my} · Ticket handed over, to ${dest.en}`, true);
+      } else {
+        G.money -= stopFare(from, dest);
+        sound.coins();
+        ui.toast(`−${kyat(stopFare(from, dest))} · ${dest.my} · to ${dest.en}`, true);
+      }
       roam.depart();
     })));
   }
@@ -1480,7 +1516,7 @@ export function createChapter(env: ChapterEnv) {
       if (t.id === 'self') continue;
       const c = t.pos();
       if (!c || Math.abs(c.y - p.y) > 4.5) continue;
-      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r;
+      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0);
       if (k < d && t.menu().some((m) => m.ok)) { d = k; best = t; }
     }
     return best;
@@ -2090,7 +2126,7 @@ export function createChapter(env: ChapterEnv) {
         const s = nextStep();
         ui.next(s.my, s.en);
         ui.top(G.money, G.minutes, G.player.timeWallet);
-        ui.bag(G.player.bag);
+        ui.bag(G.player.bag, living.shops.rows());
         const pl = placeName();
         ui.place(pl.my, pl.en);
         ui.cargo(prompt());
@@ -2171,7 +2207,7 @@ export function createChapter(env: ChapterEnv) {
       return farm.move(dt, farm.busy || farm.talking ? { forward: 0, strafe: 0, run: false } : input);
     },
     /** Loads slow a walker down. */
-    get pace() { return where() === 'away' ? 1 : farm.speedFactor(); },
+    get pace() { return where() === 'away' ? 1 : farm.speedFactor() * living.shops.pace; },
 
     camera(): CameraMode {
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {

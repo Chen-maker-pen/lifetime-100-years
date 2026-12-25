@@ -3,6 +3,9 @@ import type { TalkChoice, TalkLine, Townsman } from '../open/people';
 import { TEA, THAZIN_LANES } from '../open/thazin';
 import { homeField, F, PADDIES, SPOT, VILLAGES, type P2 } from '../trip/layout';
 import { SHAPES, toWorld, frontZ, stairLength } from '../open/homefield';
+import type { Shopfront } from '../city/city';
+import { createShops } from '../shops';
+import type { Avatar } from '../thazin/avatar';
 import { createActivities, type Vehicle } from './activities';
 import { gathering, openBox, prologue, strike } from './bell';
 import { BOARD, BOARD_Y, createBellScene } from './bellscene';
@@ -47,14 +50,19 @@ export interface LivingHost {
   mended?(): boolean;
   vehicle?(): Vehicle | null;
   /** Holds the player's body in a pose; null lets go. */
-  pose?(work: 'hammer' | 'hand' | null): void;
+  pose?(work: 'hammer' | 'hand' | 'eat' | null): void;
+  /** The shops and carts of the town, and the body that wears what they sell. */
+  shops: Shopfront[];
+  me: Avatar;
+  walkTo(label: string, at: P2, reach: number, then: () => void): void;
+  radio(): void;
   /** A conversation or a menu is already open. */
   saying?(): boolean;
   sound?(name: 'gold' | 'kick' | 'splash' | 'bell' | 'bigbell', at?: { x: number; y: number; z: number }): void;
 }
 
 export interface LivingChoice { my: string; en: string; ok: boolean; reason?: string; go?: () => void; }
-export interface LivingThing { id: string; r: number; pos(): THREE.Vector3 | null; name(): string; state(): string; menu(): LivingChoice[]; }
+export interface LivingThing { id: string; r: number; /** E goes to a person or a job close by before this. */ yields?: true; pos(): THREE.Vector3 | null; name(): string; state(): string; menu(): LivingChoice[]; }
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ks = (n: number) => `${Math.round(n).toLocaleString('en-US')} Ks`;
@@ -197,6 +205,11 @@ export function createLiving(host: LivingHost) {
     shout: (at, text) => bubbles.say(at, text),
   });
   people.add(doing.stills);
+  const shops = createShops({
+    scene, p, me: host.me, ctx, shops: host.shops, free: host.free, minutes: host.minutes, walkTo: host.walkTo, clear, chime: host.chime, radio: host.radio,
+    news: () => { const m = offers()[0]; return m ? m.teaser : null; },
+  });
+  people.add(shops.stills);
 
   // -----------------------------------------------------------------------
   // The house for sale: a quiet one at the far end of Zee Kone's lane
@@ -326,6 +339,7 @@ export function createLiving(host: LivingHost) {
       ...stories().filter((m) => !s.missions[m.id]?.end || m.id === 'bike').flatMap((m) => m.talk(ctx, t.r.id, say)),
       ...shopTalk(ctx, t.r.id, say),
       ...doing.talk(t.r.id, say),
+      ...shops.gifts(t.r.id, say),
       ...(t.r.id === 'md6' || t.r.id === 'md7' ? stallTalk(say) : []),
       ...(t.r.id === 'md4' ? parcelTalk(say, t) : []),
       ...(t.r.spot === 'keeper' ? teaTalk(say) : []),
@@ -334,7 +348,7 @@ export function createLiving(host: LivingHost) {
 
   function passerTalk(w: Passer) {
     people.talking = w;
-    const who = ({ market: 'ဈေးဝယ် · A shopper', trader: 'ဈေးသည် · A trader', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver' } as const)[w.where];
+    const who = ({ market: 'ဈေးဝယ် · A shopper', trader: 'ဈေးသည် · A trader', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver', keeper: 'ဆိုင်ရှင် · A shopkeeper' } as const)[w.where];
     const [my, en] = s.goodwill <= -8 ? ['…', '(They look away.)'] : PASSING[w.where][w.id % PASSING[w.where].length];
     const bye: TalkChoice = { my: 'ကောင်းပါပြီ။', en: 'Goodbye.', pick: () => { people.talking = null; return null; } };
     const jar: TalkChoice[] = s.missions.jam?.step === 'sell' && s.flags.jars > 0 && (w.where === 'town' || w.where === 'market') && !asked.has(w.id) ? [{
@@ -347,7 +361,9 @@ export function createLiving(host: LivingHost) {
         if (s.flags.jars === 0) ctx.go('jam', 'home'); else keep();
         return { who, my: `“အနံ့လေးက ငယ်ငယ်ကလိုပဲ။ တစ်ပုလင်းပေး။” (ကျန် ${s.flags.jars})`, en: `“Smells just like when I was small. One, please.” (${s.flags.jars} left)`, choices: [bye] };
       } }] : [];
-    host.say({ who, my: `“${my}”`, en: `“${en}”`, choices: [...jar, bye] });
+    const stall = w.where === 'trader' ? shops.stallNear(w) : null;
+    const wares: TalkChoice[] = stall && host.free() && !shops.shut(stall) ? [{ my: 'ဘာတွေ ရောင်းလဲ။', en: 'What are you selling?', pick: () => { people.talking = null; shops.open(stall); return null; } }] : [];
+    host.say({ who, my: `“${my}”`, en: `“${en}”`, choices: [...jar, ...wares, bye] });
   }
   const asked = new Set<number>();
 
@@ -437,7 +453,7 @@ export function createLiving(host: LivingHost) {
   const things: LivingThing[] = [
     {
       id: 'passer', r: 0.55, pos: () => { const w = people.talking ?? people.closest(p.x, p.z); return w ? v3(w.x, w.y + 1.2, w.z) : null; },
-      name: () => ({ trader: 'ဈေးသည် · A trader', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver', market: 'ဈေးဝယ် · A shopper', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager' } as const)[people.closest(p.x, p.z)?.where ?? 'town'],
+      name: () => ({ trader: 'ဈေးသည် · A trader', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver', market: 'ဈေးဝယ် · A shopper', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager', keeper: 'ဆိုင်ရှင် · A shopkeeper' } as const)[people.closest(p.x, p.z)?.where ?? 'town'],
       state: () => '', menu: () => {
         const w = people.closest(p.x, p.z);
         return w ? [{ my: 'စကားပြော', en: 'Talk', ok: true, go: () => passerTalk(w) }] : [];
@@ -457,6 +473,7 @@ export function createLiving(host: LivingHost) {
           if (s.missions.alms?.step === 'dawn') ctx.go('alms', 'told'); else keep();
         };
         return [
+          ...shops.offerings().map((o) => ({ my: `${o.label[0]} လှူမယ်`, en: `Offer: ${o.label[1]}`, ok: !done, reason, go: () => { o.take(); goodwill(Math.max(0, o.merit - 2)); give(); } })),
           ...(host.rice() >= 1 ? [{ my: 'ကိုယ့်လယ်က ဆန် တစ်ပြည် လှူမယ်', en: 'Offer a measure of rice from your own field', ok: !done, reason, go: () => { host.takeRice(1); give(); } }] : []),
           { my: `ဆွမ်းတစ်ထုပ် ဝယ်ပြီး လောင်းမယ် (${ks(PRICE.almsRice)})`, en: 'Buy a parcel of cooked rice and offer it', ok: !done && host.money() >= PRICE.almsRice, reason, go: () => { if (pay(PRICE.almsRice, ['ဆွမ်းဖိုး', 'Rice to offer'])) give(); } },
         ];
@@ -523,6 +540,7 @@ export function createLiving(host: LivingHost) {
       } }] : []),
     },
     ...doing.things,
+    ...shops.things,
     {
       id: 'stall', r: 1.1, pos: () => v3(stallSpot.x, ground.surface(stallFront.x, stallFront.z) + 1.9, stallSpot.z),
       name: () => (s.owned.stall ? 'ကိုယ့်ဆိုင်ခန်း · Your stall' : 'ဒေါ်သန်းရဲ့ ဆိုင်ခန်း · Daw Than’s stall'),
@@ -570,10 +588,12 @@ export function createLiving(host: LivingHost) {
     /** A story or a parcel is being followed; otherwise the farm says what comes next. */
     get tracking() { return s.tracked !== null; },
     journalOpen: () => journal.isOpen,
-    /** A game of timing has the keyboard. */
-    get busy() { return game.on; },
+    /** A game of timing or a shop's counter has the screen. */
+    get busy() { return game.on || shops.isOpen; },
+    shops,
     key(code: string) {
-      if (game.key(code)) return true;
+      if (game.key(code) || shops.key(code)) return true;
+      if (shops.isOpen) return false;
       if (code === 'KeyJ') { if (journal.isOpen) journal.close(); else view(); return true; }
       if (code === 'Escape' && journal.isOpen) { journal.close(); return true; }
       return false;
@@ -602,7 +622,8 @@ export function createLiving(host: LivingHost) {
         if (settled > 2.5 && host.saying?.() !== true) { told = true; if (!s.missions.bell && !s.flags.prologue) host.say(prologue(ctx)); }
       }
       game.update(dt);
-      host.pose?.(game.on ? doing.pose : null);
+      shops.update(dt);
+      host.pose?.(game.on ? doing.pose : shops.eating ? 'eat' : null);
       doing.update(dt, time, hand);
       people.extras = doing.extras();
       bell.update(dt, time, hour(), p, hand);

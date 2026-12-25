@@ -348,7 +348,8 @@ export const stallHours = `${String(STALL.open).padStart(2, '0')}:00–${STALL.c
 // ---------------------------------------------------------------------------
 // Things people say in passing
 
-export const PASSING: Record<'market' | 'trader' | 'town' | 'village' | 'field' | 'donor', T2[]> = {
+export const PASSING: Record<'keeper' | 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor', T2[]> = {
+  keeper: [['လာပါ၊ ကြည့်ပါ။', 'Come and look.']],
   market: [['ခရမ်းချဉ်သီးတွေ ဒီနေ့ ဈေးတက်ပြန်ပြီ။', 'Tomatoes have gone up again today.'], ['မနက်စောစောလာမှ ငါးလတ်လတ် ရတာ။', 'You have to come early for fresh fish.'], ['ဈေးဆစ်နော်။ မဆစ်ရင် သူတို့တောင် ပျင်းတယ်။', 'Do bargain. They get bored if you don’t.']],
   trader: [['လာပါ၊ ကြည့်ပါ၊ မဝယ်လည်း ရပါတယ်။', 'Come, look, no need to buy.'], ['မနက် လေးနာရီကတည်းက ခင်းထားတာ။', 'I’ve been set up since four this morning.'], ['ညနေ ခြောက်နာရီဆို သိမ်းပြီ။', 'We pack up by six.']],
   town: [['အလုပ်နောက်ကျနေပြီ။ ခွင့်ပြုပါဦး။', 'I’m late for work. Excuse me.'], ['လမ်းကူးရင် ဆိုင်ကယ် သတိထား။', 'Mind the motorbikes when you cross.'], ['ဒီနေ့ ပူလိုက်တာ။ လက်ဖက်ရည်အေးအေးလေး သောက်ချင်တယ်။', 'So hot today. I could do with an iced tea.'], ['ကျုံးဘေးမှာ ညနေ လမ်းလျှောက်ရတာ လေကောင်းတယ်။', 'There’s a good breeze by the moat of an evening.']],
