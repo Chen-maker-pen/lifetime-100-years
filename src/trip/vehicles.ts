@@ -354,6 +354,7 @@ export type CarKind = 'sedan' | 'pickup' | 'van' | 'bike';
 /** A car seen in Mandalay: a small sedan, a Mazda-style pickup (a "line car"), a minivan, or a motorbike with its rider. */
 export function makeCar(color: string, kind: CarKind = 'sedan') {
   const g = new THREE.Group();
+  g.userData.kind = kind;
   const paint = mat(color, 0.3, { metalness: 0.35 });
   const glass = mat('#1f2a33', 0.08, { metalness: 0.4 });
   const dark = mat('#222428', 0.7);
