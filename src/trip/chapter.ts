@@ -20,11 +20,13 @@ import {
 } from './layout';
 import { drawMap } from './mapdraw';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
-import { Bus, Ferry, makeCar, makeSack, Trishaw } from './vehicles';
-import { createRoam, LANE, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
+import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
+import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createLiving } from '../living';
 import { FARM_START } from '../thazin/farm/layout';
 import { newPlayer, newVillage } from '../thazin/farm/state';
+import { lightFor } from '../thazin/lighting';
+import { createDriving, type Ride as Vehicle } from '../drive';
 import type { TripWorld } from './world';
 
 // "Two Sacks to Mandalay" (မြို့တက်တဲ့ ဆန်နှစ်အိတ်). The player's own two
@@ -98,7 +100,6 @@ const fwd = (h: number) => ({ x: -Math.sin(h), z: -Math.cos(h) });
 const lerpAngle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** Which engine each sort of town vehicle has. */
-const ENGINE_OF: Record<string, Runner['kind']> = { bike: 'motorbike', sedan: 'car', van: 'car', pickup: 'tuktuk' };
 
 const NAME_KEY = 'lifetime.v1.trip.name';
 const TRIP_KEY = 'lifetime.v1.trip.solo';
@@ -243,37 +244,12 @@ export function createChapter(env: ChapterEnv) {
   let hired: Rickshaw | null = null;
   const tState = { path: null as P2[] | null, s: 0, v: 0 };
 
-  // town traffic: two cars up and down Merchant Street and the station road
-  const merchant = [{ x: 70, z: 6 }, { x: 232, z: 6 }];
-  const stationRd = [{ x: 120, z: 50 }, { x: 120, z: 6 }, { x: 236, z: 2 }];
-  const palaceRd = [{ x: 150, z: 4 }, { x: 150, z: -60 }, { x: 238, z: -60 }, { x: 238, z: 4 }];
-  const quarter = [{ x: 164, z: 54 }, { x: 306, z: 54 }, { x: 306, z: 4 }, { x: 238, z: 4 }, { x: 238, z: 96 }, { x: 304, z: 96 }];
-  const highway = BUS_ROUTE.slice(2);
-  const cars = [
-    { g: makeCar('#c9372c'), path: merchant, s: 0, v: 7, dir: 1 },
-    { g: makeCar('#e8e2d0', 'van'), path: stationRd, s: 40, v: 6, dir: 1 },
-    { g: makeCar('#2f5f8a', 'pickup'), path: merchant, s: 90, v: 6, dir: -1 },
-    { g: makeCar('#b03a2e', 'bike'), path: merchant, s: 40, v: 8, dir: 1 },
-    { g: makeCar('#1f1f1f', 'bike'), path: stationRd, s: 10, v: 7.5, dir: -1 },
-    { g: makeCar('#e0c040', 'bike'), path: palaceRd, s: 30, v: 8, dir: 1 },
-    { g: makeCar('#f2f2ee', 'sedan'), path: palaceRd, s: 120, v: 7, dir: -1 },
-    { g: makeCar('#d8d8d4', 'sedan'), path: quarter, s: 20, v: 8, dir: 1 },
-    { g: makeCar('#2a4f8a', 'sedan'), path: quarter, s: 150, v: 7, dir: -1 },
-    { g: makeCar('#f0c040', 'van'), path: quarter, s: 250, v: 6.5, dir: 1 },
-    { g: makeCar('#7a1f2a', 'bike'), path: quarter, s: 90, v: 8.5, dir: -1 },
-    { g: makeCar('#5a6a3a', 'pickup'), path: highway, s: 300, v: 13, dir: -1 },
-    { g: makeCar('#8a2a2a', 'pickup'), path: highway, s: 900, v: 12, dir: 1 },
-    { g: makeCar('#d8d2c4', 'van'), path: highway, s: 1400, v: 14, dir: -1 },
-    { g: makeCar('#3a3a8a', 'bike'), path: highway, s: 600, v: 11, dir: 1 },
-    { g: makeCar('#202020', 'bike'), path: highway, s: 1100, v: 10, dir: -1 },
-  ];
-  for (const c of cars) scene.add(c.g);
-  const carNow = new Map(cars.map((c) => [c, c.v]));
-  const carLen = new Map(cars.map((c) => [c.path, pathLength(c.path)]));
-
   // -----------------------------------------------------------------------
   // Open world: villagers, bicycles and the country bus
   const roam = createRoam({ scene, world, me, p });
+  /** Vehicles to drive, and the traffic (src/drive). */
+  const drive = createDriving({ scene, world, me, p, someone: (x, z) => roam.folk.blocked(x, z) });
+  const offVehicle = () => { roam.dismount(); drive.dismount(); };
   /** Free to go anywhere and take any ride. */
   const free = () => phase === 'roam' || phase === 'free';
 
@@ -295,9 +271,14 @@ export function createChapter(env: ChapterEnv) {
     saving: () => !test, persist: () => persistRoam(),
     toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
-    // set this once there is a motorbike to ride: (at) => drive.give({ id: 'my-moto', kind: 'moto', at })
-    giveBike: null,
+    giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
+  // drivers brake for people crossing, and people look round at a horn
+  drive.obstacles.push(() => living.walkers().map((w) => ({ ...w, r: 0.4 })));
+  drive.onHorn((h) => living.startle(h.x, h.z));
+  /** Traffic close enough for people on foot to step away from. */
+  const passing = () => drive.traffic.drivers.filter((d) => d.v > 0.6 && Math.hypot(d.at.x - p.x, d.at.z - p.z) < 90)
+    .map((d) => ({ x: d.at.x, z: d.at.z, vx: d.vx, vz: d.vz, speed: d.v }));
 
   // -----------------------------------------------------------------------
   // The two sacks
@@ -424,6 +405,7 @@ export function createChapter(env: ChapterEnv) {
   const pos = () => ({ x: p.x, z: p.z });
 
   function startPlan(label: string, steps: Step[]) {
+    drive.dismount();
     plan = steps;
     planLabel = label;
     stuck = 0;
@@ -996,7 +978,7 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function talkTo(t: Townsman) {
-    roam.dismount();
+    offVehicle();
     startPlan(`${t.r.name[0]} / To ${t.r.name[1]}`, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
       face({ x: t.x, z: t.z });
       roam.folk.talking = t;
@@ -1013,7 +995,7 @@ export function createChapter(env: ChapterEnv) {
       return {
         my: `${dest.my}သို့ — ${kyat(fare)}`, en: `Bus to ${dest.en}`,
         ok: money >= fare && ['off', 'leaving'].includes(roam.run.mode), reason: money < fare ? 'ငွေမလောက် · Not enough kyat' : 'ကား လာနေပြီ · The bus is already coming',
-        go: () => { roam.dismount(); roam.call(from, dest); sound.horn(0.4); ui.toast('ကား လာနေပြီ။ ခဏစောင့် · The bus is on its way', true); },
+        go: () => { offVehicle(); roam.call(from, dest); sound.horn(0.4); ui.toast('ကား လာနေပြီ။ ခဏစောင့် · The bus is on its way', true); },
       };
     });
   }
@@ -1050,7 +1032,7 @@ export function createChapter(env: ChapterEnv) {
     const fare = FARES.ferry.passenger;
     if (f.mode !== 'moored' || f.side !== here) return [{ my: 'မြစ်ကူး', en: 'Cross the river', ok: false, reason: 'လှေ ပြန်လာနေပြီ၊ ခဏစောင့် · The ferry is on its way back, wait a moment' }];
     return [{ my: `မြစ်ကူး — ${kyat(fare)}`, en: 'Cross the river', ok: money >= fare, reason: 'ငွေမလောက် · Not enough kyat', go: () => {
-      roam.dismount();
+      offVehicle();
       f.idleTimer = 40;
       const on = () => {
         if (f.mode !== 'moored' || f.side !== here) return;
@@ -1159,7 +1141,8 @@ export function createChapter(env: ChapterEnv) {
   /** On the lane into the old village. */
   const farmDoor = F(-6.2, -60);
   const things: Thing[] = [
-    ...living.things,
+    // get off first: nobody buys, gives or sleeps from the saddle
+    ...living.things.map((t) => ({ ...t, menu: () => t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) })),
     ...sacks.map((s): Thing => ({
       id: `sack${s.n}`, r: 0.5, pos: () => (s.at.on === 'sold' ? null : s.mesh.position.clone()),
       name: () => sackName(s), state: () => sackState(s), menu: () => sackMenu(s),
@@ -1346,6 +1329,35 @@ export function createChapter(env: ChapterEnv) {
     },
   ];
 
+  // a vehicle to drive: click it for what can be done, walk over and get in
+  const DRIVE = { moto: { my: 'ဆိုင်ကယ်စီး', en: 'Ride it' }, trishaw: { my: 'ဆိုက်ကားနင်း', en: 'Pedal it' }, car: { my: 'ကားမောင်း', en: 'Drive it' } };
+  const vehicleThing = (v: Vehicle): Thing => ({
+    id: `drive-${v.id}`, r: v.kind === 'car' ? 1.7 : 0.95, pos: () => (v.root.visible && !(v === drive.riding && drive.inside) ? v3(v.body.x, v.y + 0.7, v.body.z) : null),
+    name: () => `${v.name[0]} · ${v.name[1]}`, state: () => (v.owned ? 'ကိုယ်ပိုင် · yours' : 'အများသုံး၊ ယူစီးလို့ရ · shared, free to borrow'),
+    menu: () => {
+      if (v === drive.riding) return [
+        { my: 'ဆင်း', en: 'Get off (E)', ok: true, go: () => drive.dismount() },
+        { my: 'ဟွန်းတီး', en: 'Horn (H)', ok: true, go: () => drive.horn() },
+        { my: 'မြင်ကွင်းပြောင်း', en: 'Change view (V)', ok: true, go: () => drive.toggleView() },
+      ];
+      if (ride) return [];
+      return [{ ...DRIVE[v.kind], ok: canCycle(), reason: carried() ? 'အိတ် အရင်ချ · Put the sack down first' : 'အခု မောင်းလို့မရ · Not right now', go: () => {
+        roam.dismount();
+        startPlan(`${v.name[0]}ဆီ / To the ${v.name[1].toLowerCase()}`, [go(v.name[0], () => ({ x: v.body.x, z: v.body.z }), v.kind === 'car' ? 2.7 : 1.4, () => {
+          drive.mount(v);
+          if (v.kind === 'moto') audio.play('bike.start', { x: p.x, y: p.y + 0.5, z: p.z });
+          ui.toast('W သွား · S ဘရိတ် · A D ကွေ့ · Space လက်ဘရိတ် · H ဟွန်း · E ဆင်း — W go, S brake, A D steer, H horn, E get off', true);
+        })]);
+      } }];
+    },
+  });
+  drive.onRide = (v) => things.push(vehicleThing(v));
+  drive.hud.onPress = (b) => { if (b === 'off') drive.dismount(); else if (b === 'horn') drive.horn(); else if (b === 'radio') tuneRadio(); else drive.toggleView(); };
+  drive.onHorn((h) => {
+    const name = h.kind === 'trishaw' ? 'bell.bicycle' : h.kind === 'moto' ? 'horn.motorbike' : h.kind === 'truck' ? 'horn.truck' : 'horn.car';
+    audio.play(name, { x: h.x, y: p.y + 1, z: h.z });
+  });
+
   // -----------------------------------------------------------------------
   // Picking
 
@@ -1380,7 +1392,7 @@ export function createChapter(env: ChapterEnv) {
 
   /** The nearest thing within arm's reach that something can be done with. */
   function reachable(): Thing | null {
-    if (ride || roam.bike || beats.length || plan.length || phase === 'lead' || phase === 'end') return null;
+    if (ride || roam.bike || drive.riding || beats.length || plan.length || phase === 'lead' || phase === 'end') return null;
     let best: Thing | null = null;
     let d = 1.7;
     for (const t of things) {
@@ -1395,6 +1407,7 @@ export function createChapter(env: ChapterEnv) {
 
   function useNearest() {
     if (roam.bike) { roam.dismount(); return true; }
+    if (drive.riding) { drive.dismount(); return true; }
     const t = reachable();
     if (!t) return false;
     const items = t.menu();
@@ -1517,6 +1530,12 @@ export function createChapter(env: ChapterEnv) {
     return rolled;
   }
 
+  /** As fast as a bus may go without running into the traffic in front of it. */
+  function behind(root: THREE.Object3D) {
+    const gap = drive.traffic.gap(root.position.x, root.position.z, root.rotation.y, 40);
+    return gap >= 40 ? Infinity : Math.sqrt(Math.max(0, 2 * 3 * (gap - 7)));
+  }
+
   function updateBus(dt: number) {
     const b = busState;
     if (b.mode === 'away') {
@@ -1537,7 +1556,7 @@ export function createChapter(env: ChapterEnv) {
     if (b.s < STOP_S + 60 || b.s > END_S - 160) vmax = 10;
     if (target >= 0) {
       const left = target - b.s;
-      const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)));
+      const want = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * left)), behind(bus.root));
       b.v += Math.max(-4 * dt, Math.min(2 * dt, want - b.v));
       if (b.v < 0.05 && left < 0.6) b.v = 0;
       b.s = Math.min(target, b.s + b.v * dt);
@@ -1689,38 +1708,12 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function updateTraffic(dt: number) {
-    const blockers: { x: number; z: number; o: THREE.Object3D | null }[] = [
-      { x: p.x, z: p.z, o: null }, ...cars.map((c) => ({ x: c.g.position.x, z: c.g.position.z, o: c.g })),
-    ];
-    for (const b of [bus.root, roam.coach.root]) if (b.visible) for (const k of [-5, 0, 5]) {
-      blockers.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, o: b });
-    }
-    for (const c of cars) {
-      const L = carLen.get(c.path)!;
-      // brake for whoever is in the lane ahead: a walker, a bus, a slower car
-      const hx = -Math.sin(c.g.rotation.y);
-      const hz = -Math.cos(c.g.rotation.y);
-      let gap = 40;
-      for (const b of blockers) {
-        if (b.o === c.g) continue;
-        const dx = b.x - c.g.position.x;
-        const dz = b.z - c.g.position.z;
-        const ahead = dx * hx + dz * hz;
-        if (ahead > 0.5 && ahead < gap && Math.abs(dx * hz - dz * hx) < 1.5) gap = ahead;
-      }
-      const want = Math.min(c.v, Math.max(0, (gap - 5.5) * 1.1));
-      const v = Math.max(0, carNow.get(c)! + Math.max(-9 * dt, Math.min(2.5 * dt, want - carNow.get(c)!)));
-      carNow.set(c, v);
-      c.s += v * dt * c.dir;
-      if (c.s > L) { c.s = L; c.dir = -1; }
-      if (c.s < 0) { c.s = 0; c.dir = 1; }
-      const a = along(c.path, c.s);
-      const side = c.dir * LANE;
-      const gx = a.x + Math.cos(a.heading) * side;
-      const gz = a.z - Math.sin(a.heading) * side;
-      c.g.position.set(gx, Math.max(groundHeight(gx, gz), a.y > 0 ? a.y : 0), gz);
-      c.g.rotation.y = lerpAngle(c.g.rotation.y, a.heading + (c.dir > 0 ? 0 : Math.PI), Math.min(1, dt * 5));
-    }
+    const hour = (minutes % 1440) / 60;
+    const lamps = { day: 0, sunset: 0.35, night: 1 }[lightFor(hour)];
+    drive.update(dt, { hour, lamps, wet: 0 }, [bus.root, roam.coach.root], camera.position, !ride);
+    const knock = drive.knock();
+    if (knock > 0.35) audio.play('crash', { x: p.x, y: p.y + 0.5, z: p.z });
+    else if (knock > 0) sound.thud(knock);
   }
 
   // -----------------------------------------------------------------------
@@ -1760,7 +1753,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), zoom: mapBig ? undefined : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2 });
   }
 
   // -----------------------------------------------------------------------
@@ -1855,8 +1848,10 @@ export function createChapter(env: ChapterEnv) {
   let gong = 2;
   const facing = v3();
   /** Everything that can be heard from where the player is. */
+  const ENGINE_OF: Partial<Record<string, Runner['kind']>> = { moto: 'motorbike', truck: 'truck' };
+  let skidWait = 0;
   function hear(dt: number) {
-    const aboard = ride?.kind === 'bus' || ride?.kind === 'coach';
+    const aboard = ride?.kind === 'bus' || ride?.kind === 'coach' || drive.riding?.kind === 'car';
     const runners: Runner[] = [];
     const add = (id: string, kind: Runner['kind'], root: THREE.Object3D, speed: number, top: number, riding = false) => {
       if (root.visible) runners.push({ id, kind, x: root.position.x, y: root.position.y + 1, z: root.position.z, speed, top, riding });
@@ -1864,7 +1859,13 @@ export function createChapter(env: ChapterEnv) {
     if (busState.mode !== 'away' && busState.mode !== 'terminal') add('bus', 'bus', bus.root, busState.v, 16, ride?.kind === 'bus');
     add('coach', 'bus', roam.coach.root, roam.run.v, 20, ride?.kind === 'coach');
     if (ferryState.mode === 'crossing') add('ferry', 'boat', ferry.root, 5, 9, ride?.kind === 'boat');
-    cars.forEach((c, i) => add(`car${i}`, ENGINE_OF[c.g.userData.kind as string] ?? 'car', c.g, carNow.get(c)!, 16));
+    for (const e of drive.engines(6)) runners.push({ id: `car${e.id}`, kind: ENGINE_OF[e.kind] ?? 'car', x: e.x, z: e.z, speed: e.speed, top: 16 });
+    const own = drive.state;
+    if (own && own.kind !== 'trishaw') runners.push({ id: own.id, kind: ENGINE_OF[own.kind] ?? 'car', x: own.x, y: p.y + 0.5, z: own.z, speed: Math.abs(own.speed), top: own.top, riding: true });
+    // tyres cry out as the vehicle starts to slide
+    const sliding = !!own && own.kind !== 'trishaw' && Math.abs(own.slide) > 1;
+    skidWait -= dt;
+    if (sliding && skidWait <= 0) { audio.play('skid', { x: own.x, y: p.y, z: own.z }); skidWait = 1.2; }
     if (!aboard) audio.radio.power(false);
     camera.getWorldDirection(facing);
     soundscape.update(dt, {
@@ -1892,8 +1893,8 @@ export function createChapter(env: ChapterEnv) {
       updateFerry(dt, time);
       updateTrishaw(dt);
       updateTraffic(dt);
-      const news = roam.update(dt, (minutes % 1440) / 60);
-      living.update(dt, time, me.leftHand);
+      const news = roam.update(dt, (minutes % 1440) / 60, behind(roam.coach.root));
+      living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing());
       // the brass gong that goes ahead of the monks
       const monk = living.monks();
       gong = monk ? gong - dt : 2;
@@ -1924,7 +1925,7 @@ export function createChapter(env: ChapterEnv) {
         p.y = w.y;
         p.heading = root.rotation.y + ride.yaw;
         p.vx = p.vz = 0;
-      } else if (phase !== 'lead') {
+      } else if (phase !== 'lead' && !drive.riding) {
         p.y = world.surface(p.x, p.z, p.y);
       }
       if (ride?.sit || roam.bike) me.work = 'sit';
@@ -1933,7 +1934,6 @@ export function createChapter(env: ChapterEnv) {
       // far things are hidden: people, parked rides
       for (const r of rickshaws) r.t.root.visible = r.t.root.position.distanceTo(camera.position) < 160;
       parkedBus.root.visible = parkedBus.root.position.distanceTo(camera.position) < 200;
-      for (const c of cars) c.g.visible = c.g.position.distanceTo(camera.position) < 200;
       // NPCs idle
       for (const a of people) {
         a.root.getWorldPosition(tmp);
@@ -1960,7 +1960,7 @@ export function createChapter(env: ChapterEnv) {
         const pl = placeName();
         ui.place(pl.my, pl.en);
         const c = carried();
-        ui.cargo(c ? `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}` : plan.length ? `→ ${planLabel} · WASD ရပ်` : roam.bike ? 'E · စက်ဘီးပေါ်က ဆင်း · Get off the bicycle' : hintFor(reachable()));
+        ui.cargo(c ? `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}` : plan.length ? `→ ${planLabel} · WASD ရပ်` : roam.bike ? 'E · စက်ဘီးပေါ်က ဆင်း · Get off the bicycle' : drive.riding ? null : hintFor(reachable()));
         ui.ride(ride?.kind === 'coach' ? { sitting: true, moving: roam.run.v > 0.3, getOff: false, radio: radioName() } : ride?.kind === 'bus' ? { sitting: ride.sit, moving: busState.v > 0.3, getOff, radio: radioName() } : null);
         // hover tag follows the mouse
         if (hoverAt && !ui.menuOpen && !beats.length) {
@@ -2003,6 +2003,9 @@ export function createChapter(env: ChapterEnv) {
         if (code === 'Escape') { closeMenu(); return true; }
       }
       if (code === 'KeyE') return useNearest();
+      if (drive.riding && code === 'KeyH') { drive.horn(); return true; }
+      if (drive.riding && code === 'KeyV') { drive.toggleView(); return true; }
+      if (drive.riding?.kind === 'car' && code === 'Digit4') { tuneRadio(); return true; }
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
         if (map[code]) { busPress(map[code]); return true; }
@@ -2014,7 +2017,7 @@ export function createChapter(env: ChapterEnv) {
         return true;
       }
       if (plan.length && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape'].includes(code)) { cancelPlan(); return code === 'Escape'; }
-      if (me.work === 'sit' && !ride && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) { me.work = 'none'; timeScale = 1; }
+      if (me.work === 'sit' && !ride && !drive.riding && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) { me.work = 'none'; timeScale = 1; }
       return false;
     },
 
@@ -2027,20 +2030,28 @@ export function createChapter(env: ChapterEnv) {
       if (ride?.kind === 'boat') return { kind: 'follow', lift: 0.5, distance: 7 };
       if (ride?.kind === 'trishaw') return { kind: 'follow', lift: 0.3, distance: 5.5 };
       if (roam.bike) return { kind: 'follow', lift: 0.25, distance: 5.6 };
+      if (drive.riding) {
+        const v = drive.riding;
+        if (drive.inside) return { kind: 'eye', pos: drive.eye!, yaw: v.body.h, pitch: v.pitch - 0.07 };
+        const fast = Math.min(1, Math.abs(v.body.v) / 20);
+        return { kind: 'follow', lift: v.kind === 'car' ? 0.45 : 0.25, distance: (v.kind === 'car' ? 6.6 : 4.8) + fast * 1.8 };
+      }
       if (phase === 'lead') return { kind: 'follow', lift: 0.4, distance: 7.5 };
       return { kind: 'follow' };
     },
 
     setLook(yaw: number, pitch: number) { lookYaw = yaw; lookPitch = pitch; },
     get look() { return { yaw: lookYaw, pitch: lookPitch }; },
-    get rideKind() { return ride?.kind ?? (roam.bike ? 'bike' as const : null); },
+    get rideKind() { return ride?.kind ?? (roam.bike ? 'bike' as const : drive.riding ? 'drive' as const : null); },
     /** Pinned to a bus, a boat, a trishaw or the cart. */
     get riding() { return !!ride; },
     get cycling() { return !!roam.bike; },
+    /** The vehicle the player is driving, if any, and the rest of src/drive. */
+    drive,
     /** How far above the floor the body's root sits: on a saddle or a bench. */
     get seat() { return roam.bike ? SADDLE : me.work === 'sit' && !ride ? 0.4 : 0; },
     /** Someone is standing there (never traps a player already too close). */
-    inTheWay: (x: number, z: number) => roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z),
+    inTheWay: (x: number, z: number) => (roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z)) || (drive.blocks(x, z) && !drive.blocks(p.x, p.z)),
     leaving: persistRoam,
     devJump,
     setFast(on: boolean) { timeScale = on ? 8 : 1; },
@@ -2065,6 +2076,7 @@ export function createChapter(env: ChapterEnv) {
       explore,
       get living() { return living; },
       get roam() { return roam; },
+      drive,
       get prompt() { return hintFor(reachable()); },
       use: useNearest,
       ride: () => ride && { kind: ride.kind, sit: ride.sit },

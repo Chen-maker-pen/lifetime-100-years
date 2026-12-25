@@ -21,7 +21,7 @@ function rod(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, seg = 7
 }
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-function parts(sit: boolean, woman: boolean) {
+export function parts(sit: boolean, woman: boolean) {
   const shirt: THREE.BufferGeometry[] = [];
   const cloth: THREE.BufferGeometry[] = [];
   const skin: THREE.BufferGeometry[] = [];

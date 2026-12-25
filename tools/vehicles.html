@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vehicles</title>
+<style>body{margin:0;background:#8fa3ad}</style>
+<script type="module">
+// Close-up of every vehicle model: ?kind=moto,car&yaw=0.7&d=6 (dev server only)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { KINDS, PAINT, TRIM, trafficGeometry } from '/src/drive/models.ts';
+const q = new URLSearchParams(location.search);
+const kinds = (q.get('kind') ?? KINDS.join(',')).split(',');
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(innerWidth, innerHeight);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(r.domElement);
+const s = new THREE.Scene();
+s.background = new THREE.Color('#9db3bf');
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
+s.environmentIntensity = 0.7;
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+sun.position.set(-4, 8, -5);
+s.add(sun);
+s.add(new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7d7a74' })));
+const colors = ['#a32a22', '#2f7a4a', '#e8e6df', '#6f7f8c', '#2f5f8a', '#d8d2c4', '#3f6a9a'];
+const tris = [];
+kinds.forEach((k, i) => {
+  const g = trafficGeometry(k);
+  const paint = PAINT.clone();
+  paint.color.set(colors[KINDS.indexOf(k)]);
+  const o = new THREE.Group();
+  o.add(new THREE.Mesh(g.paint, paint), new THREE.Mesh(g.trim, TRIM));
+  o.position.x = (i - (kinds.length - 1) / 2) * 2.7;
+  o.rotation.y = Number(q.get('yaw') ?? 0.7);
+  s.add(o);
+  tris.push(k + ' ' + (g.paint.attributes.position.count + g.trim.attributes.position.count) / 3);
+});
+const c = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+const d = Number(q.get('d') ?? 22);
+c.position.set(0, d * 0.28 + 0.4, -d);
+c.lookAt(0, 0.7, 0);
+r.render(s, c);
+window.done = tris;
+</script>

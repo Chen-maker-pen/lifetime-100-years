@@ -134,6 +134,12 @@ export function createLiving(host: LivingHost) {
   /** The stories that can be played: no bike is sold until there is one to ride. */
   const stories = () => MISSIONS.filter((m) => m.id !== 'bike' || host.giveBike);
   const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
+  /** Puts the bought motorbike beside Ko Zaw. One that is already in the world stays where it is. */
+  function parkBike() {
+    const zaw = folk.all.find((t) => t.r.id === 'yt1');
+    host.giveBike?.(clear({ x: (zaw?.x ?? p.x) + 2, z: (zaw?.z ?? p.z) + 1 }));
+  }
+  if (s.owned.motorbike) parkBike();
   const ctx: Ctx = {
     get s() { return s; },
     name: host.name, money: host.money, pay, earn, goodwill,
@@ -155,8 +161,7 @@ export function createLiving(host: LivingHost) {
     },
     buyBike(papers) {
       s.owned.motorbike = { papers };
-      const zaw = folk.all.find((t) => t.r.id === 'yt1');
-      host.giveBike?.(clear({ x: (zaw?.x ?? p.x) + 2, z: (zaw?.z ?? p.z) + 1 }));
+      parkBike();
       keep();
     },
     buyHouse() { s.owned.house = true; host.chime(); keep(); },
@@ -485,8 +490,8 @@ export function createLiving(host: LivingHost) {
     monks: () => (people.lead ? { x: people.lead.x, y: people.lead.y, z: people.lead.z } : null),
     startle: (x: number, z: number) => people.startle(x, z),
     endTalk() { people.talking = null; },
-    /** `hand` is where a parcel is carried; `vehicles` are other fast things on the road; `rain` is 0 to 1. */
-    update(dt: number, time: number, hand: THREE.Object3D, vehicles: Danger[] = [], rain = 0) {
+    /** `hand` is where a parcel is carried, null when it is out of sight; `vehicles` are other fast things on the road; `rain` is 0 to 1. */
+    update(dt: number, time: number, hand: THREE.Object3D | null, vehicles: Danger[] = [], rain = 0) {
       const k = Math.min(1, dt * 8);
       const jump = Math.hypot(p.x - lastX, p.z - lastZ) > 5;
       if (dt > 0 && !jump) { vx += ((p.x - lastX) / dt - vx) * k; vz += ((p.z - lastZ) / dt - vz) * k; } else { vx = vz = 0; }
@@ -496,8 +501,8 @@ export function createLiving(host: LivingHost) {
       people.update(dt, p.x, p.z, host.minutes(), [{ x: p.x, z: p.z, vx, vz, speed: Math.hypot(vx, vz) }, ...vehicles], rain);
       hails(dt);
       bubbles.update(dt, camera);
-      parcelMesh.visible = !!s.parcel && host.free();
-      if (parcelMesh.visible) { hand.getWorldPosition(parcelMesh.position); }
+      parcelMesh.visible = !!s.parcel && !!hand && host.free();
+      if (parcelMesh.visible) { hand!.getWorldPosition(parcelMesh.position); }
       // markers
       turn += dt * 1.8;
       const target = next()?.at ?? null;

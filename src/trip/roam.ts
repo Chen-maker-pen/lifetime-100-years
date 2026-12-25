@@ -210,7 +210,7 @@ export function createRoam(host: RoamHost) {
   }
 
   /** Runs the bus; says 'here' when it pulls in to collect the player and 'there' when it sets them down. */
-  function drive(dt: number): 'here' | 'there' | null {
+  function drive(dt: number, most: number): 'here' | 'there' | null {
     if (run.mode === 'off') return null;
     let out: 'here' | 'there' | null = null;
     if (run.mode === 'waiting') {
@@ -227,7 +227,7 @@ export function createRoam(host: RoamHost) {
       // slower on the bends and through the town
       const bend = Math.abs(Math.sin((along(path(), run.s + 26).heading - along(path(), run.s).heading) / 2));
       const top = Math.min(20 - bend * 22, onPath(run.s) > TOTAL - 160 ? 10 : 20);
-      const want = Math.min(Math.max(8, top), Math.sqrt(Math.max(0, 2 * 2.2 * left)) + 0.05);
+      const want = Math.min(Math.max(8, top), Math.sqrt(Math.max(0, 2 * 2.2 * left)) + 0.05, most);
       run.v += Math.max(-4 * dt, Math.min(2.4 * dt, want - run.v));
       run.s = Math.min(run.to, run.s + run.v * dt);
       if (left < 0.3) {
@@ -257,7 +257,8 @@ export function createRoam(host: RoamHost) {
   return {
     folk, bikes, coach, run, call, depart, doorPath, mount, dismount,
     get bike() { return bike; },
-    update(dt: number, hour: number) {
+    /** hour: for people's routines. most: the speed the traffic in front of the bus allows. */
+    update(dt: number, hour: number, most = Infinity) {
       folk.update(dt, p.x, p.z, hour);
       const from = { x: p.x, z: p.z };
       shown -= dt;
@@ -277,7 +278,7 @@ export function createRoam(host: RoamHost) {
         }
       }
       if (shown <= 0) shown = 0.5;
-      return drive(dt);
+      return drive(dt, most);
     },
     get speed() { return run.v; },
     fareNote: (a: Stop, b: Stop) => `${kyat(stopFare(a, b))}`,

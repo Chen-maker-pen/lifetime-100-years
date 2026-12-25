@@ -1,0 +1,425 @@
+import * as THREE from 'three';
+import type { Avatar } from '../thazin/avatar';
+import { F, SPOT, VILLAGES } from '../trip/layout';
+import type { TripWorld } from '../trip/world';
+import { Fleet } from './fleet';
+import { drive as roll, IDLE, SPECS, type Controls, type RideKind, type Spec } from './handling';
+import { DriveHud } from './hud';
+import { Ride } from './ride';
+import { buildRoads } from './roads';
+import { Traffic, type Horn, type Obstacle } from './traffic';
+
+// Driving: the vehicles the player can take, the traffic round them, and what
+// happens when they meet. The rest of the game talks to it through
+//   give / owns / owned   a vehicle the player has bought
+//   state                 what the player is driving right now
+//   engines(n), onHorn    for sounds and for people who jump aside
+//   obstacles             anyone else drivers should brake for
+
+export type { Horn, Obstacle, RideKind, Ride };
+
+export interface DriveHost {
+  scene: THREE.Scene;
+  world: TripWorld;
+  me: Avatar;
+  p: { x: number; z: number; y: number; heading: number; vx: number; vz: number };
+  /** Someone the player must not drive through. */
+  someone(x: number, z: number): boolean;
+}
+
+export interface Gift { id: string; kind: RideKind; color?: string; name?: [string, string]; at?: { x: number; z: number; h?: number }; }
+interface Parked { id: string; kind: RideKind; color: string; name: [string, string]; x: number; z: number; h: number; }
+
+const KEY = 'lifetime.v1.garage.solo';
+const NAMES: Record<RideKind, [string, string]> = { moto: ['ဆိုင်ကယ်', 'Motorbike'], trishaw: ['ဆိုက်ကား', 'Trishaw'], car: ['ကား', 'Car'] };
+/** A shared, well-used vehicle is slower than one's own. */
+const TIRED = 0.78;
+
+/** Free to borrow from the first day: [id, kind, colour, about where, heading]. */
+const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
+  ['thazin', 'moto', '#8a2f2a', { x: SPOT.cart.x + 3.4, z: SPOT.cart.z - 6 }, 0.5],
+  ['thazin-stop', 'moto', '#2a4f6a', { x: SPOT.busStop.x + 5, z: SPOT.busStop.z - 1.2 }, 0.3],
+  ['thazin-car', 'car', '#c9ccce', { x: SPOT.busStop.x + 14, z: SPOT.busStop.z - 0.6 }, Math.PI / 2],
+  ['thazin-trishaw', 'trishaw', '#2f7a4a', F(-4, -62), Math.PI],
+  ...VILLAGES.map((v, i): [string, RideKind, string, { x: number; z: number }, number] => [
+    v.id, 'moto', ['#17181a', '#8a1c30', '#1f5a3a', '#1d3f7a', '#c8641e'][i % 5], { x: v.stop.x + v.n.x * 2.4 + v.t.x * 4, z: v.stop.z + v.n.z * 2.4 + v.t.z * 4 }, Math.atan2(v.t.x, v.t.z)]),
+  ['ghat', 'moto', '#a8221c', { x: 72, z: 11 }, -Math.PI / 2],
+  ['ghat-trishaw', 'trishaw', '#2a5a8a', { x: 88, z: 11 }, -Math.PI / 2],
+  ['station', 'moto', '#1d3f7a', { x: 134, z: 47 }, 0],
+  ['station-trishaw', 'trishaw', '#a8742a', { x: 128, z: 46 }, 0],
+  ['station-car', 'car', '#eceae4', { x: 146, z: 47 }, Math.PI / 2],
+  ['market-car', 'car', '#6a1f22', { x: 160, z: 11 }, -Math.PI / 2],
+  ['palace-gate', 'moto', '#d8d8d4', { x: 229, z: -92 }, 0],
+];
+
+export function createDriving(host: DriveHost) {
+  const { scene, world, me, p } = host;
+  const net = buildRoads();
+  const traffic = new Traffic(net);
+  const fleet = new Fleet();
+  scene.add(fleet.root);
+  const hud = new DriveHud();
+  // the one real headlamp, the player's own; it only exists after dark, so it costs nothing by day
+  const beam = new THREE.SpotLight('#ffe6b8', 0, 60, 0.5, 0.8, 1);
+  beam.visible = false;
+  scene.add(beam, beam.target);
+  const rides: Ride[] = [];
+  const listeners: ((h: Horn) => void)[] = [];
+  const obstacles: (() => Obstacle[])[] = [];
+  let now: Ride | null = null;
+  let last: Ride | null = null;
+  let controls: Controls = IDLE;
+  let view: 'chase' | 'inside' = 'chase';
+  let blast = 0;
+  let saveIn = 5;
+  let wasX = p.x;
+  let wasZ = p.z;
+  let onNew: (r: Ride) => void = () => {};
+
+  const tell = (h: Horn) => { for (const fn of listeners) fn(h); };
+  traffic.onHorn = tell;
+
+  // ----- Where the road is
+  const paved = new Map<string, boolean>();
+  function onRoad(x: number, z: number) {
+    const key = `${Math.round(x / 2)},${Math.round(z / 2)}`;
+    let on = paved.get(key);
+    if (on === undefined) {
+      on = net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - x, q.z - z) < 3.4)) || net.junctions.some((j) => j.roads > 1 && Math.hypot(j.x - x, j.z - z) < j.r);
+      paved.set(key, on);
+    }
+    return on;
+  }
+
+  // ----- Room to stand and to move
+  const corners = (s: Spec): [number, number][] => (s.hw < 0.4 ? [[0, -s.hl], [0, s.hl], [0, 0]]
+    : [[-s.hw, -s.hl], [s.hw, -s.hl], [-s.hw, s.hl], [s.hw, s.hl], [-s.hw, 0], [s.hw, 0], [0, -s.hl], [0, s.hl]]);
+  function fits(s: Spec, x: number, z: number, h: number, y: number, step = 0.32) {
+    if (Math.abs(world.surface(x, z, y) - y) > step) return false;
+    const c = Math.cos(h);
+    const n = Math.sin(h);
+    return corners(s).every(([lx, lz]) => {
+      const qx = x + lx * c + lz * n;
+      const qz = z - lx * n + lz * c;
+      return world.walkable(qx, qz, y) && Math.abs(world.surface(qx, qz, y) - y) < step + Math.hypot(lx, lz) * 0.42;
+    });
+  }
+  /** A clear parking place as near as can be, off the carriageway. */
+  function place(kind: RideKind, x: number, z: number, h: number) {
+    const s = SPECS[kind];
+    for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
+      const a = i / 14 * Math.PI * 2;
+      const qx = x + Math.cos(a) * r;
+      const qz = z + Math.sin(a) * r;
+      if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + 1.25))) continue;
+      if (rides.some((o) => o !== now && Math.hypot(o.body.x - qx, o.body.z - qz) < s.hl + SPECS[o.kind].hl * 0.6)) continue;
+      for (const turn of [h, h + Math.PI / 2]) if (fits(s, qx, qz, turn, world.surface(qx, qz, world.surface(qx, qz)), 0.2)) return { x: qx, z: qz, h: turn };
+    }
+    return { x, z, h };
+  }
+
+  function settle(r: Ride) {
+    const b = r.body;
+    const s = SPECS[r.kind];
+    r.y = world.surface(b.x, b.z, r.y || p.y);
+    tilt(r, s, 1);
+    r.lean = r.kind === 'moto' ? 0.13 : 0;
+    r.pose(0);
+  }
+  /** Follows the lie of the ground under the wheels. */
+  function tilt(r: Ride, s: Spec, k: number) {
+    const b = r.body;
+    const n = Math.sin(b.h);
+    const c = Math.cos(b.h);
+    // the ground under the middle; a wheel over a ledge or a doorstep does not count
+    const base = world.surface(b.x, b.z, r.y);
+    const y = (lx: number, lz: number) => {
+      const v = world.surface(b.x + lx * c + lz * n, b.z - lx * n + lz * c, r.y);
+      return Math.abs(v - base) > 0.9 ? base : v;
+    };
+    const half = s.base / 2;
+    const f = y(0, -half);
+    const a = y(0, half);
+    r.pitch += (Math.atan2(f - a, s.base) - r.pitch) * k;
+    if (s.hw > 0.4) r.roll += (Math.atan2(y(s.hw, 0) - y(-s.hw, 0), s.hw * 2) - r.roll) * k;
+    r.y += ((f + a) / 2 - r.y) * k;
+  }
+
+  function add(r: Ride) {
+    rides.push(r);
+    scene.add(r.root);
+    settle(r);
+    onNew(r);
+    return r;
+  }
+
+  // ----- What the player owns, kept in the browser
+  function save() {
+    const list: Parked[] = rides.filter((r) => r.owned).map((r) => ({ id: r.id, kind: r.kind, color: r.color, name: r.name, x: r.body.x, z: r.body.z, h: r.body.h }));
+    if (!list.length) return;
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
+  }
+  let kept: Parked[] = [];
+  try { kept = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Parked[]; } catch { /* unreadable: start without */ }
+  if (Array.isArray(kept)) for (const k of kept) {
+    if (k && k.kind in SPECS && Number.isFinite(k.x) && Number.isFinite(k.z)) add(new Ride(k.id, k.kind, k.color, k.name ?? NAMES[k.kind], true, k.x, k.z, k.h || 0));
+  }
+  for (const [id, kind, color, at, h] of SHARED) {
+    const s = place(kind, at.x, at.z, h);
+    add(new Ride(`shared-${id}`, kind, color, NAMES[kind], false, s.x, s.z, s.h));
+  }
+  window.addEventListener('beforeunload', save);
+
+  // ----- Getting on and off
+  function mount(r: Ride) {
+    now = last = r;
+    const b = r.body;
+    b.v = b.slide = b.steer = 0;
+    b.gear = 1;
+    r.lean = 0;
+    p.vx = p.vz = 0;
+    controls = IDLE;
+    pin();
+  }
+  function dismount() {
+    if (!now) return;
+    const r = now;
+    const b = r.body;
+    const s = SPECS[r.kind];
+    now = null;
+    b.v = b.slide = 0;
+    me.work = 'none';
+    me.pedal = null;
+    r.inside(false);
+    r.lamps(0, false, false);
+    settle(r);
+    // step out on the driver's side, or wherever there is room
+    const side = s.hw + 0.55;
+    p.x = b.x;
+    p.z = b.z;
+    p.y = r.y;
+    p.heading = b.h;
+    for (const [lx, lz] of [[r.kind === 'car' ? side : -side, 0], [r.kind === 'car' ? -side : side, 0], [0, s.hl + 0.6], [0, -s.hl - 0.6]]) {
+      const x = b.x + lx * Math.cos(b.h) + lz * Math.sin(b.h);
+      const z = b.z - lx * Math.sin(b.h) + lz * Math.cos(b.h);
+      if (world.walkable(x, z, p.y) && !traffic.hit(x, z, 0.3)) { p.x = x; p.z = z; break; }
+    }
+    save();
+  }
+  /** The player goes wherever the vehicle goes. */
+  function pin() {
+    if (!now) return;
+    p.x = now.body.x;
+    p.z = now.body.z;
+    p.y = now.y;
+    p.heading = now.body.h;
+    p.vx = p.vz = 0;
+  }
+
+  function horn() {
+    if (!now || blast > 0) return;
+    blast = 0.35;
+    tell({ x: now.body.x, z: now.body.z, kind: now.kind, byPlayer: true, level: 1 });
+  }
+
+  // ----- Driving
+  const circles = (r: Ride): Obstacle[] => {
+    const s = SPECS[r.kind];
+    const n = s.hl > 1.5 ? [-1, 0, 1] : [0];
+    const vx = -Math.sin(r.body.h) * r.body.v;
+    const vz = -Math.cos(r.body.h) * r.body.v;
+    return n.map((k) => ({ x: r.body.x - Math.sin(r.body.h) * k * (s.hl - s.hw), z: r.body.z - Math.cos(r.body.h) * k * (s.hl - s.hw), r: n.length > 1 ? s.hw : Math.max(0.45, s.hw), vx, vz, player: r === now || r === last }));
+  };
+
+  function step(r: Ride, dt: number, others: Obstacle[]) {
+    const b = r.body;
+    const own = SPECS[r.kind];
+    const s = r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.85 };
+    const from = { ...b };
+    const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
+    const free = (x: number, z: number, h: number) => fits(own, x, z, h, r.y) && !host.someone(x - Math.sin(h) * own.hl * 0.8, z - Math.cos(h) * own.hl * 0.8);
+    const caught = !fits(own, from.x, from.z, from.h, r.y);
+    let crash = 0;
+    if (free(next.x, next.z, b.h) || (caught && world.walkable(next.x, next.z, r.y))) { b.x = next.x; b.z = next.z; }
+    else if (free(next.x, next.z, from.h)) { b.x = next.x; b.z = next.z; b.h = from.h; }
+    else {
+      // scrape along the wall, or stop dead against it
+      const slideX = free(next.x, from.z, from.h);
+      const slideZ = !slideX && free(from.x, next.z, from.h);
+      b.h = from.h;
+      if ((slideX && Math.abs(Math.sin(b.h)) > 0.55) || (slideZ && Math.abs(Math.cos(b.h)) > 0.55)) {
+        if (slideX) b.x = next.x; else b.z = next.z;
+        b.v *= Math.exp(-dt * 2.5);
+        // the wall turns the nose along itself
+        const along = slideX ? (Math.sin(b.h) > 0 ? Math.PI / 2 : -Math.PI / 2) : (Math.cos(b.h) > 0 ? 0 : Math.PI);
+        const turn = Math.atan2(Math.sin(along - b.h), Math.cos(along - b.h)) * Math.min(1, dt * 3);
+        if (free(b.x, b.z, b.h + turn)) b.h += turn;
+      } else {
+        crash = Math.abs(b.v);
+        b.v *= -0.22;
+        b.slide = 0;
+      }
+    }
+    // bumping into traffic, parked things and buses
+    const shove = (nx: number, nz: number, deep: number, vx: number, vz: number) => {
+      const push = Math.min(deep, 0.35);
+      if (fits(own, b.x + nx * push, b.z + nz * push, b.h, r.y)) { b.x += nx * push; b.z += nz * push; }
+      const closing = -((-Math.sin(b.h) * b.v - vx) * nx + (-Math.cos(b.h) * b.v - vz) * nz);
+      if (closing <= 0) return 0;
+      const into = Math.abs(Math.sin(b.h) * nx + Math.cos(b.h) * nz);
+      b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v) * 1.15, closing * (into > 0.6 ? 1.1 : 0.12));
+      return closing * into;
+    };
+    for (const c of circles(r)) {
+      const hit = traffic.hit(c.x, c.z, c.r);
+      if (hit) {
+        const k = shove(hit.nx, hit.nz, hit.deep, hit.d.vx, hit.d.vz);
+        hit.d.v *= 0.4;
+        if (k > 0.8) {
+          hit.d.stunned = Math.max(hit.d.stunned, 1 + Math.min(2.5, k * 0.3));
+          hit.d.hush = Math.min(hit.d.hush, 0.4);
+          crash = Math.max(crash, k);
+        }
+      }
+      for (const o of others) {
+        const dx = c.x - o.x;
+        const dz = c.z - o.z;
+        const deep = c.r + o.r - Math.hypot(dx, dz);
+        if (deep <= 0) continue;
+        const L = Math.hypot(dx, dz) || 1;
+        crash = Math.max(crash, shove(dx / L, dz / L, deep, o.vx ?? 0, o.vz ?? 0));
+      }
+    }
+    const moved = Math.hypot(b.x - from.x, b.z - from.z) * (b.v < 0 ? -1 : 1);
+    tilt(r, own, Math.min(1, dt * 11));
+    const yaw = Math.atan2(Math.sin(b.h - from.h), Math.cos(b.h - from.h)) / Math.max(dt, 1e-3);
+    const lean = own.leans ? (Math.abs(b.v) < 0.5 ? 0.05 : Math.max(-0.75, Math.min(0.75, b.v * yaw / 9.8))) : -Math.max(-0.05, Math.min(0.05, b.v * yaw * 0.006));
+    r.lean += (lean - r.lean) * Math.min(1, dt * 6);
+    if (crash > 2.5 && blast <= 0) { bump = Math.min(1, crash / 12); }
+    r.pose(moved);
+  }
+  let bump = 0;
+
+  const saddle = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+  const eye = new THREE.Vector3();
+  let far = 0;
+
+  return {
+    rides, traffic, net, obstacles, hud,
+    /** Called with each vehicle as it joins the world (and for all there are now). */
+    set onRide(fn: (r: Ride) => void) { onNew = fn; rides.forEach(fn); },
+    get riding() { return now; },
+    get inside() { return view === 'inside'; },
+    mount, dismount, horn, place, save,
+    toggleView() { view = view === 'chase' ? 'inside' : 'chase'; },
+
+    /** Hands the player a vehicle of their own. */
+    give(g: Gift) {
+      const old = rides.find((r) => r.id === g.id);
+      if (old) return old;
+      const near = g.at ?? { x: p.x + 2, z: p.z + 2, h: p.heading };
+      const at = place(g.kind, near.x, near.z, near.h ?? 0);
+      const r = add(new Ride(g.id, g.kind, g.color ?? '#a8221c', g.name ?? NAMES[g.kind], true, at.x, at.z, at.h));
+      save();
+      return r;
+    },
+    owns: (id: string) => rides.some((r) => r.id === id && r.owned),
+    owned: () => rides.filter((r) => r.owned).map((r) => ({ id: r.id, kind: r.kind, name: r.name, x: r.body.x, z: r.body.z })),
+    onHorn(fn: (h: Horn) => void) { listeners.push(fn); },
+    get state() {
+      if (!now) return null;
+      const b = now.body;
+      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, top: SPECS[now.kind].top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
+    },
+    /** The nearest running engines in traffic. */
+    engines(n = 3) {
+      return traffic.drivers.map((d) => ({ id: d.id, kind: d.kind === 'sedan' ? 'car' as const : d.kind === 'pickup' ? 'truck' as const : d.kind, x: d.at.x, z: d.at.z, speed: d.v, d: Math.hypot(d.at.x - p.x, d.at.z - p.z) }))
+        .filter((d) => d.kind !== 'trishaw').sort((a, b) => a.d - b.d).slice(0, n);
+    },
+    /** How hard the last knock was, 0..1, once. */
+    knock() { const k = bump; bump = 0; return k; },
+
+    /** This frame's hands and feet. */
+    steer(c: Controls) { controls = c; },
+
+    update(dt: number, sky: { hour: number; lamps: number; wet: number }, buses: THREE.Object3D[], camera: THREE.Vector3, onFoot: boolean) {
+      traffic.hour = sky.hour;
+      traffic.wet = sky.wet;
+      blast -= dt;
+      const list: Obstacle[] = [];
+      for (const b of buses) if (b.visible) for (const k of [-3.6, -1.2, 1.2, 3.6]) list.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, r: 1.3 });
+      for (const r of rides) if (r !== now && Math.hypot(r.body.x - p.x, r.body.z - p.z) < 300) list.push(...circles(r));
+      const people = obstacles.flatMap((fn) => fn());
+      if (now) step(now, dt, list);
+      pin();
+      if (now) list.push(...circles(now));
+      else if (onFoot) list.push({ x: p.x, z: p.z, r: 0.4, player: true, vx: (p.x - wasX) / Math.max(dt, 1e-3), vz: (p.z - wasZ) / Math.max(dt, 1e-3) });
+      wasX = p.x;
+      wasZ = p.z;
+      traffic.obstacles = [...list, ...people];
+      traffic.update(dt, p.x, p.z);
+      // brushed by a car on foot: pushed aside, and the driver stops
+      if (!now && onFoot) {
+        const hit = traffic.hit(p.x, p.z, 0.26);
+        if (hit) {
+          const x = p.x + hit.nx * hit.deep;
+          const z = p.z + hit.nz * hit.deep;
+          if (world.walkable(x, z, p.y)) { p.x = x; p.z = z; }
+          hit.d.v = Math.min(hit.d.v, 0.5);
+          hit.d.stunned = Math.max(hit.d.stunned, 0.8);
+        }
+      }
+      fleet.draw(traffic.drivers, dt, sky.lamps, camera);
+      if (now) {
+        now.lamps(sky.lamps, true, controls.handbrake || (controls.go < 0 && now.body.v > 0.3));
+        now.inside(view === 'inside');
+        me.work = now.kind === 'car' ? 'none' : 'sit';
+        me.pedal = now.kind === 'trishaw' ? now.crank : null;
+      }
+      beam.visible = sky.lamps > 0.05;
+      beam.intensity = 0;
+      if (beam.visible && now && now.kind !== 'trishaw') {
+        beam.intensity = 26 * sky.lamps;
+        now.root.updateMatrixWorld();
+        const nose = -SPECS[now.kind].hl - 0.1;
+        now.root.localToWorld(beam.position.set(0, now.kind === 'car' ? 0.75 : 1, nose));
+        now.root.localToWorld(beam.target.position.set(0, 0.1, nose - 14));
+      }
+      far -= dt;
+      if (far <= 0) { far = 0.4; for (const r of rides) r.root.visible = r === now || Math.hypot(r.body.x - camera.x, r.body.z - camera.z) < 150; }
+      saveIn -= dt;
+      if (saveIn <= 0) { saveIn = 10; if (now?.owned) save(); }
+      hud.show(now ? now.body.v : null, now?.kind === 'car');
+    },
+
+    /** Something solid that a walker or cyclist would step into. */
+    blocks(x: number, z: number, r = 0.28) {
+      if (traffic.hit(x, z, r)) return true;
+      return rides.some((o) => {
+        if (o === now) return false;
+        const s = SPECS[o.kind];
+        const dx = x - o.body.x;
+        const dz = z - o.body.z;
+        const c = Math.cos(o.body.h);
+        const n = Math.sin(o.body.h);
+        return Math.abs(dx * c - dz * n) < s.hw + r && Math.abs(dx * n + dz * c) < s.hl + r;
+      });
+    },
+
+    /** Where the rider's body sits, or null when it is out of sight in a car or on foot. */
+    get saddle() {
+      if (!now || now.kind === 'car') return null;
+      now.root.updateMatrixWorld();
+      now.root.localToWorld(saddle.pos.copy(now.saddle()));
+      saddle.quat.copy(now.root.quaternion);
+      return saddle;
+    },
+    get eye() {
+      if (!now) return null;
+      now.root.updateMatrixWorld();
+      return now.root.localToWorld(eye.copy(now.eye()));
+    },
+  };
+}
+
+export type Driving = ReturnType<typeof createDriving>;
