@@ -2,6 +2,8 @@
 // and rules (no three.js, no DOM), saved beside the farm save. Money and
 // rice stay in the farm save.
 
+import type { Slot } from '../shops/goods';
+
 const KEY = 'lifetime.v1.living.solo';
 
 export interface Parcel { to: string; pay: number; due: number; given: number; }
@@ -22,11 +24,21 @@ export interface LivingState {
   parcels: number;
   /** Rice was last given to the monks on this day. */
   almsDay: number;
+  /** Things bought in town, by their name in src/shops/goods.ts. Clothes stay here while they are worn. */
+  goods: Record<string, number>;
+  /** What the player has on, by where it goes. */
+  worn: Partial<Record<Slot, string>>;
+  hair?: string;
+  /** Well fed until this minute. */
+  fedTill: number;
+  /** The day each person was last given something, and each shop last came down in price. */
+  given: Record<string, number>;
+  haggled: Record<string, number>;
   owned: { motorbike?: { papers: boolean }; house?: true; stall?: { at: number; till: number; rice: number; keeper: 'fair' | 'cheap'; jam: boolean } };
 }
 
 export const fresh = (): LivingState => ({
-  version: 1, goodwill: 0, met: {}, missions: {}, flags: {}, tracked: null, parcel: null, parcels: 0, almsDay: -1, owned: {},
+  version: 1, goodwill: 0, met: {}, missions: {}, flags: {}, tracked: null, parcel: null, parcels: 0, almsDay: -1, goods: { hatBamboo: 1 }, worn: { hat: 'hatBamboo' }, fedTill: 0, given: {}, haggled: {}, owned: {},
 });
 
 export function loadLiving(): LivingState {

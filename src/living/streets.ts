@@ -14,7 +14,7 @@ export interface Ground { surface(x: number, z: number, feet?: number): number; 
 export interface Passer extends Extra {
   id: number;
   /** Where they belong: decides what they say. */
-  where: 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor';
+  where: 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor' | 'keeper';
   path: P2[] | null;
   /** Distance along the path and which way they walk. */
   s: number; dir: 1 | -1; speed: number; pause: number;
@@ -26,6 +26,7 @@ export interface Passer extends Extra {
   level: ((h: number) => number) | null;
   gone: boolean;
   quiet: number;
+  see: number;
 }
 
 export interface Danger { x: number; z: number; vx: number; vz: number; speed: number; }
@@ -82,7 +83,7 @@ function pavements(ground: Ground) {
   return out;
 }
 
-export interface Still { x: number; z: number; heading?: number; sit?: boolean; hat?: boolean; where: Passer['where']; level: (h: number) => number; }
+export interface Still { x: number; z: number; heading?: number; sit?: boolean; hat?: boolean; where: Passer['where']; level: (h: number) => number; /** Standing on a floor of its own. */ y?: number; body?: Passer['body']; /** Only drawn this near, in metres. */ see?: number; }
 
 export const between = (from: number, to: number) => (h: number) => (h >= from && h < to ? 1 : 0);
 
@@ -141,7 +142,7 @@ export class StreetPeople {
     const id = this.next++;
     return {
       ...dress(id), id, where: 'town', path: null, s: 0, dir: 1, speed: 1, pause: 0, off: 0, dodge: 0, dodgeT: 0, face: null,
-      rank: 0, level: null, gone: false, quiet: 0, ...o,
+      rank: 0, level: null, gone: false, quiet: 0, see: SEE, ...o,
     };
   }
 
@@ -149,7 +150,9 @@ export class StreetPeople {
     const p = this.make({ x: s.x, z: s.z, where: s.where, sit: !!s.sit, level: s.level, rank });
     p.heading = s.heading ?? p.id * 2.4;
     if (s.hat !== undefined) p.hat = s.hat;
-    p.y = this.ground.surface(s.x, s.z);
+    p.y = s.y ?? this.ground.surface(s.x, s.z);
+    if (s.body) p.body = s.body;
+    if (s.see) p.see = s.see;
     return p;
   }
 
@@ -335,7 +338,7 @@ export class StreetPeople {
     }
     const list: Passer[] = [];
     for (const s of this.stills) {
-      if (Math.hypot(s.x - px, s.z - pz) > SEE || s.gone) continue;
+      if (Math.hypot(s.x - px, s.z - pz) > s.see || s.gone) continue;
       s.stride = 0;
       list.push(s);
     }
@@ -350,12 +353,12 @@ export class StreetPeople {
     this.crowd.draw(this.extras.length ? [...list, ...this.extras] : list, px, pz);
   }
 
-  /** The closest unnamed person within reach, not a monk. */
+  /** The closest unnamed person within reach, not a monk and not behind a counter. */
   closest(x: number, z: number, reach = 4): Passer | null {
     let best: Passer | null = null;
     let d = reach;
     for (const p of this.near) {
-      if (p.monk) continue;
+      if (p.monk || p.where === 'keeper') continue;
       const k = Math.hypot(p.x - x, p.z - z);
       if (k < d) { d = k; best = p; }
     }
