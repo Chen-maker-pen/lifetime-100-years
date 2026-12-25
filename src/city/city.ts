@@ -4,6 +4,7 @@ import {
 } from '../trip/layout';
 import { TOWERS } from '../open/towers';
 import { BOARDS, BOXES, boxSignUv, createAtlas, glassFor, hasGlassFront, shutterUv, signUv, wallUv } from './atlas';
+import { kept, lakeDepth } from '../mandalay/places';
 import { buildHouse, type HouseStyle, type Lot, type SheetKind } from './house';
 import { at, frame, rgb, rng, Scatter, shade, Sheets, WHITE } from './mesh';
 import { buildModels, REACH, type PropKind } from './props';
@@ -267,7 +268,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     const w = (2 + Math.floor(r() * 2)) * 2.65 + 0.35;
     const d = 6 + r() * 3;
     const q = lotRect(x, z, angle, w, d);
-    if (!vacant(q, 3)) continue;
+    if (!vacant(q, 3) || lakeDepth(x, z) > -0.17 || kept(x, z, 7)) continue;
     const l = lot(x, z, angle, w, d, 1 + Math.floor(r() * 1.7), r() < 0.7 ? 'timber' : 'modern', []);
     const hs = [[q.x0, q.z0], [q.x1, q.z0], [q.x0, q.z1], [q.x1, q.z1]].map(([a, b]) => groundHeight(a, b));
     if (Math.max(...hs) - Math.min(...hs) > 1.4) continue;
@@ -539,7 +540,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     const x0 = 62, x1 = 322, z0 = -262, z1 = 118, step = 4;
     const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
     const pos: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], idx: number[] = [];
-    const P = SPOT.palace, out = P.half + P.moat;
+    const P = SPOT.palace, out = P.outer;
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = x0 + i * step, z = z0 + j * step;
       pos.push(x, BANK_Y + 0.03, z);

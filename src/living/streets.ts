@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { P2 } from '../open/homefield';
+import { WALKS } from '../mandalay/places';
 import { STREETS } from '../trip/layout';
 import { ALMS, laneLife, marketShoppers, marketTraders, streetLife } from './routines';
 import { Crowd, dress, REACH, type Extra } from './crowd';
@@ -54,6 +55,13 @@ function pointOn(path: P2[], s: number) {
   return { ...path[0], dx: 0, dz: 1 };
 }
 
+/** The same line with a point at least every `gap` metres. */
+function finer(path: P2[], gap: number) {
+  const L = lengths(path);
+  const n = Math.ceil(L / gap);
+  return Array.from({ length: n + 1 }, (_, i) => { const { x, z } = pointOn(path, L * i / n); return { x, z }; });
+}
+
 /** Stalls of the riverside market (see world.ts): six to a row. */
 const STALL_ROWS = [-6, -10.6, 15];
 export const stallAt = (i: number): P2 => ({ x: 72 + (i % 6) * 3.6, z: STALL_ROWS[Math.floor(i / 6)] });
@@ -100,6 +108,8 @@ export class StreetPeople {
   private next = 1;
   private timer = 0;
   private town: P2[][];
+  /** Paths by Taungthaman Lake and over U Bein Bridge. */
+  private shore: P2[][];
   private lanes: P2[][];
   private spawnFar = false;
   /** A passer-by the player is talking with. */
@@ -108,7 +118,8 @@ export class StreetPeople {
 
   constructor(scene: THREE.Object3D, private ground: Ground, stills: Still[], lanes: P2[][], rounds: P2[][]) {
     this.crowd = new Crowd(scene);
-    this.town = pavements(ground);
+    this.town = [...pavements(ground), ...WALKS.map((w) => finer(w, 6))];
+    this.shore = this.town.slice(-WALKS.length).filter((w) => w[0].z > 120);
     this.lanes = lanes;
     this.round = rounds.map((path) => ({ path, L: lengths(path) }));
     for (let i = 0; i < 18; i++) {
@@ -157,7 +168,7 @@ export class StreetPeople {
   private restock(px: number, pz: number, hour: number) {
     this.walkers = this.walkers.filter((w) => Math.hypot(w.x - px, w.z - pz) < 76 || w === this.talking);
     const within = (paths: P2[][]) => paths.filter((q) => q.some((a) => Math.hypot(a.x - px, a.z - pz) < 70));
-    const inTown = px > 55 && pz < 120;
+    const inTown = px > 55 && (pz < 120 || this.shore.some((w) => w.some((a) => Math.hypot(a.x - px, a.z - pz) < 60)));
     const paths = within(inTown ? this.town : this.lanes);
     if (!paths.length) { this.spawnFar = false; return; }
     // a bus ride or a jump to another part of the map starts afresh

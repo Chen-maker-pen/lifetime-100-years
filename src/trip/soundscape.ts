@@ -4,6 +4,7 @@ import { sky } from '../sky/state';
 import { open, Scape, type ScapePlaces } from '../audio/scape';
 import { thazinPlaces } from '../audio/thazin';
 import { marketShoppers } from '../living/routines';
+import { HILL, LAKE, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import { BANK_Y, F, groundHeight, RIVER, SPOT, VILLAGES } from './layout';
 
 // What the open world sounds like: Thazin, the river, the villages on the
@@ -28,13 +29,19 @@ function places(): ScapePlaces {
       { loop: 'teaShop', x: SPOT.teaShop.x, z: SPOT.teaShop.z - 5, y, hours: open(5, 22.5) },
       { loop: 'goldBeaters', x: 158, z: -32, y, hours: open(7.5, 17, 0.2) },
       { loop: 'traffic', x: 190, z: 20, y, hours: (h) => 0.25 + 0.75 * street(h) },
+      { loop: 'teaShop', x: UBEIN[0].x - 8, z: UBEIN[0].z, y, level: 0.6, hours: open(6, 19.5) },
+      {
+        loop: 'river', x: LAKE.x, z: LAKE.z, level: 0.35,
+        nearest: (x, z) => { const k = Math.min(1, 0.9 / Math.max(1e-3, Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz))); return { x: LAKE.x + (x - LAKE.x) * k, z: LAKE.z + (z - LAKE.z) * k, y: BANK_Y - 1 }; },
+      },
       ...VILLAGES.map((v) => ({ loop: 'teaShop' as const, x: v.tea.x, z: v.tea.z, y: groundHeight(v.tea.x, v.tea.z), level: 0.7, hours: open(5, 21) })),
     ],
     pagodas: [
       ...thazin.pagodas,
       ...VILLAGES.map((v) => ({ ...v.pagoda, y: groundHeight(v.pagoda.x, v.pagoda.z) })),
       // the pagoda on Mandalay Hill is heard over the whole town
-      { x: 250, z: -430, y: groundHeight(250, -430), size: 2.4 },
+      { x: SUMMIT.x, z: SUMMIT.z, y: BANK_Y + HILL.height, size: 2.4 },
+      ...Object.values(TEMPLES).map((t) => ({ x: t.x, z: t.z, y: BANK_Y, size: 1.6 })),
     ],
     radios: [
       ...thazin.radios,
@@ -86,7 +93,7 @@ export function createSoundscape() {
       const town = s.x > 60 ? Math.max(0, 1 - Math.hypot(s.x - 170, s.z - 10) / 230) : 0;
       scape.setLevel('mill', s.mill);
       audio.listen(dt, s.x, s.y + 1.5, s.z, s.yaw, sky.sheltered * 0.8);
-      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat, rain: sky.rain, wind: sky.wind, sheltered: sky.sheltered });
+      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat, rain: sky.rain, wind: Math.min(1, sky.wind + 0.4 * Math.max(0, Math.min(1, (s.y - 20) / 60))), sheltered: sky.sheltered });
       if (sky.strikes !== strikes) { strikes = sky.strikes; scape.strike(sky.strikeAway); }
 
       let tyres = 0;

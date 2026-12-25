@@ -50,6 +50,12 @@ const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
   ['station-car', 'car', '#eceae4', { x: 146, z: 47 }, Math.PI / 2],
   ['market-car', 'car', '#6a1f22', { x: 160, z: 11 }, -Math.PI / 2],
   ['palace-gate', 'moto', '#d8d8d4', { x: 229, z: -92 }, 0],
+  ['palace-trishaw', 'trishaw', '#2f7a4a', { x: 251, z: -92.5 }, Math.PI / 2],
+  ['hill-foot', 'moto', '#c8641e', { x: 118.5, z: -366 }, 0.2],
+  ['hill-foot-car', 'car', '#e8e6df', { x: 104.6, z: -352 }, 0],
+  ['hill-stairs', 'moto', '#1f5a3a', { x: 254.5, z: -474 }, Math.PI / 2],
+  ['hill-top', 'moto', '#8a1c30', { x: 236.5, z: -664 }, Math.PI / 2],
+  ['ubein', 'moto', '#1d3f7a', { x: 198, z: 184 }, 0],
 ];
 
 export function createDriving(host: DriveHost) {

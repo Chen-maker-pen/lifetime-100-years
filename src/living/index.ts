@@ -1,3 +1,4 @@
+import { STALLS } from '../mandalay/places';
 import * as THREE from 'three';
 import type { TalkChoice, TalkLine, Townsman } from '../open/people';
 import { TEA, THAZIN_LANES } from '../open/thazin';
@@ -24,6 +25,8 @@ export interface LivingHost {
   p: { x: number; y: number; z: number; heading?: number };
   /** Free to take work and stories (not in the middle of the rice trip). */
   free(): boolean;
+  /** Benches where people sit and look about, at the landmarks. */
+  seats?: (P2 & { heading: number })[];
   name(): string;
   money(): number;
   setMoney(n: number): void;
@@ -197,6 +200,9 @@ export function createLiving(host: LivingHost) {
     shout: (at, text) => bubbles.say(at, text),
   });
   people.add(doing.stills);
+  people.add((host.seats ?? []).map((s, i): Still => ({ x: s.x, z: s.z, heading: s.heading, sit: true, where: 'town', level: between(5.5 + (i * 5) % 9, 18 + (i % 4)) })));
+  // a trader behind every stall at the landmarks
+  people.add(STALLS.map((s, i): Still => ({ x: s.x + Math.sin(s.heading) * 0.35, z: s.z + Math.cos(s.heading) * 0.35, heading: s.heading, where: 'trader', level: between(5.5 + (i % 3) * 0.5, 20 + (i % 3) * 0.5) })));
 
   // -----------------------------------------------------------------------
   // The house for sale: a quiet one at the far end of Zee Kone's lane

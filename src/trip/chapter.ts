@@ -1,3 +1,4 @@
+import { CLOCK, hillHeight, lakeDepth, onUbein, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import * as THREE from 'three';
 import { Avatar, type Look } from '../thazin/avatar';
 import { makePeople } from './people';
@@ -264,7 +265,7 @@ export function createChapter(env: ChapterEnv) {
   // The living city: street life, stories, parcel work and things to buy
   let posed = false;
   const living = createLiving({
-    scene, camera, ground: world, folk: roam.folk, p,
+    scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
     free: () => free() && !ride,
     name: () => name,
     money: () => G.money, setMoney: (n) => { G.money = n; },
@@ -1362,6 +1363,16 @@ export function createChapter(env: ChapterEnv) {
       id: 'palace', r: 8, pos: () => at(SPOT.palaceGate.x, 9, SPOT.palaceGate.z - 2),
       name: () => 'နန်းတော် ပင်မတံခါး · Palace, main gate', state: () => 'ကျုံး၊ မြို့ရိုးနဲ့ ပြာသာဒ် · moat, walls and the spire', menu: () => [],
     },
+    // what there is to see round Mandalay
+    ...([
+      ['hilltop', SUMMIT.x, 8, SUMMIT.z + 11, 12, 'ဆုတောင်းပြည့်ဘုရား · Su Taung Pyae Pagoda', 'တောင်ထိပ်က မြို့တစ်မြို့လုံးကို မြင်ရတယ် · the whole city lies below'],
+      ['hillstairs', STAIR.x, 6, STAIR.z0 + 1, 8, 'မန္တလေးတောင် စောင်းတန်း · Stairway up Mandalay Hill', 'ခြေလျင်တက်လမ်း · on foot, barefoot, all the way up'],
+      ['kuthodaw', TEMPLES.kuthodaw.x, 7, TEMPLES.kuthodaw.z + 11, 12, `${TEMPLES.kuthodaw.my} · ${TEMPLES.kuthodaw.en}`, 'ကျောက်စာတိုက် ၇၃၀၊ ကမ္ဘာ့အကြီးဆုံးစာအုပ် · 730 shrines, the world’s largest book'],
+      ['sandamuni', TEMPLES.sandamuni.x, 7, TEMPLES.sandamuni.z + 13, 12, `${TEMPLES.sandamuni.my} · ${TEMPLES.sandamuni.en}`, 'ကျောက်စာတိုက် ၁၇၇၄ · 1,774 white shrines'],
+      ['kyauktawgyi', TEMPLES.kyauktawgyi.x, 5, TEMPLES.kyauktawgyi.z - 11, 9, `${TEMPLES.kyauktawgyi.my} · ${TEMPLES.kyauktawgyi.en}`, 'ကျောက်တစ်တုံးတည်း ထုလုပ်ထားတဲ့ ဆင်းတုတော် · a Buddha from one block of marble'],
+      ['ubein', UBEIN[0].x, 4, UBEIN[0].z, 6, 'ဦးပိန်တံတား · U Bein Bridge', 'ကျွန်းသားတံတားရှည် · the long teak footbridge'],
+      ['clock', CLOCK.x, 5, CLOCK.z, 6, 'နာရီစင် · Clock tower', 'အချိန်မှန်ပြတယ် · it keeps the right time'],
+    ] as const).map(([id, x, y, z, r, name, state]): Thing => ({ id: `see-${id}`, r, pos: () => v3(x, world.surface(x, z) + y, z), name: () => name, state: () => state, menu: () => [] })),
     {
       id: 'station', r: 5, pos: () => at(SPOT.busStation.x, 5, SPOT.busStation.z),
       name: () => 'မြို့ကားဂိတ် · Town bus station', state: () => `ရွာပြန်ကား ${hhmm(nextDeparture('bus', G.minutes))} · bus to Thazin`,
@@ -1857,7 +1868,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2 });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2, whole: mapBig });
   }
 
   // -----------------------------------------------------------------------
@@ -1932,9 +1943,14 @@ export function createChapter(env: ChapterEnv) {
     }
     if (p.x < -40) return { my: 'သဇင်ရွာ', en: 'Thazin Village' };
     if (p.x < 45) return { my: 'မြစ်ကျယ်ကြီး', en: 'The Wide River' };
+    if (onUbein(p.x, p.z, 1) !== null) return { my: 'ဦးပိန်တံတား', en: 'U Bein Bridge' };
+    if (lakeDepth(p.x, p.z) > -0.45) return { my: 'တောင်သမန်အင်း', en: 'Taungthaman Lake' };
+    for (const t of Object.values(TEMPLES)) if (Math.abs(p.x - t.x) < t.hx + 6 && Math.abs(p.z - t.z) < t.hz + 6) return { my: t.my, en: t.en };
+    if (p.x > 60 && hillHeight(p.x, p.z) > 0.3) return { my: 'မန္တလေးတောင်', en: 'Mandalay Hill' };
     if (p.x > 60 && p.z > 116) return { my: 'အရှေ့ဘက်ကမ်း', en: 'The East Bank' };
     if (p.z > 160) return { my: 'တောင်ဘက်တံတား', en: 'South Bridge' };
-    if (Math.hypot(p.x - SPOT.palace.x, p.z - SPOT.palace.z) < 120) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
+    if (Math.max(Math.abs(p.x - SPOT.palace.x), Math.abs(p.z - SPOT.palace.z)) < SPOT.palace.half + 3) return { my: 'နန်းတော်', en: 'Mandalay Palace' };
+    if (Math.max(Math.abs(p.x - SPOT.palace.x), Math.abs(p.z - SPOT.palace.z)) < SPOT.palace.outer + 8) return { my: 'နန်းတော်ကျုံး', en: 'The Palace Moat' };
     return { my: 'မန္တလေး', en: 'Mandalay' };
   };
 

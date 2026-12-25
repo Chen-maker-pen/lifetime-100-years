@@ -10,6 +10,7 @@ import { groundHeight as farmGround } from '../thazin/terrain';
 import { RIVER as FARM_RIVER } from '../thazin/farm/layout';
 import { HomeField, pathGap } from '../open/homefield';
 import { GROUND } from '../open/thazin';
+import { kept, lakeDepth, MOAT, PALACE, plain, shape } from '../mandalay/places';
 import { makeVillage, VILLAGE_SPECS, type Village } from '../open/villages';
 
 export interface P2 { x: number; z: number; }
@@ -68,7 +69,7 @@ export const SPOT = {
   busBay: { x: 148, z: 56, heading: -Math.PI / 2 },
   stationDrop: { x: 142.5, z: 52.5 },
   stationTrishaws: [{ x: 132, z: 50, heading: Math.PI / 2 }, { x: 128, z: 50, heading: Math.PI / 2 }, { x: 124, z: 50, heading: Math.PI / 2 }],
-  palace: { x: 238, z: -178, half: 62, moat: 14 },
+  palace: { x: PALACE.x, z: PALACE.z, half: PALACE.half, outer: MOAT.outer },
   palaceGate: { x: 238, z: -98 },
   teaShop: { x: 128, z: 15 },
 };
@@ -77,10 +78,8 @@ export const SPOT = {
 export const MOUNTAINS: [number, number, number, number][] = [
   [-800, 270, 200, 175], [-720, 90, 150, 115], [-770, 490, 180, 150], [-660, 640, 130, 95], [-860, -80, 180, 120],
   [-440, 300, 88, 52], [-420, 380, 50, 22], [-610, 560, 70, 34], [-330, 680, 120, 60], [-170, 740, 130, 55],
-  [320, 470, 140, 75], [240, 680, 150, 60], [400, 250, 100, 45], [420, -360, 200, 90], [-420, -320, 160, 60],
-  [60, -520, 200, 80], [-560, -40, 70, 26],
-  // Mandalay Hill, north of the palace
-  [250, -430, 110, 70],
+  [320, 470, 140, 75], [240, 680, 150, 60], [525, 380, 85, 45], [560, -110, 130, 60], [-420, -320, 160, 60],
+  [-330, -700, 190, 80], [-560, -40, 70, 26], [570, -760, 110, 55],
 ];
 export interface RoadPoint extends P3 {}
 const R = (x: number, z: number, y = BANK_Y): RoadPoint => ({ x, z, y });
@@ -116,6 +115,7 @@ export const PADDIES: [number, number, number, number, number][] = [];
       if (pathGap(x, z, BUS_ROUTE) < reach + 6) continue;
       if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 16 + reach)) continue;
       if (farmOutside(x, z) < reach + 2) continue;
+      if (x > 60 && (lakeDepth(x, z) > -0.35 || kept(x, z, reach))) continue;
       PADDIES.push([x, z, w, d, 0]);
     }
   }
@@ -235,6 +235,7 @@ function land(x: number, z: number, pads = true) {
   let h = BANK_Y + hills(x, z);
   const flat = smooth(56, 64, x) * smooth(350, 318, x) * smooth(150, 116, z) * smooth(-285, -262, z);
   h = h * (1 - flat) + BANK_Y * flat;
+  h += (BANK_Y - h) * plain(x, z);
   if (pads) for (const v of VILLAGES) {
     const d = Math.hypot(x - v.x, z - v.z);
     if (d > v.r + 60) continue;
@@ -243,6 +244,7 @@ function land(x: number, z: number, pads = true) {
     h = level + (h - level) * smooth(v.r + 8, v.r + 58, d);
   }
   h = riverShape(x, h);
+  h = shape(x, z, h);
   const out = farmOutside(x, z);
   if (out < 60) {
     const f = toFarm(x, z);
@@ -307,4 +309,4 @@ export function groundHeight(x: number, z: number) {
 export const homeField = new HomeField(VILLAGES.flatMap((v) => v.homes), groundHeight);
 
 /** Map bounds of the walkable, drawn world. */
-export const WORLD = { x0: -980, x1: 560, z0: -620, z1: 860 };
+export const WORLD = { x0: -980, x1: 560, z0: -880, z1: 860 };
