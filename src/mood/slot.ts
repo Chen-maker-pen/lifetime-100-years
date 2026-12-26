@@ -4,7 +4,7 @@
 // No imports, so anything that saves can use it.
 
 /** Every mood there is. A new one adds its id here and its entry in moods.ts. */
-export const MOOD_IDS = ['bell', 'farm'] as const;
+export const MOOD_IDS = ['bell', 'farm', 'zombie'] as const;
 export type MoodId = (typeof MOOD_IDS)[number];
 
 const PREFIX = 'lifetime.v1';

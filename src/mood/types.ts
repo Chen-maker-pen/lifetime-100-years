@@ -47,6 +47,10 @@ export interface MoodHost {
   free(): boolean;
   /** On foot, with nothing else going on. */
   afoot(): boolean;
+  /** Someone is speaking, or a page or a menu has the screen. */
+  reading(): boolean;
+  /** Gets the player off a bicycle or a vehicle. */
+  dismount(): void;
   pay(n: number, what: T2): boolean;
   earn(n: number, what: T2): void;
   goodwill(n: number): void;
@@ -91,6 +95,15 @@ export interface MoodRun {
   readonly pace?: number;
   /** Radians the camera rolls. */
   readonly sway?: number;
+  /**
+   * Danger: the streets are empty, nobody can be spoken with, and E and the pointer reach only the
+   * mood's own things and vehicles. Farm work waits.
+   */
+  readonly alarm?: boolean;
+  /** Things of the mood that E goes to before the farm's own jobs and the people standing by. */
+  before?(id: string): boolean;
+  /** Replaces what someone says first. */
+  greet?(who: Townsman): T2 | null;
   /** Every frame, not while the mood menu is open. */
   update?(dt: number, time: number): void;
   /** For automated checks. */

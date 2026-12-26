@@ -25,11 +25,26 @@ export const SKIN_MID = 0.5;
 /** The longyi weaves are stored at half brightness, so light threads can be lighter than the cloth's colour. */
 export const WEAVE_MID = 0.5;
 
+/** What the curse does to skin, stored like the skin itself. */
+const DEAD = new THREE.Color('#5d7468').multiplyScalar(1 / SKIN_MID);
+/** The glow over the eyes of the turned: one small soft dot for everybody. */
+const EMBER = (() => {
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const r = Math.min(1, Math.hypot(i % n - 15.5, Math.floor(i / n) - 15.5) / 15.5);
+    data.set([255, 255, 255, 255 * Math.pow(1 - r, 2.6)], i * 4);
+  }
+  const map = new THREE.DataTexture(data, n, n);
+  map.needsUpdate = true;
+  return new THREE.SpriteMaterial({ map, color: new THREE.Color(5, 0.12, 0.05), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+})();
+
 /** A warm mid-brown, as people in the Dry Zone are. */
 export const SKIN = '#b07a55';
 
 export type Hold = 'none' | 'pole' | 'shoulder' | 'both';
-export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill' | 'eat';
+export type Work = 'none' | 'bend' | 'pour' | 'cut' | 'push' | 'hand' | 'sit' | 'hammer' | 'plough' | 'lead' | 'fill' | 'eat' | 'lurch' | 'reach' | 'held' | 'swing';
 
 export interface Look {
   /** 'farmer' wears the conical hat by default; both wear a shirt and longyi. */
@@ -460,6 +475,41 @@ export class Avatar {
     });
   }
 
+  private haunt = 0;
+  /** 0 to 1: grey, sunken skin and eyes that glow red. */
+  set haunted(k: number) {
+    if (Math.abs(k - this.haunt) < 0.01) return;
+    this.haunt = k;
+    this.stain();
+  }
+  private embers: THREE.Sprite[] | null = null;
+  private stain() {
+    if (this.haunt > 0 && !this.embers) {
+      // two red points that show in the dark long before the face does
+      this.embers = [-1, 1].map((side) => {
+        const e = new THREE.Sprite(EMBER);
+        e.position.set(side * 0.031, 0.052, -0.135);
+        e.scale.setScalar(0.12);
+        this.head.add(e);
+        return e;
+      });
+    }
+    for (const e of this.embers ?? []) e.visible = this.haunt > 0.5;
+    this.model?.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (m.name.startsWith('Body')) {
+        const own = (m.userData.alive ??= mat.color.clone()) as THREE.Color;
+        mat.color.copy(own).lerp(DEAD, this.haunt * 0.92);
+        // cold even by torchlight
+        mat.emissive.set('#26352c');
+        mat.emissiveIntensity = this.haunt * 0.5;
+      }
+      if (m.name.startsWith('Eyes')) { mat.emissive.set('#ff0c02'); mat.emissiveIntensity = this.haunt * 3; }
+    });
+  }
+
   /** Puts on the rigged body: hides the built-in figure, recolours the clothes, binds the bones to the joints. */
   private dress(model: THREE.Object3D, look: Look, rest: Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>) {
     const skinTone = new THREE.Color(look.skin ?? TONES[(identity(look) >>> 3) % TONES.length]);
@@ -545,6 +595,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     }
     this.model = model;
     if (this.clothes) this.wear(this.clothes);
+    if (this.haunt) this.stain();
     this.lids = ['orbicularis03L', 'orbicularis03R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.retarget.sync();
   }
@@ -632,7 +683,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     const k = 1 - Math.exp(-dt * 6);
     const w = this.work;
     const bendGoal = w === 'bend' || w === 'cut' ? 1.05 : w === 'hammer' ? 0.95 : w === 'fill' ? 0.85
-      : w === 'pour' ? 0.45 : w === 'push' ? 0.3 : w === 'plough' ? 0.28 : w === 'hand' ? 0.12 : 0;
+      : w === 'pour' ? 0.45 : w === 'push' ? 0.3 : w === 'plough' ? 0.28 : w === 'hand' ? 0.12 : w === 'lurch' ? 0.24 : w === 'reach' ? 0.34 : w === 'held' ? -0.12 : 0;
     this.bend += (bendGoal + this.stoop - this.bend) * k;
     this.sit += ((w === 'sit' ? 1 : 0) - this.sit) * k;
     this.holdBlend += ((this.hold === 'none' ? 0 : 1) - this.holdBlend) * k;
@@ -641,6 +692,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     const t = this.workTime;
     this.upper.rotation.x = -this.bend;
     this.head.rotation.x = this.bend * 0.45; // keep looking at the work
+    this.head.rotation.z = w === 'lurch' ? 0.38 + Math.sin(this.life * 0.9) * 0.12 : w === 'reach' ? 0.18 : 0;
     for (const leg of this.legs) {
       leg.knee.rotation.x += -0.12 * this.bend;
       // sitting on the cart: thighs forward, shins down
@@ -708,6 +760,24 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
       set(right, 0.55, 0.55);
       left.shoulder.rotation.z = -0.25;
       right.shoulder.rotation.z = 0.25;
+    } else if (w === 'lurch') {
+      // one arm out, the other forgotten, the head fallen to one side
+      set(left, 1.05 + Math.sin(this.life * 1.3) * 0.16, 0.35);
+      set(right, 0.5 + Math.sin(this.life * 1.1 + 1) * 0.12, 0.2);
+      left.shoulder.rotation.z = -0.1;
+    } else if (w === 'reach') {
+      set(left, 1.62 + Math.sin(this.life * 9) * 0.08, 0.12);
+      set(right, 1.55 + Math.sin(this.life * 8 + 1) * 0.08, 0.16);
+      left.shoulder.rotation.z = 0.06;
+      right.shoulder.rotation.z = -0.06;
+    } else if (w === 'held') {
+      // both arms braced against someone's chest
+      set(left, 1.25 + Math.sin(this.life * 13) * 0.12, 0.75);
+      set(right, 1.25 + Math.sin(this.life * 12 + 2) * 0.12, 0.75);
+    } else if (w === 'swing') {
+      const k2 = Math.min(1, t / 0.32);
+      set(right, 2.5 - 2.1 * k2 * k2, 0.35 * (1 - k2));
+      right.shoulder.rotation.z = ARM_REST + 0.7 * (1 - k2) - 0.35 * k2;
     } else if (w === 'lead') {
       set(right, 0.55, 0.35);
     } else if (w === 'sit') {

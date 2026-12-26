@@ -1,3 +1,4 @@
+import { beginCurse, createCurse } from '../curse';
 import { mood as current } from './slot';
 import type { Mood } from './types';
 
@@ -19,6 +20,14 @@ export const MOODS: Mood[] = [
     about: [
       'ပျောက်နေတဲ့ ခေါင်းလောင်းနဲ့ အိမ်က ထွက်သွားတဲ့ အစ်ကို။ မင်းရဲ့ စကားတွေက ဇာတ်သိမ်း ခြောက်မျိုးထဲက တစ်ခုကို ရွေးမယ်။',
       'A silent bell and a brother who left home. What you say decides which of six endings you reach.'],
+  },
+  {
+    id: 'zombie', stories: 'none', image: 'moods/zombie.jpg', begin: beginCurse, create: createCurse,
+    title: ['ကျိန်စာသင့်ရွာ', 'The Cursed Village'],
+    line: ['နေ့ခင်း လူကောင်း၊ ညဘက် zombie', 'Kind by day, zombies by night'],
+    about: [
+      'စုန်းမကြီးရဲ့ ကျိန်စာကနေ မင်းတစ်ယောက်ပဲ လွတ်ခဲ့တယ်။ ကျိန်စာဖြေမယ့် နည်းတွေ ရှာပြီး ရွာနဲ့ မြို့ကို ကယ်ပါ။ ၅ ခါ ရှုံးရင် အစကနေ ပြန်စ။',
+      'Only you escaped the witch’s curse. Find the ways to break it and save village and town. Lose five times and it all begins again.'],
   },
 ];
 

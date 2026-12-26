@@ -29,7 +29,7 @@ export interface LivingHost {
   scene: THREE.Scene;
   camera: THREE.Camera;
   ground: Ground;
-  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null };
+  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null; puppet: (t: Townsman) => boolean };
   p: { x: number; y: number; z: number; heading?: number };
   /** Free to take work and stories (not in the middle of the rice trip). */
   free(): boolean;
@@ -581,7 +581,7 @@ export function createLiving(host: LivingHost) {
     if (hail > 0 || !host.free()) return;
     hail = 1;
     for (const t of folk.all) {
-      if (t.indoors || !t.avatar?.root.visible || folk.talking === t) continue;
+      if (t.indoors || !t.avatar?.root.visible || folk.talking === t || folk.puppet(t)) continue;
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       if (d > 7 || d < 2.5 || host.minutes() - (hailed.get(t.r.id) ?? -999) < 240) continue;
       hailed.set(t.r.id, host.minutes());
@@ -618,6 +618,8 @@ export function createLiving(host: LivingHost) {
     walkers: () => people.walking(),
     /** The leading monk while a round is near the player, or null. */
     monks: () => (people.lead ? { x: people.lead.x, y: people.lead.y, z: people.lead.z } : null),
+    /** Clears the streets of the unnamed, or lets them come back. */
+    set deserted(v: boolean) { people.empty = v; },
     startle: (x: number, z: number) => people.startle(x, z),
     endTalk() { people.talking = null; },
     /** `hand` is where a parcel is carried, null when it is out of sight; `vehicles` are other fast things on the road; `rain` is 0 to 1. */

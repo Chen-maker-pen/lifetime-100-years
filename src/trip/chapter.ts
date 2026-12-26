@@ -1100,7 +1100,7 @@ export function createChapter(env: ChapterEnv) {
     startPlan(`${t.r.name[0]} / To ${t.r.name[1]}`, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
       face({ x: t.x, z: t.z });
       roam.folk.talking = t;
-      say(lineBeat(talk(t, living.greeting(t), () => living.extra(t)), () => { roam.folk.talking = null; }));
+      say(lineBeat(talk(t, run.greet?.(t) ?? living.greeting(t), () => living.extra(t)), () => { roam.folk.talking = null; }));
     })]);
   }
 
@@ -1472,6 +1472,8 @@ export function createChapter(env: ChapterEnv) {
     afoot: () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !farm.busy && !farm.modal && !beats.length && !living.busy,
     pay: living.ctx.pay, earn: living.ctx.earn, goodwill: living.ctx.goodwill, toast: living.ctx.toast,
     say: (line) => say(lineBeat(line, () => {})),
+    reading: () => beats.length > 0 || !!menuChoices || living.journalOpen() || living.busy || ui.routeOpen || ui.slipOpen || farm.talking,
+    dismount: offVehicle,
     walkTo, pass: sleepThrough, behindFade, setPose: env.setPose, clear: living.clear,
     load: <T extends object>(fresh: () => T): T => {
       try { return { ...fresh(), ...JSON.parse(localStorage.getItem(MOOD_KEY) ?? '{}') as Partial<T> }; } catch { return fresh(); }
@@ -1480,6 +1482,9 @@ export function createChapter(env: ChapterEnv) {
     persist, restart: () => G.restart(),
   };
   run = playing.create?.(moodHost) ?? {};
+  const moodThings = new Set((run.things ?? []).map((t) => t.id));
+  /** In danger only the mood's own things and vehicles can be reached. */
+  const shunned = (t: Thing) => !!run.alarm && !moodThings.has(t.id) && !t.id.startsWith('drive-') && !t.id.startsWith('bike-');
   things.push(...(run.things ?? []).map((t) => ({ ...t, menu: () => t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) })));
 
   // a vehicle to drive: click it for what can be done, walk over and get in
@@ -1525,6 +1530,7 @@ export function createChapter(env: ChapterEnv) {
     const d = ray.ray.direction;
     let best: { t: Thing; d: number } | null = null;
     for (const t of things) {
+      if (shunned(t)) continue;
       const c = t.pos();
       if (!c) continue;
       tmp.copy(c).sub(o);
@@ -1542,7 +1548,7 @@ export function createChapter(env: ChapterEnv) {
   function look(x: number, y: number): { name: string; state: string; open(): void } | null {
     if (farm.riding || farm.busy || farm.talking) return null;
     const hit = pick(x, y);
-    const own = where() === 'farm' ? farm.look(x, y) : null;
+    const own = where() === 'farm' && !run.alarm ? farm.look(x, y) : null;
     if (own && (!hit || own.distance < hit.d)) return { name: own.title, state: own.state, open: own.open };
     return hit && { name: hit.t.name(), state: hit.t.state(), open: () => { menuFor(hit.t, x, y); } };
   }
@@ -1553,17 +1559,17 @@ export function createChapter(env: ChapterEnv) {
     let best: Thing | null = null;
     let d = 1.7;
     for (const t of things) {
-      if (t.id === 'self') continue;
+      if (t.id === 'self' || shunned(t)) continue;
       const c = t.pos();
       if (!c || Math.abs(c.y - p.y) > 4.5) continue;
-      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0);
+      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0) - (run.before?.(t.id) ? 0.8 : 0);
       if (k < d && t.menu().some((m) => m.ok)) { d = k; best = t; }
     }
     return best;
   }
 
   /** On the farm its own jobs come first, but one that cannot be done yet, or stands in the way of the main story, gives way. */
-  const givesWay = (near: Thing | null) => !!near && (farm.refuses || near.id === 'board' || near.id === 'lampwick' || near.id === 'frame');
+  const givesWay = (near: Thing | null) => !!run.alarm || !!near && (farm.refuses || !!run.before?.(near.id) || near.id === 'board' || near.id === 'lampwick' || near.id === 'frame');
 
   /** E: whatever is nearest at hand. */
   function use() {
@@ -2103,6 +2109,7 @@ export function createChapter(env: ChapterEnv) {
       const news = roam.update(dt, (G.minutes % 1440) / 60, behind(roam.coach.root, dt));
       living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing(), sky.rain);
       if (!paused) run.update?.(dt, time);
+      living.deserted = !!run.alarm;
       // the brass gong that goes ahead of the monks
       const monk = living.monks();
       gong = monk ? gong - dt : 2;
@@ -2149,6 +2156,8 @@ export function createChapter(env: ChapterEnv) {
       cart.root.visible = trip;
       for (const o of oxen) o.root.visible = trip;
       for (const o of [world.chapterScene.cart, world.chapterScene.bahla, ...world.chapterScene.oxen]) o.root.visible = !trip;
+      if (run.alarm) world.chapterScene.bahla.root.visible = false;
+      for (const a of world.farmScene.npcs) a.root.visible = !run.alarm;
       placeSacks();
       // far things are hidden: people, parked rides
       for (const r of rickshaws) r.t.root.visible = r.t.root.position.distanceTo(camera.position) < 160;
@@ -2157,7 +2166,7 @@ export function createChapter(env: ChapterEnv) {
       for (const a of people) {
         a.root.getWorldPosition(tmp);
         const far = tmp.distanceTo(camera.position) > 110;
-        a.root.visible = !far && (a !== bahla || trip);
+        a.root.visible = !far && !run.alarm && (a !== bahla || trip);
         if (!far) a.update(dt, 0, 0, false);
       }
       utun.root.rotation.y = lerpAngle(utun.root.rotation.y, Math.atan2(-(p.x - utun.root.position.x), -(p.z - utun.root.position.z)), Math.min(1, dt * 2));

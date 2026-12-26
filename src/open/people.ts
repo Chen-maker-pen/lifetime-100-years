@@ -41,6 +41,8 @@ export class Townsfolk {
   absent = (_r: Resident) => false;
   /** Called away from the day's routine to stand somewhere, or null. */
   summon = (_r: Resident): (P2 & { heading: number }) | null => null;
+  /** Moved by something other than the day's routine (a curse at night): left alone here, and not to be spoken with. */
+  puppet = (_t: Townsman) => false;
   private villages = new Map<string, Village>();
 
   constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number) {}
@@ -54,6 +56,12 @@ export class Townsfolk {
       this.all.push({ r, village, x: stand.x, z: stand.z, y: this.ground(stand.x, stand.z), heading: stand.heading, stand, s: 6 + i * 9, dir: 1, pause: 0, avatar: null, place: r.spot, route: null, indoors: false, look: null });
     });
   }
+
+  /** The lanes of a village, for whoever moves its people about. */
+  lanes = (village: string) => this.villages.get(village)?.places.lanes ?? [];
+
+  /** Hands someone back to their routine, from wherever they are. */
+  release(t: Townsman) { t.route = null; t.place = 'called'; }
 
   private along(path: P2[], s: number) {
     let left = s;
@@ -73,7 +81,7 @@ export class Townsfolk {
   /** Sends everyone where the hour says they should be: on foot if the player could see it, at once if not. */
   private keepHours(hour: number, px: number, pz: number) {
     for (const t of this.all) {
-      if (this.talking === t) continue;
+      if (this.talking === t || this.puppet(t)) continue;
       const away = this.absent(t.r);
       const call = away || t.r.hours ? null : this.summon(t.r);
       const place: Place = call ? 'called' : away ? 'in' : t.r.hours ? (hour >= t.r.hours[0] && hour < t.r.hours[1] ? t.r.spot : 'in') : placeAt(planFor(t.r), hour);
@@ -140,7 +148,7 @@ export class Townsfolk {
       });
     }
     for (const t of this.all) {
-      if (!t.avatar?.root.visible) continue;
+      if (!t.avatar?.root.visible || this.puppet(t)) continue;
       const d = Math.hypot(t.x - px, t.z - pz);
       let moved = 0;
       let want = t.stand.heading;
@@ -201,14 +209,14 @@ export class Townsfolk {
     let d = reach;
     for (const t of this.all) {
       const k = Math.hypot(t.x - x, t.z - z);
-      if (t.avatar?.root.visible && k < d) { d = k; best = t; }
+      if (t.avatar?.root.visible && !this.puppet(t) && k < d) { d = k; best = t; }
     }
     return best;
   }
 
   /** Blocks a walker from stepping through someone standing still. */
   blocked(x: number, z: number) {
-    return this.all.some((t) => !t.stand.path && !t.route && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
+    return this.all.some((t) => !this.puppet(t) && !t.stand.path && !t.route && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
   }
 }
 

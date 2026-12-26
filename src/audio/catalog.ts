@@ -36,6 +36,12 @@ export const ONCE = info({
   hens: { level: 0.22, range: 45, takes: 3 },
   dog: { level: 0.4, range: 120, near: 6, takes: 3, file: true },
   rooster: { level: 0.4, range: 200, near: 8, takes: 3, file: true },
+  'curse.groan': { level: 0.6, range: 38, near: 2.5, takes: 5 },
+  'curse.shriek': { level: 0.7, range: 90, near: 5, takes: 2 },
+  'curse.laugh': { level: 0.7, range: 200, near: 20 },
+  'curse.heart': { level: 0.8, range: 20 },
+  'curse.hit': { level: 0.6, range: 40, takes: 2 },
+  'curse.fire': { level: 0.5, range: 40 },
   tuning: { level: 0.25, range: 20 },
 });
 export type OnceName = keyof typeof ONCE;
