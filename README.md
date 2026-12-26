@@ -47,12 +47,14 @@ reach the public demo in a later release.
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
   villager; *The Cursed Village* is a zombie story.
 - **Survive the Cursed Village mood.** A witch's curse turned everyone but you
-  into zombies. By day they are the neighbors you know; after dark the same
-  people hunt you. Light the pagoda lamps to be safe, strike with **Space**,
-  push off whoever grabs you, and hide with a cup of toddy (**C**). Find the
-  three ways to loosen the curse, in the village and in Mandalay, then face the
-  witch at midnight. There are four endings. Being caught five times restarts
-  this mode, and only this mode, from the beginning.
+  into zombies: neighbors by day, hunters after dark. The story runs in five
+  chapters. Live through the first night; search by day for weapons, armor and
+  powers to use at night; gather four things to free the Sayadaw; with the light
+  he gives you, turn all the people of Thazin and Mandalay human again, one by
+  one; then stand with the whole village against the witch. There are four endings.
+  Being caught five times restarts this mode, and only this mode, from the
+  beginning. At night: **Space** strikes, **R** slingshot, **Q** net, **X** fire,
+  **C** toddy to hide.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
   plots along the village path and plough, sow, water, weed, and harvest nine
   crops, alone or with hired neighbors. Sell in the village or for more in

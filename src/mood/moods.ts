@@ -27,8 +27,8 @@ export const MOODS: Mood[] = [
     title: ['ကျိန်စာသင့်ရွာ', 'The Cursed Village'],
     line: ['နေ့ခင်း လူကောင်း၊ ညဘက် zombie', 'Kind by day, zombies by night'],
     about: [
-      'စုန်းမကြီးရဲ့ ကျိန်စာကနေ မင်းတစ်ယောက်ပဲ လွတ်ခဲ့တယ်။ ကျိန်စာဖြေမယ့် နည်းတွေ ရှာပြီး ရွာနဲ့ မြို့ကို ကယ်ပါ။ ၅ ခါ ရှုံးရင် အစကနေ ပြန်စ။',
-      'Only you escaped the witch’s curse. Find the ways to break it and save village and town. Lose five times and it all begins again.'],
+      'စုန်းမကြီးရဲ့ ကျိန်စာကနေ မင်းတစ်ယောက်ပဲ လွတ်ခဲ့တယ်။ နေ့ခင်း လက်နက်နဲ့ စွမ်းအားတွေ ရှာ၊ ညဘက် တိုက်၊ ဆရာတော်ကို ကယ်၊ ရွာနဲ့ မြို့က လူတိုင်းကို လူပြန်ဖြစ်စေပြီး တစ်ရွာလုံးနဲ့ စုန်းမကြီးကို ရင်ဆိုင်ပါ။ ၅ ခါ ရှုံးရင် အစကနေ ပြန်စ။',
+      'Only you escaped the witch’s curse. Arm yourself by day, fight by night, free the Sayadaw, turn everyone in village and town human again, then face the witch with all of them beside you. Lose five times and it all begins again.'],
   },
 ];
 

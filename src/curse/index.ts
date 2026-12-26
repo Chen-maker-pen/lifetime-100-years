@@ -599,6 +599,8 @@ export function createCurse(host: MoodHost): MoodRun {
     if (duel.on && (far(place.hut) > 34 || !haunting(hour()))) { duel.stop(); host.toast(['သူမ ပျောက်သွားတယ်။ ပြန်လာခဲ့', 'She is gone. Come back and face her again'], false); }
     place.haunt(met && (haunting(hour()) || judged) && !out ? (duel.on || judged ? duel.at : { x: place.hut.x, z: place.hut.z + 0.3 }) : null, judged ? 0 : 0.3);
     duel.update(dt, time, frozen || judged);
+    // walking away from her last words does not end it
+    if (judged && !reading && !out && !s.end) host.say(judgement(c));
     const d = duel.state;
     hud.foe(duel.on ? { name: `မြမှိုင်း · The witch   ${d.round + 1}/${d.rounds}`, left: d.left, line: duel.open ? 'သူမ အားနည်းနေတယ် — အနားကပ်ပြီး ရိုက်! · She is weak. Get close and strike!'
       : `ပြန်ပါသွားတဲ့ ရွာသားတွေကို ကယ်ပါ (${pack.list.length}) · အနီကွင်းကို ရှောင် · Save those she took, and stay out of the red circles   ♥ ${d.bear - d.burns}` } : null);

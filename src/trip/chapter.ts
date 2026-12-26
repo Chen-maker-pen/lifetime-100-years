@@ -1098,12 +1098,13 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function talkTo(t: Townsman) {
-    offVehicle();
-    startPlan(`${t.r.name[0]} / To ${t.r.name[1]}`, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
+    const to = `${t.r.name[0]} / To ${t.r.name[1]}`;
+    // round the houses first, then up to wherever they have got to by then
+    walkTo(to, { x: t.x, z: t.z }, 2.5, () => startPlan(to, [go(t.r.name[0], () => ({ x: t.x, z: t.z }), 1.7, () => {
       face({ x: t.x, z: t.z });
       roam.folk.talking = t;
       say(lineBeat(talk(t, run.greet?.(t) ?? living.greeting(t), () => living.extra(t)), () => { roam.folk.talking = null; }));
-    })]);
+    })]));
   }
 
   const canCycle = () => !carried() && !ride && !farm.laden && !farm.riding && !farm.busy && !['intro', 'lead', 'end'].includes(phase);
