@@ -23,6 +23,8 @@ export interface MoodThing {
   r: number;
   /** null while it is not there. */
   pos(): THREE.Vector3 | null;
+  /** For something wide and flat, such as a field: how far along the pointer's ray it is, or null. */
+  hit?(ray: THREE.Ray): number | null;
   name(): string;
   state(): string;
   menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[];
@@ -91,6 +93,8 @@ export interface MoodRun {
   key?(code: string): boolean;
   /** The player cannot walk just now. */
   readonly locked?: boolean;
+  /** What the body is doing, over whatever the farm would show. */
+  readonly pose?: Avatar['work'] | null;
   /** Walking speed, 1 as usual. */
   readonly pace?: number;
   /** Radians the camera rolls. */

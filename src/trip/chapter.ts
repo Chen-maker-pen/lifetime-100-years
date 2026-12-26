@@ -90,6 +90,8 @@ interface Thing {
   r: number;
   /** E goes to a person or a job close by before this. */
   yields?: true;
+  /** Pointing at something wide and flat; see MoodThing. */
+  hit?(ray: THREE.Ray): number | null;
   name(): string;
   state(): string;
   menu(): Choice[];
@@ -1533,6 +1535,8 @@ export function createChapter(env: ChapterEnv) {
       if (shunned(t)) continue;
       const c = t.pos();
       if (!c) continue;
+      const flat = t.hit?.(ray.ray);
+      if (flat && flat < 160 && (!best || flat < best.d)) best = { t, d: flat };
       tmp.copy(c).sub(o);
       const along = tmp.dot(d);
       if (along < 0.3 || along > 160) continue;
@@ -2150,6 +2154,7 @@ export function createChapter(env: ChapterEnv) {
       const yard = Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.z) < 260;
       world.farmyard.visible = yard;
       farm.update(dt, where(), !yard);
+      if (run.pose) me.work = run.pose;
       if (carried()) me.hold = 'shoulder';
       // one cart, one pair of oxen and one U Ba Hla: the farm's own, or the trip's
       const trip = tripOn();

@@ -74,6 +74,10 @@ export function createCurse(host: MoodHost): MoodRun {
   let voices: [string, string, string][] = [];
   let voiceT = 0;
 
+  /** What the hands are at, over whatever else the body would show. */
+  const pose = () => (struggle ? 'held' : swing > FIGHT.rest - 0.42 ? 'swing' : work ? 'hand' : null);
+  let posed = false;
+
   const keep = () => host.keep(s);
   const c: Talker = {
     s, keep,
@@ -99,7 +103,6 @@ export function createCurse(host: MoodHost): MoodRun {
       held = z;
       host.dismount();
       struggle = new Struggle(s.nights);
-      me.work = 'held';
       audio.play('curse.shriek', null);
     },
   });
@@ -118,7 +121,6 @@ export function createCurse(host: MoodHost): MoodRun {
     // a strike finds whoever is closest, unless they are behind
     const near = inReach(2)[0];
     if (near) p.heading = Math.atan2(-(near.t.x - p.x), -(near.t.z - p.z));
-    me.work = 'swing';
   }
   /** Those within reach of the stick and this far either side of straight ahead, nearest first. */
   function inReach(arc: number) {
@@ -150,7 +152,6 @@ export function createCurse(host: MoodHost): MoodRun {
     held = null;
     struggle = null;
     hud.fight(null);
-    if (me.work === 'held') me.work = 'none';
   }
 
   /** Nearest lamplight to wake in; the river bank while Thazin has none. */
@@ -423,11 +424,9 @@ export function createCurse(host: MoodHost): MoodRun {
       if (swing > 0) {
         swing -= dt;
         if (!landed && swing < FIGHT.rest - 0.16) land();
-        if (swing < FIGHT.rest - 0.42 && me.work === 'swing') me.work = 'none';
       }
       if (struggle && held) {
         p.heading = Math.atan2(-(held.t.x - p.x), -(held.t.z - p.z));
-        me.work = 'held';
         const r = struggle.update(dt);
         hud.fight(struggle.v);
         if (r === 'free') {
@@ -459,6 +458,9 @@ export function createCurse(host: MoodHost): MoodRun {
         } else if (far(place.hut) > 45 || !haunting(hour())) { stand = null; host.toast(['စုန်းမကြီး ပျောက်သွားတယ်။ ပြန်လာခဲ့', 'She is gone. Come back and face her again'], false); }
       } else if (!pack.spell) for (const h of place.hearths) h.flame.visible = false;
     }
+
+    // done with it: the hands come down again
+    if (pose()) posed = true; else if (posed) { posed = false; me.work = 'none'; }
 
     // the heart beats faster the nearer they are
     const near = dark && !frozen ? pack.danger() : Infinity;
@@ -515,6 +517,7 @@ export function createCurse(host: MoodHost): MoodRun {
       return false;
     },
     get locked() { return !!struggle || out || hud.paged; },
+    get pose() { return pose(); },
     get pace() { return breath.spent && night() ? 0.62 : 1; },
     get sway() { return unseen > 0 ? Math.sin(unseen * 1.3) * 0.035 : 0; },
     get alarm() { return night() && !freed(here() ?? ''); },

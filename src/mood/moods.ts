@@ -1,4 +1,5 @@
 import { beginCurse, createCurse } from '../curse';
+import { createFarmLife } from '../farmlife';
 import { mood as current } from './slot';
 import type { Mood } from './types';
 
@@ -6,7 +7,7 @@ import type { Mood } from './types';
 
 export const MOODS: Mood[] = [
   {
-    id: 'farm', stories: 'side', grow: 180, image: 'moods/farm.jpg',
+    id: 'farm', stories: 'side', grow: 180, image: 'moods/farm.jpg', create: createFarmLife,
     title: ['လယ်သမားဘဝ', 'Farming Life'],
     line: ['စိုက်၊ ရိတ်၊ ရောင်း၊ ပျော်', 'Plant it, sell it, enjoy it'],
     about: [
