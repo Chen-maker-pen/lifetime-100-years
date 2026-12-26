@@ -1,0 +1,33 @@
+.curse-veil { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 42%, #2a0606b0 100%); }
+.curse-veil.drunk { backdrop-filter: blur(1.4px) saturate(1.5); background: radial-gradient(ellipse at center, transparent 40%, #3f3208a0 100%); }
+.curse-hud { position: fixed; z-index: 11; left: 18px; top: 122px; display: grid; justify-items: start; gap: 7px; }
+.curse-hud[hidden], .curse-hud [hidden], .curse-fight[hidden], .curse-work[hidden], .curse-page[hidden] { display: none !important; }
+.curse-hud .lamps { display: flex; gap: 9px; padding: 4px 12px; border-radius: 20px; background: #120d0bb0; }
+.curse-hud .lamps i { width: 11px; height: 17px; border-radius: 50% 50% 48% 48% / 68% 68% 32% 32%; background: radial-gradient(circle at 50% 75%, #fff3c4, #ffae3c 55%, #e2641c); box-shadow: 0 0 9px #ff9a3caa; }
+.curse-hud .lamps i.out { background: #3a322d; box-shadow: none; }
+.curse-hud .breath { width: 180px; height: 6px; border-radius: 4px; overflow: hidden; background: #0009; }
+.curse-hud .breath i { display: block; height: 100%; transform-origin: left; background: #cfe6c4; }
+.curse-hud .breath.spent i { background: #e0654a; }
+.curse-hud .acts { display: flex; gap: 8px; }
+.curse-hud .acts button { display: flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 8px; background: #1d1512e0; border: 1px solid #ffb06a55; }
+.curse-hud .acts button:disabled { opacity: .45; }
+.curse-hud .acts small { opacity: .75; font-size: .72rem; }
+.curse-fight { position: fixed; inset: 0; z-index: 29; display: grid; align-content: center; justify-items: center; gap: 10px; cursor: pointer; user-select: none; background: radial-gradient(ellipse at center, transparent 30%, #450808b8 100%); }
+.curse-fight b { margin-top: 22vh; font-size: 1.5rem; line-height: 1.7; color: #ffe2a0; text-shadow: 0 2px 10px #000; }
+.curse-fight span { padding: 4px 12px; border-radius: 8px; background: #120d0bcc; font-size: .86rem; line-height: 1.6; text-align: center; }
+.curse-fight .push { width: min(360px, 80vw); height: 16px; border-radius: 9px; overflow: hidden; background: #120d0be0; border: 1px solid #ffb06a88; }
+.curse-fight .push i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #c23a22, #ffc45a); }
+.curse-work { position: fixed; z-index: 12; left: 50%; bottom: 168px; transform: translateX(-50%); width: 230px; padding: 7px 12px 10px; border-radius: 9px; background: #1b1610e6; text-align: center; font-size: .84rem; line-height: 1.6; }
+.curse-work i { display: block; height: 5px; margin-top: 5px; border-radius: 4px; transform-origin: left; background: #ffb24a; }
+.curse-page { position: fixed; inset: 0; z-index: 41; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: #090505f2; }
+.curse-page.won { background: linear-gradient(#1c2138f2, #5a3324f2 70%, #b06a3cf2); }
+.curse-page h2 { margin: 0; font: 600 2.1rem/1.6 Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
+.curse-page.lost h2 { color: #ff8a70; }
+.curse-page h3 { margin: 0; font-weight: 500; font-size: 1.05rem; opacity: .85; }
+.curse-page p { margin: 0; max-width: 560px; font-size: 1rem; line-height: 1.8; }
+.curse-page p.en { font-size: .86rem; opacity: .8; }
+.curse-page .facts { font-size: .84rem; color: #ffe2a0; }
+.curse-page .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.curse-page button { display: grid; gap: 1px; padding: 9px 22px; border-radius: 10px; background: #2b1d16; border: 1px solid #ffb06a88; }
+.curse-page button:hover { background: #45301f; }
+.curse-page button small { font-size: .72rem; opacity: .75; }

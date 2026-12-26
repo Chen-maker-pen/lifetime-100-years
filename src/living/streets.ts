@@ -113,6 +113,8 @@ export class StreetPeople {
   private shore: P2[][];
   private lanes: P2[][];
   private spawnFar = false;
+  /** Nobody is out: the streets are left to something else. */
+  empty = false;
   /** A passer-by the player is talking with. */
   talking: Passer | null = null;
   onBark = (_who: Passer, _why: 'dodge' | 'bump' | 'horn') => {};
@@ -329,6 +331,13 @@ export class StreetPeople {
   lead: Passer | null = null;
 
   update(dt: number, px: number, pz: number, minutes: number, danger: Danger[], rain = 0) {
+    if (this.empty) {
+      this.walkers = [];
+      this.near = [];
+      this.lead = null;
+      this.crowd.draw(this.extras, px, pz);
+      return;
+    }
     const hour = (minutes % 1440) / 60;
     this.timer -= dt;
     if (this.timer <= 0) {

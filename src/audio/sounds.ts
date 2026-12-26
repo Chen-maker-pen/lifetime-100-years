@@ -558,9 +558,53 @@ function wind() {
 
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// The cursed village (src/curse)
+
+/** Breath dragged through a throat that has forgotten how to speak. */
+function groan(v: number) {
+  const r = rng(700 + v);
+  const s = 1.5 + r() * 1.1;
+  const f = 74 + r() * 34;
+  const a = hoarse(s, (t) => f * (1 + 0.16 * Math.sin(t * 5 + v) - 0.22 * t), (t) => Math.min(1, t * 5) * Math.min(1, (1 - t) * 2.5) * (0.75 + 0.25 * Math.sin(t * 38)), [[330 + r() * 160, 3, 1], [760 + r() * 200, 4, 0.5], [2100, 3, 0.16]], 0.5, r);
+  return toPeak(reverb(a, 0.22));
+}
+function shriek(v: number) {
+  const r = rng(720 + v);
+  return toPeak(reverb(hoarse(1.7, (t) => 250 + 420 * Math.sin(Math.PI * Math.min(1, t * 1.5)) * (1 - t * 0.4), (t) => Math.min(1, t * 9) * (1 - t) ** 0.7, [[900, 2, 1], [1900, 3, 0.8], [3200, 3, 0.4]], 0.6, r), 0.45, 1.5));
+}
+/** The witch's laugh: short breaths falling in pitch, far off and close at once. */
+function laugh() {
+  const r = rng(733);
+  const out = seconds(4.6);
+  for (let i = 0; i < 9; i++) mix(out, hoarse(0.24, (t) => (395 - i * 17) * (1 - 0.25 * t), (t) => Math.min(1, t * 14) * (1 - t), [[620, 3, 1], [1250, 4, 0.7], [2700, 4, 0.3]], 0.22, r), 0.15 + i * 0.26 + i * i * 0.012, 1 - i * 0.06);
+  return toPeak(reverb(out, 0.6, 1.8));
+}
+function heart() {
+  const r = rng(741);
+  const out = seconds(0.6);
+  mix(out, struck(0.3, [{ f: 52, a: 1, d: 0.07 }, { f: 88, a: 0.4, d: 0.04 }], r, 0.5, 0.02), 0);
+  mix(out, struck(0.3, [{ f: 46, a: 0.8, d: 0.08 }, { f: 80, a: 0.25, d: 0.04 }], r, 0.4, 0.02), 0.2);
+  return toPeak(out);
+}
+function blow(v: number) {
+  const r = rng(750 + v);
+  const a = struck(0.35, [{ f: 120 + v * 18, a: 1, d: 0.05 }, { f: 410, a: 0.35, d: 0.02 }], r, 0.6);
+  return toPeak(mix(a, hit(0.12, 0.02, 'low', 1500, 0.8, r), 0, 1.4));
+}
+/** Straw or a wick catching. */
+function flare() {
+  const r = rng(760);
+  const a = filter(noise(1.4, r), 'band', 700, 0.6);
+  for (let i = 0; i < a.length; i++) { const t = i / a.length; a[i] *= Math.min(1, t * 7) * (1 - t) ** 1.6; }
+  for (let i = 0; i < 26; i++) mix(a, hit(0.03, 0.004, 'high', 2400, 0.8, r), r() * 1.1, 0.5 * r());
+  return toPeak(a);
+}
+
 const eng = (k: EngineKind): Record<string, Render> => ({ [`engine.${k}.slow`]: () => engine(k, false), [`engine.${k}.fast`]: () => engine(k, true) });
 
 export const RENDER: Record<string, Render> = {
+  'curse.groan': groan, 'curse.shriek': shriek, 'curse.laugh': laugh, 'curse.heart': heart, 'curse.hit': blow, 'curse.fire': flare,
   'bell.temple': (v) => toPeak(bronze([220, 185, 247][v % 3], 9, 1 + v)),
   'bell.small': (v) => toPeak(bronze([523, 587, 659][v % 3], 3.4, 9 + v, 0.2)),
   'bell.gong': kyeezee,

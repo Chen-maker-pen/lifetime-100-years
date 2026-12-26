@@ -149,6 +149,9 @@ function createSkyMaterial() {
   });
 }
 
+/** The colour of the cursed nights (sky.gloom). */
+const MIST = new THREE.Color('#1c2f2b');
+
 interface Lantern { light: THREE.PointLight; base: number; }
 
 export interface LightingOptions {
@@ -306,13 +309,15 @@ export class Lighting {
     this.hemi.groundColor.copy(c('hemiGround'));
     this.hemi.intensity = n('hemi') * (1 + over * 0.9 * day) * (1 - storm * 0.5 * day) + sky.flash * 2.4;
     this.fog.color.copy(c('fog')).lerp(grey, over * 0.9);
-    this.fog.density = this.haze * (1 - 0.62 * this.clear) * n('haze') * (1 + over * 0.35 + this.rain * 2.1);
+    this.fog.density = this.haze * (1 - 0.62 * this.clear) * n('haze') * (1 + over * 0.35 + this.rain * 2.1) + sky.gloom * 0.011;
+    if (sky.gloom > 0) this.fog.color.lerp(MIST, sky.gloom * 0.75);
     this.renderer.toneMappingExposure = n('exposure');
     this.scene.environmentIntensity = n('environment') * (1 + over * 0.25);
     this.water.color.copy(c('water'));
     u.top.value.copy(c('top')).lerp(this.tmp2.copy(grey).multiplyScalar(0.72), over * 0.92);
     u.horizon.value.copy(c('horizon')).lerp(grey, over * 0.9);
     u.bottom.value.copy(c('bottom')).lerp(this.tmp2.copy(grey).multiplyScalar(0.5), over * 0.7);
+    if (sky.gloom > 0) for (const k of ['horizon', 'bottom']) u[k].value.lerp(MIST, sky.gloom * 0.8);
     u.band.value.copy(c('band'));
     u.sunColor.value.copy(c('sun'));
     u.cloudColor.value.copy(c('cloud')).lerp(this.tmp2.copy(grey).multiplyScalar(1.12), over * 0.92);

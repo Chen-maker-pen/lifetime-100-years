@@ -45,7 +45,14 @@ reach the public demo in a later release.
 - **Pick a Game Mood.** The **Game Mood** button (or **N**) chooses the story
   line to live in. Each mood has its own goals and its own save. *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
-  villager.
+  villager; *The Cursed Village* is a zombie story.
+- **Survive the Cursed Village mood.** A witch's curse turned everyone but you
+  into zombies. By day they are the neighbors you know; after dark the same
+  people hunt you. Light the pagoda lamps to be safe, strike with **Space**,
+  push off whoever grabs you, and hide with a cup of toddy (**C**). Find the
+  three ways to loosen the curse, in the village and in Mandalay, then face the
+  witch at midnight. There are four endings. Being caught five times restarts
+  this mode, and only this mode, from the beginning.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
   plots along the village path and plough, sow, water, weed, and harvest nine
   crops, alone or with hired neighbors. Sell in the village or for more in
@@ -115,7 +122,8 @@ How the parts fit together:
 - `src/game.ts` opens the save once and hands the same `Game` (player, village,
   money, clock, `save()`) to everything else.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
-  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life.
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life
+  and `src/curse/` is the Cursed Village.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

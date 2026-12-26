@@ -40,6 +40,8 @@ export const sky = {
   strikeAway: 0,
   /** 1 while the player is under a roof or in a bus, for muffling the rain. Set by the page. */
   sheltered: 0,
+  /** 0 to 1: a thick, sickly mist over everything. Set by a game mood. */
+  gloom: 0,
 };
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
