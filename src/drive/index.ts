@@ -1,3 +1,4 @@
+import { keyFor } from '../mood/slot';
 import * as THREE from 'three';
 import type { Avatar } from '../thazin/avatar';
 import { F, SPOT, VILLAGES } from '../trip/layout';
@@ -30,7 +31,7 @@ export interface DriveHost {
 export interface Gift { id: string; kind: RideKind; color?: string; name?: [string, string]; at?: { x: number; z: number; h?: number }; }
 interface Parked { id: string; kind: RideKind; color: string; name: [string, string]; x: number; z: number; h: number; }
 
-const KEY = 'lifetime.v1.garage.solo';
+const KEY = keyFor('garage.solo');
 const NAMES: Record<RideKind, [string, string]> = { moto: ['ဆိုင်ကယ်', 'Motorbike'], trishaw: ['ဆိုက်ကား', 'Trishaw'], car: ['ကား', 'Car'] };
 /** A shared, well-used vehicle is slower than one's own. */
 const TIRED = 0.78;

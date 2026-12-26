@@ -2,11 +2,11 @@
 // under separate keys, the way a server would keep one village shared by
 // many players and one record per player.
 
+import { clearMood, keyFor } from '../../mood/slot';
 import { newPlayer, newVillage, type PlayerState, type VillageState } from './state';
 
-const PREFIX = 'lifetime.v1';
-const playerKey = (id: string) => `${PREFIX}.player.${id}`;
-const villageKey = (id: string) => `${PREFIX}.village.${id}`;
+const playerKey = (id: string) => keyFor(`player.${id}`);
+const villageKey = (id: string) => keyFor(`village.${id}`);
 export const LOCAL_PLAYER = 'solo';
 export const VILLAGE = 'thazin';
 
@@ -72,13 +72,5 @@ export function hasSave(id = LOCAL_PLAYER) {
   return read(playerKey(id)) !== null;
 }
 
-export function clearSave(id = LOCAL_PLAYER) {
-  try {
-    localStorage.removeItem(playerKey(id));
-    localStorage.removeItem(villageKey(VILLAGE));
-    localStorage.removeItem(`${PREFIX}.living.${id}`);
-    localStorage.removeItem(`${PREFIX}.garage.${id}`);
-    localStorage.removeItem(`${PREFIX}.trip.${id}`);
-    localStorage.removeItem(`${PREFIX}.trip.name`);
-  } catch { /* storage blocked */ }
-}
+/** Clears this mood's save; the other moods keep theirs. */
+export const clearSave = () => clearMood();

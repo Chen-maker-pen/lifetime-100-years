@@ -1,0 +1,25 @@
+import { mood as current } from './slot';
+import type { Mood } from './types';
+
+// The moods on the Game Mood menu, in order.
+
+export const MOODS: Mood[] = [
+  {
+    id: 'farm', stories: 'side', grow: 180, image: 'moods/farm.jpg',
+    title: ['လယ်သမားဘဝ', 'Farming Life'],
+    line: ['စိုက်၊ ရိတ်၊ ရောင်း၊ ပျော်', 'Plant it, sell it, enjoy it'],
+    about: [
+      'စပါးကို ခဏလေးနဲ့ ရိတ်ရမယ်။ ရွာမှာ ဒါမှမဟုတ် မြို့တက်ရောင်း၊ လယ်မြေတွေ ထပ်ဝယ်၊ ညဘက် မန္တလေးမှာ ပျော်။',
+      'Rice ripens in minutes. Sell in the village or in town, buy more land, and spend the night out in Mandalay.'],
+  },
+  {
+    id: 'bell', stories: 'all', image: 'moods/bell.jpg',
+    title: ['သဇင်ခေါင်းလောင်း', 'The Bell of Thazin'],
+    line: ['ရွာရဲ့ ဇာတ်လမ်းကြီး', 'The village’s own story'],
+    about: [
+      'ပျောက်နေတဲ့ ခေါင်းလောင်းနဲ့ အိမ်က ထွက်သွားတဲ့ အစ်ကို။ မင်းရဲ့ စကားတွေက ဇာတ်သိမ်း ခြောက်မျိုးထဲက တစ်ခုကို ရွေးမယ်။',
+      'A silent bell and a brother who left home. What you say decides which of six endings you reach.'],
+  },
+];
+
+export const playing = MOODS.find((m) => m.id === current)!;

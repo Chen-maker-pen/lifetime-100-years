@@ -210,7 +210,7 @@ export function apply(cmd: Command, p: PlayerState, v: VillageState): Result {
       add(p.bag, 'pot_full', -2);
       add(p.bag, 'pot_empty', 2);
       row.wateredAt = v.minutes + result.minutes;
-      message = `ရေလောင်းပြီးပါပြီ · Row ${cmd.row + 1} watered. Ready in 2 days`;
+      message = `ရေလောင်းပြီးပါပြီ · Row ${cmd.row + 1} watered. Ready in ${durationText(GROW_MINUTES).en}`;
       break;
     }
     case 'harvest': {
@@ -378,7 +378,7 @@ export function currentStep(p: PlayerState, v: VillageState): Step {
   if (growing.length) {
     const soonest = Math.min(...growing.map((r) => r.left));
     const left = durationText(soonest);
-    return { my: `ရိတ်ရန် ကျန်ချိန် ${left.my}`, en: `Ready to cut in ${left.en}. Sleep at home after 19:00 to pass the night`, target: null };
+    return { my: `ရိတ်ရန် ကျန်ချိန် ${left.my}`, en: `Ready to cut in ${left.en}${soonest > 600 ? '. Sleep at home after 19:00 to pass the night' : ''}`, target: null };
   }
   if (empty >= 0) {
     const goal = nextPost >= 0 ? (nextPost === 0 ? 'ဦးသျှောင်တိုင်' : 'နောက်တိုင်') : 'ကြမ်းခင်း';

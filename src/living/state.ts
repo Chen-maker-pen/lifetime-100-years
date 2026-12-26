@@ -2,9 +2,10 @@
 // and rules (no three.js, no DOM), saved beside the farm save. Money and
 // rice stay in the farm save.
 
+import { keyFor } from '../mood/slot';
 import type { Slot } from '../shops/goods';
 
-const KEY = 'lifetime.v1.living.solo';
+const KEY = keyFor('living.solo');
 
 export interface Parcel { to: string; pay: number; due: number; given: number; }
 
