@@ -3,10 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { MoodHost } from '../mood/types';
 import { PAGODA, WELL } from '../open/thazin';
 import { Avatar } from '../thazin/avatar';
-import { F, VILLAGES, type P2 } from '../trip/layout';
+import { F, type P2 } from '../trip/layout';
 import { UBEIN } from '../mandalay/places';
-import { all, LAMPS, type CurseState } from './rules';
-import type { Ring } from './turned';
+import { all, BAMBOO, chapterOf, GRACE, LAMPS, type CurseState } from './rules';
+import { RUIN, type Ring } from './turned';
 
 // What the curse puts in the world: the burnt house and its hearths, the
 // lamps that hold the dark off, the straw figures, the jars in town, the
@@ -18,8 +18,11 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const WAKE = { x: -24.5, z: 92.6 };
 export const GREEN = F(PAGODA.x, PAGODA.z);
 export const WELL_AT = F(WELL.x, WELL.z);
-const HUT_AT = F(-0.6, 207);
 const DOLL_AT: P2[] = [F(-3.4, -57), F(63.5, -40), F(87, 77.5), F(61.5, 148), F(-13, 95.5)];
+/** Bamboo at the east ends of the lanes, the staff the boatmen left, and the net on the bank. */
+const BAMBOO_AT: P2[] = [F(89, 76.5), F(89, 119.5), F(89, 155)];
+const STAFF_AT = F(-23.5, 147);
+const NET_AT = F(-23, 58);
 const JAR_AT: P2[] = [{ x: 69.5, z: -8.4 }, { x: 95.5, z: -10 }, { x: 94.5, z: 17 }];
 
 function glowMap() {
@@ -95,7 +98,7 @@ export function createScene(host: MoodHost) {
   const shadowed = (g: THREE.Object3D) => { g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; }); return g; };
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; };
 
-  // ----- Lamp-lit ground: every village's pagoda, and two watch fires in town
+  // ----- Lamp-lit ground: Thazin's pagoda, and three watch fires in town
   const flameShape = new THREE.SphereGeometry(0.035, 7, 5).scale(1, 2.2, 1).translate(0, 0.09, 0);
   const saucerShape = new THREE.CylinderGeometry(0.1, 0.06, 0.05, 10);
   /** A circle of lamps, or the part of it from one angle to another. */
@@ -120,7 +123,7 @@ export function createScene(host: MoodHost) {
     return { ring: lampRing(GREEN, THAZIN_R, a - Math.PI / LAMPS, a + Math.PI / LAMPS), at: lift({ x: GREEN.x + Math.cos(a) * THAZIN_R, z: GREEN.z + Math.sin(a) * THAZIN_R }, 0.4) };
   });
   const town = [host.clear({ x: 103, z: 9.5 }), host.clear({ x: 234, z: 46 }), host.clear({ x: UBEIN[0].x - 6, z: UBEIN[0].z - 4 })];
-  const others: Ring[] = [...VILLAGES.map((v) => ({ ...v.pagoda, r: 7 })), ...town.map((q) => ({ ...q, r: 4.5 }))].map(({ x, z, r }) => ({ x, z, r }));
+  const others: Ring[] = town.map((q) => ({ x: q.x, z: q.z, r: 4.5 }));
   const otherRings = others.map((r) => ({ r, made: null as ReturnType<typeof lampRing> }));
   // a watch fire in the middle of the ones that have no pagoda
   for (const q of town) {
@@ -131,7 +134,7 @@ export function createScene(host: MoodHost) {
   }
 
   // ----- The burnt house
-  const hutAt = host.clear(HUT_AT);
+  const hutAt = host.clear(RUIN);
   const hut = new THREE.Group();
   hut.position.copy(lift(hutAt));
   {
@@ -152,20 +155,73 @@ export function createScene(host: MoodHost) {
     floor.castShadow = false;
     scene.add(hut);
   }
-  const hearths = [0, 1, 2].map((i) => {
-    const a = i * Math.PI * 2 / 3 + 0.6;
-    const at = host.clear({ x: hutAt.x + Math.cos(a) * 6.4, z: hutAt.z + Math.sin(a) * 6.4 });
+  // ----- The Sayadaw: bound among the ashes with red thread, then at the pagoda
+  const monk = new Avatar({ outfit: 'longyi', old: true, shirt: '#7a2415', longyi: '#7a2415', jacket: '#8c2f1a' });
+  monk.root.visible = false;
+  scene.add(monk.root);
+  const bonds = new THREE.Group();
+  for (let k = 0; k < 6; k++) { const o = mesh(new THREE.TorusGeometry(0.33 - k * 0.012, 0.012, 5, 22).rotateX(Math.PI / 2 + (k % 2 ? 0.16 : -0.12)), red, 0, 0.45 + k * 0.13, 0); o.scale.z = 0.85; bonds.add(o); }
+  monk.root.add(bonds);
+  const calm = halo('#ffd27a', 3, 0.28);
+  calm.position.y = 1.1;
+  monk.root.add(calm);
+  const bound = lift({ x: hutAt.x + 1.2, z: hutAt.z - 0.5 });
+  const seat = lift(host.clear({ x: GREEN.x + 5.4, z: GREEN.z + 3 }));
+
+  // ----- What can be found by day, each under a glint of gold
+  const glint = (g: THREE.Group) => { const s = halo('#ffd76a', 0.9, 0.7); s.position.y = 0.9; g.add(s); return s; };
+  const staffShape = new THREE.CylinderGeometry(0.026, 0.032, 1.7, 8);
+  const ironwood = new THREE.MeshStandardMaterial({ color: '#4a2c1a', roughness: 0.55 });
+  const green = new THREE.MeshStandardMaterial({ color: '#8d9a45', roughness: 0.7 });
+  const cord = new THREE.MeshStandardMaterial({ color: '#c9c2ae', roughness: 1, wireframe: true });
+  const cache = (q: P2, parts: (g: THREE.Group) => void) => {
     const g = new THREE.Group();
-    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.DodecahedronGeometry(0.2), stone, Math.cos(k * 2.1) * 0.32, 0.13, Math.sin(k * 2.1) * 0.32));
-    const flame = new THREE.Group();
-    flame.add(...tongues([[0, 0.12, 0, 1], [0.14, 0.1, 0.06, 0.7], [-0.13, 0.1, 0.05, 0.62], [0.02, 0.1, -0.13, 0.75]]), halo('#ff7a24', 3.4, 0.5));
-    flame.children[4].position.y = 0.5;
-    flame.visible = false;
-    g.add(flame);
-    g.position.copy(lift(at));
+    parts(g);
+    const spark = glint(g);
+    g.position.copy(lift(host.clear(q)));
     scene.add(shadowed(g));
-    return { at: g.position, flame };
+    return { at: g.position, g, spark };
+  };
+  const staffLies = cache(STAFF_AT, (g) => {
+    for (const k of [0, 1, 2]) { const o = mesh(staffShape, k ? char : ironwood, k * 0.14 - 0.14, 0.62, k * 0.05); o.rotation.set(0.75, 0, 0.1 * k); g.add(o); }
+    g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.35), char, 0, 0.25, -0.55));
   });
+  const netHangs = cache(NET_AT, (g) => {
+    for (const k of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.5, 6), char, k * 0.9, 0.75, 0));
+    g.add(mesh(new THREE.PlaneGeometry(1.8, 1, 18, 10), cord, 0, 0.9, 0));
+  });
+  const bamboo = BAMBOO_AT.map((q) => cache(q, (g) => {
+    for (let k = 0; k < 7; k++) { const o = mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.4 + k % 3 * 0.3, 7), green, Math.cos(k * 2.4) * 0.16 * (k % 3), 1.2, Math.sin(k * 2.4) * 0.16 * (k % 3)); o.rotation.set(Math.cos(k) * 0.07, 0, Math.sin(k) * 0.07); g.add(o); }
+  }));
+
+  // ----- On the player: the staff, the breastplate, and the light on the blow
+  const staff = mesh(staffShape, ironwood, 0, 0.15, 0);
+  staff.rotation.x = -0.25;
+  staff.visible = false;
+  host.me.hand.add(staff);
+  const grace = halo('#ffd45e', 0.9, 0.9);
+  host.me.hand.add(grace);
+  const plate = new THREE.Group();
+  for (let k = 0; k < 13; k++) {
+    const a = (k / 12 - 0.5) * 3.9;
+    const slat = mesh(new THREE.BoxGeometry(0.062, 0.36, 0.014), green, Math.sin(a) * 0.205, 0.25, -Math.cos(a) * 0.165);
+    slat.rotation.y = -a;
+    plate.add(slat);
+  }
+  for (const y of [0.13, 0.37]) { const o = mesh(new THREE.TorusGeometry(0.2, 0.011, 5, 26).rotateX(Math.PI / 2), char, 0, y, 0); o.scale.z = 0.84; plate.add(o); }
+  plate.visible = false;
+  host.me.upper.add(shadowed(plate));
+
+  // ----- Bursts of light and flame that spread and fade
+  const bursts = Array.from({ length: 5 }, () => {
+    const g = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    g.add(new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), m), halo('#ffffff', 1, 0));
+    g.visible = false;
+    scene.add(g);
+    return { g, m, t: 0, r: 1 };
+  });
+  let nextBurst = 0;
 
   // ----- Straw figures on poles, seen only at night
   const dolls = DOLL_AT.map((q, i) => {
@@ -238,7 +294,7 @@ export function createScene(host: MoodHost) {
   torch.add(mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.8, 7), char, 0, 0.08, 0), mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.14, 8), straw, 0, 0.44, 0), torchFlame);
   torch.rotation.x = -0.35;
   torch.visible = false;
-  host.me.hand.add(torch);
+  host.me.leftHand.add(torch);
   const light = new THREE.PointLight('#ff9a4c', 0, 20, 1);
   scene.add(light);
 
@@ -251,6 +307,7 @@ export function createScene(host: MoodHost) {
   mist.position.y = 1.1;
   witch.root.add(mist);
 
+  let hover = 0.22;
   const near = <T extends { at: THREE.Vector3 }>(list: T[], open: (q: T, i: number) => boolean) => {
     let best: T | null = null;
     let d = Infinity;
@@ -263,16 +320,30 @@ export function createScene(host: MoodHost) {
   };
 
   return {
-    hut: hut.position, hearths, witch, dolls, jars, town,
+    halo, tongues, lick, hut: hut.position, witch, dolls, jars, town, bamboo, monk,
+    staffAt: staffLies.at, netAt: netHangs.at,
+    bambooAt: (s: CurseState) => spots(bamboo, (i) => !(s.bamboo & 1 << i)),
+    /** Where the Sayadaw is, once he has been found. */
+    monkAt: (s: CurseState) => (s.step === 'hut' || s.step === 'rescue' ? bound : s.step === 'final' ? null : chapterOf(s.step) >= 4 ? seat : null),
+    /** A ring of light running out over the ground. */
+    burst(at: P2, r: number, color: string) {
+      const b = bursts[nextBurst++ % bursts.length];
+      b.t = 1;
+      b.r = r;
+      b.m.color.set(color).multiplyScalar(1.6);
+      (b.g.children[1] as THREE.Sprite).material.color.set(color);
+      b.g.position.copy(lift(at, 0.15));
+      b.g.visible = true;
+    },
     lampAt: (s: CurseState) => spots(quarters, (i) => !(s.lamps & 1 << i)),
     dollAt: (s: CurseState) => spots(dolls, (i) => !(s.dolls & 1 << i)),
     jarAt: (s: CurseState) => spots(jars, (i) => !(s.jars & 1 << i)),
     /** The lamp-lit places that hold now: Thazin's only once every lamp there burns. */
     rings: (s: CurseState): Ring[] => (all(s.lamps, LAMPS) ? [{ ...GREEN, r: THAZIN_R }, ...others] : others),
     burn(i: number) { dolls[i].burn = 3; },
-    /** Where the witch stands, or nowhere. */
-    haunt(at: P2 | null) { witch.root.visible = !!at; if (at) witch.root.position.copy(lift(at)); },
-    update(dt: number, time: number, s: CurseState, night: boolean, torchLit: boolean) {
+    /** Where the witch stands and how far off the ground, or nowhere. */
+    haunt(at: P2 | null, up = 0.22) { witch.root.visible = !!at; if (at) { witch.root.position.set(at.x, surface(at), at.z); hover = up; } },
+    update(dt: number, time: number, s: CurseState, night: boolean, torchLit: boolean, light3: number) {
       const flicker = 1 + Math.sin(time * 11) * 0.06 + Math.sin(time * 27.3) * 0.05;
       quarters.forEach((q, i) => { for (const o of q.ring?.lit ?? []) o.visible = !!(s.lamps & 1 << i) && (night || s.step === 'lamps'); });
       for (const r of otherRings) {
@@ -283,7 +354,7 @@ export function createScene(host: MoodHost) {
       for (const d of dolls) {
         const gone = !!(s.dolls & 1 << d.i);
         d.burn = Math.max(0, d.burn - dt);
-        d.g.visible = d.burn > 0 || (!gone && night && (s.step === 'ways' || s.step === 'midnight'));
+        d.g.visible = d.burn > 0 || (!gone && night && chapterOf(s.step) >= 2 && !s.end);
         d.flame.visible = d.burn > 0;
         d.glow.visible = d.burn === 0;
         lick(d.flame, time + d.i, Math.min(1, d.burn));
@@ -293,9 +364,40 @@ export function createScene(host: MoodHost) {
         const broken = !!(s.jars & 1 << j.i);
         j.whole.visible = !broken;
         j.shards.visible = broken;
-        j.seal.visible = night && s.blood === 'jars';
+        j.seal.visible = night && s.step === 'heal';
       }
-      for (const h of hearths) if (h.flame.visible) lick(h.flame, time, 1);
+      const seeking = chapterOf(s.step) >= 2 && !s.end;
+      staffLies.g.visible = seeking && !s.finds.staff;
+      netHangs.g.visible = seeking && !s.finds.net;
+      bamboo.forEach((b, i) => { b.g.visible = i < BAMBOO && seeking && !s.finds.armour && !(s.bamboo & 1 << i); });
+      for (const c of [staffLies, netHangs, ...bamboo]) { c.spark.visible = !night; c.spark.scale.setScalar(0.8 + Math.sin(time * 3) * 0.25); }
+      staff.visible = night && !!s.finds.staff && torchLit;
+      plate.visible = !!s.finds.armour && night;
+      grace.visible = light3 >= 1;
+      grace.position.y = s.finds.staff ? 0.9 : 0.1;
+      grace.scale.setScalar((0.5 + light3 / GRACE.most * 0.6) * flicker);
+      const m = this.monkAt(s);
+      monk.root.visible = !!m && Math.hypot(m.x - p.x, m.z - p.z) < 90;
+      bonds.visible = !!m && m === bound;
+      calm.visible = m === seat;
+      if (m && monk.root.visible) {
+        monk.root.position.copy(m);
+        monk.root.rotation.y = Math.atan2(-(p.x - m.x), -(p.z - m.z));
+        monk.haunted = 0;
+        monk.update(dt, 0, 0, false);
+      }
+      for (const b of bursts) {
+        if (!b.g.visible) continue;
+        b.t -= dt * 1.5;
+        b.g.visible = b.t > 0;
+        const k = 1 - b.t * b.t;
+        b.g.children[0].scale.setScalar(Math.max(0.01, k * b.r));
+        b.m.opacity = Math.max(0, b.t);
+        const s2 = b.g.children[1] as THREE.Sprite;
+        s2.position.y = 1;
+        s2.scale.setScalar(1 + k * b.r * 1.2);
+        s2.material.opacity = Math.max(0, b.t) * 0.8;
+      }
       camp.visible = Math.hypot(camp.position.x - p.x, camp.position.z - p.z) < 80;
       hut.visible = Math.hypot(hut.position.x - p.x, hut.position.z - p.z) < 170;
       torch.visible = torchLit;
@@ -306,7 +408,7 @@ export function createScene(host: MoodHost) {
         const w = witch.root;
         w.rotation.y = Math.atan2(-(p.x - w.position.x), -(p.z - w.position.z));
         witch.haunted = s.end ? 0 : 0.75;
-        w.position.y = surface(w.position) + 0.22 + Math.sin(time * 1.4) * 0.08;
+        w.position.y = surface(w.position) + hover + Math.sin(time * 1.4) * 0.08;
         witch.update(dt, 0, 0, false);
       }
     },

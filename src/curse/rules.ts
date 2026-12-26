@@ -1,57 +1,77 @@
 // The cursed village: what has happened so far, and every number that decides
 // a fight. Plain data and rules, no three.js and no DOM.
 
-/** The main thread of the story. `ways` is the open middle: three ways to loosen the curse, in any order. */
-export type Step = 'wake' | 'aye' | 'phoe' | 'well' | 'dusk' | 'lamps' | 'morning' | 'hut' | 'ways' | 'midnight' | 'over';
-export type Way = 'water' | 'straw' | 'blood';
-/** Blood: hear the elder at night, find the daughter, break the jars in town, go back to her. */
-export type BloodStep = 'listen' | 'daughter' | 'jars' | 'return' | 'done';
+/**
+ * The thread of the story, in order. By day the player looks for what the
+ * night will need; nothing gained is ever lost again, so no night is like the last.
+ */
+export type Step = 'wake' | 'aye' | 'phoe' | 'well' | 'dusk' | 'lamps' | 'morning' | 'arms' | 'elder' | 'hut' | 'rescue' | 'heal' | 'muster' | 'final' | 'over';
+/** What can be found by day: weapons, things to wear and powers. */
+export type Find = 'staff' | 'sling' | 'net' | 'armour' | 'sandals' | 'flare' | 'wind';
+/** What it takes to free the Sayadaw. */
+export type Item = 'turmeric' | 'thread' | 'lotus' | 'beads';
 export type Ending = 'truth' | 'mercy' | 'bind' | 'take';
-export type Gift = 'ash' | 'turmeric' | 'palm';
 
 export interface CurseState {
-  version: 1;
+  version: 2;
   step: Step;
   /** Times a zombie has had the better of the player. The fifth ends the mission. */
   falls: number;
-  /** Nights lived through: each one makes them bolder. */
   nights: number;
   /** Lamps lit round Thazin's pagoda, one bit each. */
   lamps: number;
-  /** Straw dolls burned, one bit each. */
+  /** Straw dolls burned, one bit each: all of them give the flare. */
   dolls: number;
+  /** Bamboo cut for the armour, one bit each. */
+  bamboo: number;
   /** Jars broken at the riverside market, one bit each. */
   jars: number;
-  /** What is in the bag for the well. */
-  gifts: Partial<Record<Gift, true>>;
-  /** What has gone into the well so far, in order. */
-  poured: Gift[];
-  well: boolean;
-  blood: BloodStep;
-  /** The way the Activities card follows. */
-  follow: Way;
+  finds: Partial<Record<Find, true>>;
+  items: Partial<Record<Item, true>>;
+  /** Everyone given back to themselves, by resident id. For good. */
+  healed: string[];
+  /** The find, item or place the Activities card follows, if one was picked in the journal. */
+  follow: string;
   torch: boolean;
   /** Cups of toddy: a while unseen. */
   toddy: number;
   /** U Phoe Thar has promised to say it in front of everyone. */
   truth: boolean;
-  /** The daughter will not speak again until this game day. */
-  hurt: number;
   end: Ending | null;
 }
 
 export const fresh = (): CurseState => ({
-  version: 1, step: 'wake', falls: 0, nights: 0, lamps: 0, dolls: 0, jars: 0, gifts: {}, poured: [], well: false, blood: 'listen',
-  follow: 'blood', torch: false, toddy: 1, truth: false, hurt: 0, end: null,
+  version: 2, step: 'wake', falls: 0, nights: 0, lamps: 0, dolls: 0, bamboo: 0, jars: 0, finds: {}, items: {}, healed: [],
+  follow: '', torch: false, toddy: 1, truth: false, end: null,
 });
+
+/** A game begun before the story had chapters goes on from the nearest place in it. */
+export function upgrade(old: { version: number }): CurseState {
+  if (old.version === 2) return old as CurseState;
+  const o = old as unknown as Partial<Omit<CurseState, 'step'>> & { step: string };
+  const early = ['wake', 'aye', 'phoe', 'well', 'dusk', 'lamps', 'morning'];
+  return {
+    ...fresh(), step: o.end ? 'over' : early.includes(o.step) ? o.step as Step : 'arms',
+    falls: o.falls ?? 0, nights: o.nights ?? 0, lamps: o.lamps ?? 0, dolls: o.dolls ?? 0, torch: o.torch ?? false, toddy: o.toddy ?? 1, end: o.end ?? null,
+    finds: (o.dolls ?? 0) === 31 ? { flare: true } : {},
+  };
+}
 
 export const FALLS = 5;
 export const LAMPS = 4;
 export const DOLLS = 5;
+export const BAMBOO = 3;
 export const JARS = 3;
 export const TODDY_MOST = 3;
-/** The riddle in the healer's book: what the fire leaves, what the earth hides, what the palm weeps. */
-export const POUR: Gift[] = ['ash', 'turmeric', 'palm'];
+/** Finds needed before anyone would dare go looking for the Sayadaw. */
+export const ARMED = 3;
+export const FINDS: Find[] = ['staff', 'sling', 'net', 'armour', 'sandals', 'wind', 'flare'];
+export const ITEMS: Item[] = ['turmeric', 'thread', 'lotus', 'beads'];
+
+const CHAPTERS: Step[][] = [['wake', 'aye', 'phoe', 'well', 'dusk', 'lamps', 'morning'], ['arms'], ['elder', 'hut', 'rescue'], ['heal'], ['muster', 'final', 'over']];
+/** 1 to 5. */
+export const chapterOf = (step: Step) => CHAPTERS.findIndex((c) => c.includes(step)) + 1;
+export const have = (o: object) => Object.keys(o).length;
 
 /** They turn at nightfall and are themselves again at first light. */
 export const DUSK = 18.8;
@@ -59,30 +79,12 @@ export const DAWN = 5.3;
 export const isNight = (hour: number) => hour >= DUSK || hour < DAWN;
 /** Minutes from now until the clock next shows this hour. */
 export const until = (minutes: number, hour: number) => ((hour * 60 - minutes % 1440) + 1440) % 1440 || 1440;
-/** The witch comes to the ruins only in the dead of night. */
-export const HAUNT = { from: 21, to: 4 };
+/** The witch comes to the ruins only when it is fully dark. */
+export const HAUNT = { from: 20, to: 4 };
 export const haunting = (hour: number) => hour >= HAUNT.from || hour < HAUNT.to;
 
 export const count = (bits: number) => { let n = 0; for (let b = bits; b; b >>= 1) n += b & 1; return n; };
 export const all = (bits: number, n: number) => bits === (1 << n) - 1;
-
-export const strawDone = (s: CurseState) => all(s.dolls, DOLLS);
-export const waysDone = (s: CurseState) => Number(s.well) + Number(strawDone(s)) + Number(s.blood === 'done');
-
-/** Pours one thing into the well. In the wrong order the water throws it all back, and the ash must be gathered again. */
-export function pour(s: CurseState, g: Gift): 'good' | 'done' | 'wrong' {
-  if (POUR[s.poured.length] !== g) {
-    s.poured = [];
-    delete s.gifts.ash;
-    return 'wrong';
-  }
-  s.poured.push(g);
-  if (s.poured.length < POUR.length) return 'good';
-  s.well = true;
-  s.gifts = {};
-  s.poured = [];
-  return 'done';
-}
 
 /** One more fall. True when it was the last. */
 export function fall(s: CurseState) { s.falls = Math.min(FALLS, s.falls + 1); return s.falls >= FALLS; }
@@ -90,19 +92,38 @@ export function fall(s: CurseState) { s.falls = Math.min(FALLS, s.falls + 1); re
 // ---------------------------------------------------------------------------
 // The night
 
-/** How the turned move and notice, eased by what the player has undone. The player walks at 2 and jogs at 3.8 m/s. */
+/** How the turned move and notice: worse from chapter to chapter, not from night to night. The player walks at 2 and jogs at 3.8 m/s. */
 export function menace(s: CurseState) {
-  const bold = Math.min(6, s.nights);
+  const bold = Math.max(0, chapterOf(s.step) - 1);
   return {
     /** How many come near at once. */
-    pack: Math.min(9, 4 + bold - (s.well ? 2 : 0)),
+    pack: 4 + bold,
     /** How many of those go for the player at the same time; the rest wander. */
-    hunt: Math.max(2, 2 + Math.ceil(bold * 0.8) - (s.well ? 2 : 0)),
-    speed: (2.55 + bold * 0.07) * (s.well ? 0.85 : 1),
+    hunt: 2 + bold,
+    speed: 2.55 + bold * 0.09,
     /** How far off they notice someone walking, metres. */
-    sense: (15 + bold) * (strawDone(s) ? 0.6 : 1),
+    sense: 15 + bold,
   };
 }
+
+/** What the player's finds make of them. */
+export const kit = (s: CurseState) => ({
+  reach: s.finds.staff ? 3 : FIGHT.reach,
+  hits: s.finds.staff ? 3 : 1,
+  down: s.finds.staff ? 7 : FIGHT.down,
+  pace: s.finds.sandals ? 1.14 : 1,
+  /** Breath won back, and spent running. */
+  rest: s.finds.wind ? 1.9 : 1,
+  tire: s.finds.sandals ? 0.7 : 1,
+});
+/** Seconds before each can be used again, and how far it reaches. */
+export const TOOLS = {
+  sling: { wait: 3.5, reach: 16, down: 4 },
+  net: { wait: 22, reach: 6, down: 9 },
+  flare: { wait: 35, reach: 8, down: 6 },
+};
+/** The Sayadaw's gift: blows of loving-kindness, three at a time. */
+export const GRACE = { most: 3, wait: 8 };
 
 export const FIGHT = {
   /** Reach and half angle of the stick. */
@@ -121,8 +142,8 @@ export class Breath {
   v = 1;
   /** Out of breath: no running until some of it is back. */
   spent = false;
-  update(dt: number, speed: number) {
-    this.v += dt * (speed > 2.8 ? -1 / 8 : speed > 0.3 ? 1 / 7 : 1 / 4);
+  update(dt: number, speed: number, rest = 1, tire = 1) {
+    this.v += dt * (speed > 2.8 ? -tire / 8 : speed > 0.3 ? rest / 7 : rest / 4);
     this.clamp();
   }
   use(n: number) { if (this.spent || this.v < n * 0.5) return false; this.v -= n; this.clamp(); return true; }
@@ -137,13 +158,13 @@ export class Breath {
 export class Struggle {
   v = 0.45;
   private t = 0;
-  constructor(private nights: number) {}
+  constructor(private bold: number) {}
   press() { this.v = Math.min(1, this.v + 0.085); }
   /** 'free', 'lost', or null while it goes on. */
   update(dt: number): 'free' | 'lost' | null {
     if (this.v >= 1) return 'free';
     this.t += dt;
-    this.v -= dt * (0.17 + Math.min(6, this.nights) * 0.012 + this.t * 0.02);
+    this.v -= dt * (0.17 + this.bold * 0.012 + this.t * 0.02);
     return this.v <= 0 ? 'lost' : null;
   }
 }

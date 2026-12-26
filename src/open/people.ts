@@ -49,6 +49,10 @@ export class Townsfolk {
 
   add(village: string, list: Resident[], places: Places, fixed?: P2[]) {
     this.villages.set(village, { places, net: new LaneNet(fixed ? [] : places.lanes) });
+    this.settle(village, list, places, fixed);
+  }
+
+  private settle(village: string, list: Resident[], places: Places, fixed?: P2[]) {
     list.forEach((r, i) => {
       const f = fixed?.[i];
       const stand = f ? { x: f.x, z: f.z, heading: 0, sit: false, path: null } : standAt(r.spot, places);
@@ -56,6 +60,9 @@ export class Townsfolk {
       this.all.push({ r, village, x: stand.x, z: stand.z, y: this.ground(stand.x, stand.z), heading: stand.heading, stand, s: 6 + i * 9, dir: 1, pause: 0, avatar: null, place: r.spot, route: null, indoors: false, look: null });
     });
   }
+
+  /** More people for a village that is already here, on the same lanes; townspeople stand where they are put. */
+  join(village: string, list: Resident[], fixed?: P2[]) { this.settle(village, list, this.villages.get(village)!.places, fixed); }
 
   /** The lanes of a village, for whoever moves its people about. */
   lanes = (village: string) => this.villages.get(village)?.places.lanes ?? [];

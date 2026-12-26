@@ -1,6 +1,6 @@
 import type { TalkChoice, TalkLine } from '../open/people';
 import type { T2 } from '../living/missions';
-import { all, count, DOLLS, JARS, POUR, strawDone, waysDone, type CurseState, type Ending, type Gift, type Step } from './rules';
+import { ARMED, BAMBOO, chapterOf, count, DOLLS, have, JARS, type CurseState, type Ending, type Find, type Item, type Step } from './rules';
 
 // The words of "The Cursed Village" (ကျိန်စာသင့်ရွာ), Burmese first, then English.
 //
@@ -10,6 +10,10 @@ import { all, count, DOLLS, JARS, POUR, strawDone, waysDone, type CurseState, ty
 // is how they have lived for thirty years; by night they are what they were
 // that night. It came through the well at the full-moon feast. The player had
 // drunk only toddy, and slept it off on the river bank.
+//
+// Five chapters: the first night; arming oneself by day; freeing the Sayadaw
+// who went to reason with her; giving everyone back to themselves, one by
+// one; and the whole village standing up to her together.
 
 export interface Talker {
   s: CurseState;
@@ -20,6 +24,14 @@ export interface Talker {
   go(step: Step): void;
   chime(): void;
   toast(t: T2, good?: boolean): void;
+  gain(f: Find): void;
+  take(i: Item): void;
+  /** Asks this much of the purse. False when it is not there. */
+  pay(n: number, what: T2): boolean;
+  /** Ko Kyaw's shooting lesson. */
+  lesson(): void;
+  /** How many of a place are themselves again, and how many live there. */
+  tally(place: 'thazin' | 'mandalay'): [number, number];
   /** The curse is broken, this way. */
   finish(e: Ending): void;
 }
@@ -28,6 +40,7 @@ const YOU = 'ကိုယ်တိုင် · You';
 const WITCH = 'စုန်းမကြီး · The witch';
 const PHOE = 'ဦးဖိုးသာ · U Phoe Thar';
 const THET = 'မသက်ထား · Ma Thet Htar';
+const MONK = 'ဆရာတော် ဦးဝိမလ · Sayadaw U Vimala';
 
 type Part = [who: string, my: string, en: string];
 /** Lines one after another, then the choices, or an end. */
@@ -37,10 +50,29 @@ export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine 
   return { who, my, en, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
 }
 
-export const GIFT: Record<Gift, T2> = {
-  ash: ['ဆီမီးပြာ', 'lamp ash'],
-  turmeric: ['နနွင်းတက်', 'turmeric root'],
-  palm: ['ထန်းရည်', 'palm toddy'],
+export const CHAPTERS: T2[] = [
+  ['ပထမဆုံးည', 'The first night'],
+  ['လက်နက်နဲ့ အကာအကွယ်', 'Weapons and armour'],
+  ['ဆရာတော်ကို ကယ်', 'Free the Sayadaw'],
+  ['တစ်ယောက်ချင်း ပြန်ခေါ်', 'Bring them back, one by one'],
+  ['တစ်ရွာလုံး တစ်စိတ်တည်း', 'The whole village together'],
+];
+
+export const FIND: Record<Find, { name: T2; use: T2; how: T2 }> = {
+  staff: { name: ['သစ်မာတုတ်', 'Ironwood staff'], use: ['ပိုရှည်၊ တစ်ချက်တည်း ၃ ယောက် လဲစေ', 'Longer reach, and knocks down three at a blow'], how: ['အနောက်ဘက်ကမ်းစပ် လမ်းဆုံးမှာ လှေသမားတွေ ထားခဲ့တယ်။ နေ့ခင်း ရှာပါ', 'Boatmen left one at the end of the west lane, by the river. Search by day'] },
+  sling: { name: ['လေးခွ', 'Slingshot'], use: ['R · အဝေးက ပစ်လှဲ', 'R: knocks one down from afar'], how: ['ကိုကျော်ဆီ သွားသင်ပါ (နေ့ခင်း)', 'Have Ko Kyaw teach you, by day'] },
+  net: { name: ['ပိုက်ကွန်', 'Fishing net'], use: ['Q · အရှေ့က အုပ်လိုက် ဖမ်း', 'Q: pins everyone in front of you'], how: ['ရွာဟောင်းနား မြစ်ကမ်းမှာ လှန်းထားတယ်။ နေ့ခင်း ရှာပါ', 'Hung out to dry on the bank by the old village. Search by day'] },
+  armour: { name: ['ဝါးချပ်ဝတ်', 'Bamboo armour'], use: ['ညတိုင်း ပထမဆုံး အဖမ်းခံရတာကို ကာပေး', 'Turns aside the first grab of every night'], how: ['ဝါး ၃ စည်း ခုတ်ပြီး ကိုထွန်းလင်းဆီ ယူသွားပါ', 'Cut three bundles of bamboo and take them to Ko Tun Lin'] },
+  sandals: { name: ['သားရေဖိနပ်', 'Leather sandals'], use: ['ပိုမြန်၊ ပြေးရင် အမောသက်သာ', 'You move faster and tire less'], how: ['ဒေါ်နုဆီက ဝယ်ပါ · 1,500 ကျပ်', 'Buy a pair from Daw Nu, 1,500 kyat'] },
+  wind: { name: ['လေစွမ်းအား', 'The power of breath'], use: ['အသက်ရှူ နှစ်ဆနီးပါး ပြန်မြန်', 'Your breath comes back almost twice as fast'], how: ['စေတီမှာ နေ့ခင်း တရားထိုင်ပါ', 'Sit in meditation at the pagoda, by day'] },
+  flare: { name: ['မီးစွမ်းအား', 'The power of fire'], use: ['X · ပတ်ဝန်းကျင်က အားလုံးကို တွန်းလှဲ', 'X: a burst of flame throws down everyone near'], how: [`ညဘက် မျက်လုံးနီနဲ့ ကောက်ရိုးရုပ် ${DOLLS} ရုပ်ကို မီးရှို့ပါ`, `By night, burn the ${DOLLS} red-eyed straw figures`] },
+};
+
+export const ITEM: Record<Item, { name: T2; how: T2 }> = {
+  turmeric: { name: ['နနွင်းတက်', 'Turmeric root'], how: ['ဒေါ်နုဆီက တောင်းပါ (နေ့ခင်း)', 'Ask Daw Nu, by day'] },
+  thread: { name: ['ပရိတ်ချည်ဖြူ', 'Blessed white thread'], how: ['ဒေါ်အေးဆီက တောင်းပါ (နေ့ခင်း)', 'Ask Daw Aye, by day'] },
+  lotus: { name: ['ကြာဖြူ', 'White lotus'], how: ['မန္တလေး ဦးပိန်တံတားက မသက်ထားဆီမှာ (နေ့ခင်း)', 'With Ma Thet Htar at U Bein Bridge in Mandalay, by day'] },
+  beads: { name: ['ဆရာတော်ရဲ့ ပုတီး', 'The Sayadaw’s prayer beads'], how: ['ညဘက် ဦးဖိုးသာ ဆုပ်ကိုင်ထားတယ်။ ရိုက်လှဲပြီး ယူပါ', 'U Phoe Thar clutches them at night. Knock him down and take them'] },
 };
 
 /** What the turned mutter: they are living that night over again. */
@@ -60,6 +92,13 @@ export const GREET: T2[] = [
   ['လက်ကောက်ဝတ်မှာ ပြာရာကြီး။ ဆေးလို့လည်း မရဘူး။ ဘာများပါလိမ့်။', 'There’s a mark like ash on my wrist. It won’t wash off. What could it be?'],
   ['မင်း မျက်နှာ ဖြူဖပ်ဖြူရော်နဲ့။ သရဲတွေ့ထားသလိုပဲ။ ဟားဟား။', 'You’re pale as paper. Anyone would think you’d seen a ghost. Ha!'],
   ['ညက ခွေးတွေ တစ်ကောင်မှ မဟောင်ဘူးနော်။ ထူးဆန်းတယ်။', 'Not one dog barked last night. Strange.'],
+];
+
+/** Those who have been given back remember all of it. */
+export const KNOWS: T2[] = [
+  ['အကုန် မှတ်မိတယ်။ မင်း ငါ့ကို မစွန့်ပစ်ခဲ့ဘူး။', 'I remember all of it. You didn’t give up on me.'],
+  ['ညဘက် အပြင်ထွက်ရဲပြီ။ မင်း လိုရင် ခေါ်လိုက်။', 'I dare go out at night again. Call me when you need me.'],
+  ['သူမဆီ သွားမယ့်ည ငါလည်း လိုက်မယ်။', 'The night you go to face her, I’m coming too.'],
 ];
 
 // ---------------------------------------------------------------------------
@@ -110,98 +149,121 @@ function phoeMorning(c: Talker): TalkLine {
     [PHOE, '“…ဒါဆို ပြန်ရောက်လာပြီပေါ့။ မြမှိုင်း… မဟုတ်ဘူး၊ နာမည် မခေါ်ရဘူး။ ဆေးဆရာမ တစ်ယောက်ပါ။”', '“…So she has come back. Mya… no, we don’t say the name. A healer. She was a healer.”'],
     [PHOE, '“ဖျားနာရောဂါနဲ့ ဆယ့်တစ်ယောက် သေတဲ့နှစ်က လူတွေက သူ့ကို စုန်းမလို့ စွပ်စွဲကြတယ်။ သူ ရွာက ထွက်သွားတယ်။ ဒါပဲ။”', '“The year the fever took eleven of us, people called her a witch. She left the village. That is all.”'],
     [YOU, 'သူ မင်းမျက်လုံးကို မကြည့်ဘူး။', 'He does not look you in the eye.'],
-    [PHOE, '“သူ့အိမ်ဟောင်းက ရွာတောင်ဘက်အစွန်မှာ။ သွားချင်ရင် နေ့ခင်းသွား။”', '“What’s left of her house is at the south end of the village. If you must go, go by daylight.”'],
+    [PHOE, '“ဒီည ပြန်ဖြစ်ဦးမှာပဲ။ မီးတုတ်တစ်ချောင်းနဲ့ မလောက်ဘူး။ နေ့ခင်းမှာ ငါတို့ လူကောင်းတွေ။ လက်နက်ရှာ၊ အကာအကွယ်ရှာ။ ရွာထဲကလူတွေ ကူပေးလိမ့်မယ်။”', '“It will happen again tonight, and a torch is not enough. By day we are ourselves. Find weapons, find something to protect you. People here will help.”'],
+  ], () => c.go('arms'));
+}
+
+/** Once armed: where the Sayadaw went. */
+function phoeMonk(c: Talker): TalkLine {
+  return tell([
+    [PHOE, 'သူ မင်းလက်ထဲက ပစ္စည်းတွေကို ကြည့်ပြီး ခေါင်းညိတ်တယ်။ “မင်း အဆင်သင့် ဖြစ်နေပြီ။”', 'He looks over what you carry and nods. “You are ready now.”'],
+    [PHOE, '“ဆရာတော် ဦးဝိမလ လပြည့်ပွဲညကတည်းက ပျောက်နေတယ်။ သူ့ကို မေတ္တာနဲ့ ဖျောင်းဖျမယ်ဆိုပြီး မီးလောင်အိမ်ဘက် ကြွသွားတာ။”', '“The Sayadaw has been missing since the feast. He went to the burnt house, to reason with her in loving-kindness.”'],
+    [PHOE, '“ဒီကျိန်စာကို ရိုက်လို့ မပြေဘူး။ ပြေအောင်လုပ်နိုင်တာ သူတစ်ပါးပဲ။ ရွာတောင်ဘက်အစွန်မှာ သွားရှာပေးပါ။”', '“You cannot beat this curse out of anyone. If anybody can undo it, he can. Look for him at the south end of the village.”'],
   ], () => c.go('hut'));
 }
 
 export const searchHut = (c: Talker) => tell([
   [YOU, 'မီးလောင်တိုင်တွေ။ “ထွက်သွားတယ်” ဆိုတဲ့အိမ်က အပြင်ကနေ တံခါးကန့်လန့်ထိုးပြီး မီးရှို့ခံထားရတာ။', 'Burnt posts. The house she “left” was barred from the outside, and set on fire.'],
-  [YOU, 'ပြာအောက်မှာ ကလေးလက်ကောက် ငွေကွင်းသေးသေးတစ်ကွင်း။ ပြီးတော့ အနားတွေမီးစားထားတဲ့ ဆေးကျမ်းတစ်အုပ်။', 'Under the ash lies a child’s silver bangle, and a book of remedies with scorched edges.'],
-  ['ဆေးကျမ်း · The book of remedies', '“ကျိန်စာဆိုတာ ကြိုးသုံးပင်နဲ့ ချည်ထားတာ။ ရေနဲ့ ချည်တယ်။ ကောက်ရိုးနဲ့ ချည်တယ်။ သွေးနဲ့ ချည်တယ်။ သုံးပင်လုံး ပြေမှ အမည်ကို ခေါ်လို့ရတယ်။”', '“A curse is tied with three cords: with water, with straw and with blood. Only when all three are loosed can it be called by its name.”'],
-  ['ရေကြိုး · Water', '“ညစ်တဲ့ရေကို ကုရန် — မီး ချန်ထားခဲ့တာ အရင်။ မြေ ဝှက်ထားတာ ဒုတိယ။ ထန်း ငိုတဲ့မျက်ရည် နောက်ဆုံး။”', '“To heal fouled water: first what the fire leaves behind, second what the earth hides, and last the tears the palm tree weeps.”'],
-  ['ကောက်ရိုးကြိုး · Straw', '“ကောက်ရိုးရုပ် ငါးရုပ်၊ ရွာကို ဝိုင်းထားတယ်။ နေ့ခင်း မမြင်ရ။ ညမှာ မျက်လုံးနီနဲ့ နိုးတယ်။ မီးနဲ့ပဲ ပြေတယ်။”', '“Five straw figures stand round the village. By day they cannot be seen; by night they wake with red eyes. Only fire undoes them.”'],
-  ['သွေးကြိုး · Blood', 'ဒီစာမျက်နှာမှာ လက်ရေးတစ်ကြောင်းတည်း — “သမီးလေး သက်ထား၊ ခုနစ်နှစ်ပြည့်။”\n“ကလေး” အကြောင်း ဦးဖိုးသာ မပြောခဲ့ဘူး။ ညဘက်ကျရင် သူတို့ ဖုံးထားတာတွေ ထွက်လာတတ်တယ်။', 'On this page there is one handwritten line: “My little Thet Htar, seven today.”\nU Phoe Thar never mentioned a child. But at night they say what they hide by day.'],
-], () => { c.s.nights = Math.max(1, c.s.nights); c.toast(['ဆေးကျမ်းနဲ့ ငွေလက်ကောက် ရပြီ', 'You have the book and the bangle']); c.go('ways'); });
-
-// ---------------------------------------------------------------------------
-// Blood
+  [YOU, 'ပြာထဲမှာ သင်္ကန်းဝတ် ကိုယ်တော်တစ်ပါး မျက်စိမှိတ် ထိုင်နေတယ်။ ချည်နီတွေက သူ့ကို တိုင်နဲ့ ရစ်ပတ်ထားတယ်။', 'Among the ashes a monk sits with his eyes closed. Red thread binds him to a post.'],
+  [MONK, '“…မင်း မကြောက်ဘူးလား ဒကာလေး။ ဒီချည်ကို လက်နဲ့ ဖြေလို့ မရဘူး။ ပစ္စည်းလေးမျိုး လိုတယ်။”', '“…Are you not afraid, child? No hand can untie this thread. It takes four things.”'],
+  [MONK, '“အဆိပ်ဖြေဖို့ နနွင်း။ ချည်နီကို လဲဖို့ ပရိတ်ချည်ဖြူ။ စိတ်ငြိမ်ဖို့ ကြာဖြူ။ ပြီးတော့ ငါ့ပုတီး… အဲဒါကို ဖိုးသာ ယူသွားတယ်။ ညဘက် သူ ဆုပ်ကိုင်ထားတတ်တယ်။”', '“Turmeric against the poison. Blessed white thread in place of the red. A white lotus for a quiet mind. And my beads… Phoe Thar took those. At night he holds them tight.”'],
+  [YOU, 'ပြာအောက်မှာ ကလေးလက်ကောက် ငွေကွင်းသေးသေးတစ်ကွင်း တွေ့တယ်။ “သက်ထား” လို့ ထွင်းထားတယ်။', 'Under the ash you find a child’s silver bangle. A name is cut into it: Thet Htar.'],
+], () => { c.toast(['ငွေလက်ကောက်လေး ရပြီ', 'You have the little silver bangle']); c.go('rescue'); });
 
 /** The elder, thrown down at night, says what he has never said. */
 export const listen = (c: Talker) => tell([
-  [PHOE, '“…တံခါးကို… ငါ… ငါ ကန့်လန့်ထိုးခဲ့တာ…”', '“…The door… it was me… I barred the door…”'],
-  [PHOE, '“…ပြီးမှ ပြန်ဝင်တယ်… ကလေးကိုပဲ မိတယ်… မိခင်ကို မမိလိုက်ဘူး…”', '“…Then I went back in… I reached the child… I never reached her mother…”'],
-  [PHOE, '“…မန္တလေး… ဘုန်းကြီးကျောင်း… အခု ဦးပိန်တံတားမှာ… ဘယ်သူ့ကိုမှ မပြောရဲဘူး… သုံးဆယ်နှစ်…”', '“…Mandalay… the monastery… she is at U Bein Bridge now… I never dared tell a soul… thirty years…”'],
-], () => { c.s.blood = 'daughter'; c.s.follow = 'blood'; c.chime(); c.keep(); });
+  [PHOE, 'သူ့လက်ထဲက ပုတီးကို ဖြုတ်ယူလိုက်တယ်။ “…တံခါးကို… ငါ… ငါ ကန့်လန့်ထိုးခဲ့တာ…”', 'You work the beads out of his fingers. “…The door… it was me… I barred the door…”'],
+  [PHOE, '“…ပြီးမှ ပြန်ဝင်တယ်… ကလေးကိုပဲ မိတယ်… မိခင်ကို မမိလိုက်ဘူး… ဘယ်သူ့ကိုမှ မပြောရဲဘူး… သုံးဆယ်နှစ်…”', '“…Then I went back in… I reached the child… I never reached her mother… I never dared tell a soul… thirty years…”'],
+], () => c.take('beads'));
 
-/** The next day, faced with what he said. */
+/** All four things in hand. */
+export const release = (c: Talker) => tell([
+  [YOU, 'နနွင်းရည် ဖျန်းတယ်။ ချည်နီတွေ မည်းပြီး ကြွေကျတယ်။ ချည်ဖြူကို လက်ကောက်ဝတ်မှာ ချည်ပေးပြီး ကြာဖြူနဲ့ ပုတီးကို ကပ်လှူတယ်။', 'You sprinkle the turmeric water. The red threads blacken and fall. You tie the white thread at his wrist, and offer the lotus and the beads.'],
+  [MONK, 'မျက်စိဖွင့်လာတယ်။ “သာဓု… သာဓု… သာဓု။ မင်း သူတို့ကို ရိုက်ခဲ့တာ မုန်းလို့ မဟုတ်ဘူး။ ဒါကြောင့် ဒီအစွမ်းကို မင်း ကိုင်နိုင်မယ်။”', 'He opens his eyes. “Well done… well done… well done. You never struck them out of hate. So you can carry this.”'],
+  [MONK, 'သူ့လက်ဖဝါးက ရွှေရောင်အလင်း မင်းလက်ထဲ ကူးလာတယ်။ “မေတ္တာစွမ်းအား။ ဒီအလင်းနဲ့ ထိရင် သူတို့ကိုယ် သူတို့ ပြန်ဖြစ်မယ်။ ပြန်လည်း မပြောင်းတော့ဘူး။”', 'A golden light passes from his palm into yours. “The power of loving-kindness. Whoever this light touches is themselves again, and will not turn back.”'],
+  [MONK, '“ရွာမှာရော မြို့မှာရော တစ်ယောက်မကျန် ပြန်ခေါ်ပါ။ အားလုံး ပြန်ရောက်မှ သူမကို ရင်ဆိုင်နိုင်မယ်။ တစ်ယောက်တည်းတော့ မရဘူး။”', '“In the village and in the town, bring back every one of them. Only when all are here can she be faced. Nobody can do it alone.”'],
+], () => { c.toast(['မေတ္တာစွမ်းအား ရပြီ · အလင်းရှိတုန်း ရိုက်ရင် လူပြန်ဖြစ်မယ်', 'You have the power of loving-kindness. While the light lasts, a blow turns them human']); c.go('heal'); });
+
+/** What the newly woken say. */
+export const THANKS: T2[] = [
+  ['ငါ… ငါ ဘယ်ရောက်နေတာလဲ…', 'I… where am I…?'],
+  ['အိပ်မက်ဆိုးကြီး မက်နေတာ… ကျေးဇူးပဲ', 'Such a long nightmare… thank you'],
+  ['လက်က အမည်းကွင်း ပျောက်သွားပြီ!', 'The black ring on my wrist is gone!'],
+  ['မင်း ငါ့ကို ပြန်ခေါ်လာတာ… မမေ့ဘူး', 'You brought me back… I won’t forget it'],
+];
+
+/** U Phoe Thar, himself again, before the last night. */
 function phoeFaced(c: Talker): TalkLine {
-  const no = (my: string, en: string) => () => tell([[PHOE, my, en]], () => {});
-  const known = c.s.blood !== 'daughter';
+  const [a, b] = [c.tally('thazin'), c.tally('mandalay')];
   return tell([
-    [YOU, '“ခင်ဗျား တံခါးကို ကန့်လန့်ထိုးခဲ့တယ်။ ကလေးကို ခင်ဗျား ကယ်ခဲ့တယ်။”', '“You barred the door. And you carried the child out.”'],
-    [PHOE, 'သူ အကြာကြီး တိတ်နေတယ်။ “…မင်း ဘယ်လိုသိလဲ။”', 'He is silent for a long time. “…How do you know that?”'],
+    [PHOE, `“အားလုံး ပြန်ရောက်ပြီ။ ရွာက ${a[1]} ယောက်၊ မြို့က ${b[1]} ယောက်။ တစ်ယောက်မှ မကျန်ဘူး။”`, `“They are all back. ${a[1]} in the village, ${b[1]} in the town. Not one missing.”`],
+    [PHOE, '“ဒီည တစ်ရွာလုံး မီးတုတ်ကိုင်ပြီး မီးလောင်အိမ်ကို လိုက်ခဲ့မယ်။ …မသွားခင် ပြောစရာ ရှိသေးလား။”', '“Tonight the whole village will take torches and come with you to the burnt house. …Is there anything you want to say first?”'],
   ], [
-    { my: '“ခင်ဗျားက လူသတ်သမားပဲ။”', en: '“You are a murderer.”', pick: no('“ဟုတ်တယ်။ ဒါကြောင့် ဘယ်တော့မှ မပြောနိုင်တာ။” သူ မျက်နှာလွှဲသွားတယ်။', '“Yes. That is why I can never say it.” He turns away.') },
-    { my: '“မပြောရင် တစ်ရွာလုံး သေမယ်။”', en: '“If you stay silent, the whole village dies.”', pick: no('“ပြောလည်း သေမှာပဲ။ ငါ့ကို လွှတ်ထားပါ။”', '“Speak or not, we die. Leave me be.”') },
-    { my: '“သက်ထား အသက်ရှင်နေတယ်။ သူ့အမေအကြောင်း သိချင်နေတယ်။”', en: '“Thet Htar is alive. She wants to know about her mother.”', disabled: !known, note: known ? undefined : 'သူ့ကို အရင်တွေ့ရမယ် · you must meet her first', pick: () => tell([
-      [PHOE, 'သူ့မျက်ရည်တွေ မုတ်ဆိတ်ဖြူပေါ် ကျလာတယ်။\n“…ရှင်နေတယ်။ ကောင်းကောင်း ကြီးလာတယ်လား။”', 'Tears run down into his white beard.\n“…Alive. And did she grow up well?”'],
-      [PHOE, '“သုံးဆယ်နှစ် ငါ ထမ်းလာတာ လုံလောက်ပြီ။ အဲဒီည ရှိခဲ့တဲ့လူတိုင်းကို ငါ ပြောမယ်။ သူ့အိမ်ဟောင်းရှေ့မှာ ငါတို့ ဒူးထောက်မယ်။”', '“Thirty years is long enough to carry it. I will tell everyone who was there that night. We will kneel in front of her house.”'],
-    ], () => { c.s.truth = true; c.toast(['ရွာက အမှန်ကို ဝန်ခံတော့မယ်', 'The village will own the truth']); c.chime(); c.keep(); }) },
-    { my: 'ဘာမှ မပြောတော့ဘူး', en: 'Say nothing more', pick: () => null },
+    { my: '“ခင်ဗျား တံခါးကို ကန့်လန့်ထိုးခဲ့တာ ပြောပြပါ။ သက်ထား အသက်ရှင်နေတယ်။”', en: '“Tell them you barred the door. Thet Htar is alive.”', pick: () => tell([
+      [PHOE, 'သူ့မျက်ရည်တွေ မုတ်ဆိတ်ဖြူပေါ် ကျလာတယ်။ “…ရှင်နေတယ်။ ကောင်းကောင်း ကြီးလာတယ်လား။”', 'Tears run down into his white beard. “…Alive. And did she grow up well?”'],
+      [PHOE, '“သုံးဆယ်နှစ် ငါ ထမ်းလာတာ လုံလောက်ပြီ။ ဒီည အားလုံးရှေ့မှာ ငါ ပြောမယ်။”', '“Thirty years is long enough to carry it. Tonight I will say it in front of everyone.”'],
+    ], () => { c.s.truth = true; c.toast(['ရွာက အမှန်ကို ဝန်ခံတော့မယ်', 'The village will own the truth']); c.go('final'); }) },
+    { my: '“ဘာမှ မရှိဘူး။ ညကျရင် တွေ့မယ်။”', en: '“Nothing. See you tonight.”', pick: () => { c.go('final'); return null; } },
   ]);
 }
 
 export function daughter(c: Talker): TalkLine {
   const { s } = c;
-  const bye = { my: 'သွားတော့မယ်။', en: 'Goodbye.', pick: () => null };
   if (s.end) return tell([[THET, '“အမေ့ကို အိပ်မက်မက်တယ်။ ဒီတစ်ခါ သူ ပြုံးနေတယ်။”', '“I dreamed of my mother. This time she was smiling.”']], () => {});
-  if (s.blood === 'listen') return tell([[THET, '“တံတားပေါ် လေတိုက်တာ ကောင်းတယ်နော်။ ရှင် ဘယ်ကလဲ… သဇင်? အဲဒီနာမည် ကြားရင် ကျွန်မ ချမ်းစိမ့်သွားတယ်။ ဘာလို့မှန်း မသိဘူး။”', '“A good wind on the bridge, isn’t it? Where are you from… Thazin? That name always makes me shiver. I never knew why.”']], () => {});
-  if (s.blood === 'daughter') {
-    if (c.day < s.hurt) return tell([[THET, '“ဒီနေ့တော့ မပြောချင်တော့ဘူး။ ကျေးဇူးပြုပြီး သွားပါ။”', '“I don’t want to talk any more today. Please go.”']], () => {});
-    const wrong = (my: string, en: string) => () => { s.hurt = c.day + 1; c.keep(); return tell([[THET, my, en]], () => {}); };
-    return tell([[THET, '“တစ်ခုခု ပြောချင်နေတဲ့ မျက်နှာပဲ။ ပြောပါ။”', '“You have the face of someone with something to say. Say it.”']], [
-      { my: '“မင်းအမေက စုန်းမကြီးပဲ။”', en: '“Your mother is a witch.”', pick: wrong('သူ့မျက်နှာ တင်းသွားတယ်။ “ကျွန်မမှာ အမေ မရှိဘူး။ သွားပါတော့။”', 'Her face closes. “I have no mother. Go away.”') },
-      { my: 'ငွေလက်ကောက်လေးကို ထုတ်ပြတယ်', en: 'Hold out the little silver bangle', pick: () => tell([
-        [THET, 'သူ့အင်္ကျီလက်ကို လှန်လိုက်တယ်။ မီးလောင်ဒဏ်ရာဟောင်းရဲ့ဘေးမှာ တစ်ပုံစံတည်း လက်ကောက်တစ်ကွင်း။', 'She turns back her sleeve. Beside an old burn is another bangle, its twin.'],
-        [THET, '“ဘုန်းကြီးကျောင်းရှေ့မှာ ကျွန်မကို ထားခဲ့တဲ့လူက ငိုနေတာပဲ မှတ်မိတယ်။ အမေ့သီချင်းတစ်ပိုဒ်ရယ်၊ မီးရောင်ရယ်။”', '“I remember that the man who left me at the monastery was crying. That, and one song of my mother’s, and firelight.”'],
-        [THET, '“ကမ်းနားဈေးမှာ ‘သဇင်ရေမန္တန်’ ဆိုပြီး ရေအိုးကြီး သုံးလုံး ရောင်းနေတယ်။ သောက်တဲ့လူတိုင်း ညဘက် တစ်မျိုးဖြစ်ကုန်ပြီ။ အမေ့လက်ရာပဲ။ မန္တလေးပါ ကျတော့မယ်။”', '“They are selling three great jars of ‘Thazin blessed water’ at the riverside market. Everyone who drinks it changes at night. That is her work. Mandalay will fall too.”'],
-        [THET, '“နေ့ခင်းမှာ သာမန်ရေအိုးတွေပဲ။ ညကျမှ အာဏာတံဆိပ် ပေါ်တယ်။ အဲဒီအချိန် ခွဲပေးပါ။ ပြီးရင် ကျွန်မ မကြောက်တော့ဘူး။”', '“By day they are just jars. Her seal only shows at night. Break them then. After that I will not be afraid any more.”'],
-      ], () => { s.blood = 'jars'; s.follow = 'blood'; c.chime(); c.keep(); }) },
-      { my: '“ပိုက်ဆံပေးမယ်။ သဇင်ကို လိုက်ခဲ့ပါ။”', en: '“I’ll pay you. Come to Thazin.”', pick: wrong('“ကျွန်မကို ဘာလို့ထင်နေတာလဲ။ နောက်နေ့မှ လာ။”', '“What do you take me for? Come back another day.”') },
-      bye,
-    ]);
-  }
-  if (s.blood === 'jars') return tell([[THET, `“ရေအိုး ${JARS} လုံးမှာ ${count(s.jars)} လုံး ကွဲပြီးပြီ။ ညကျမှ တံဆိပ်ပေါ်မယ်နော်။”`, `“${count(s.jars)} of the ${JARS} jars broken. Remember, the seal only shows at night.”`]], () => {});
-  if (s.blood === 'return') return tell([
-    [THET, '“မနေ့ညက မြို့က ပထမဆုံးအကြိမ် တိတ်ဆိတ်သွားတယ်။ ရှင်ပဲ မဟုတ်လား။”', '“Last night the town was quiet for the first time. That was you, wasn’t it?”'],
-    [THET, '“အမေ့နာမည်က မြမှိုင်း။ လူတွေက မေ့ပစ်ဖို့ ကြိုးစားကြတဲ့ နာမည်။ သီချင်းကိုလည်း ကျွန်မ သင်ပေးမယ်။”', '“My mother’s name is Mya Hmaing. It is the name they tried to forget. And I will teach you her song.”'],
-    [THET, '“လမင်းရေ ဆင်းခဲ့ပါ၊ သမီးလေး အိပ်ချင်ပြီ… မီးအိမ်လေး မငြိမ်းစေနဲ့၊ အမေ ပြန်လာမယ်…”', '“Come down, moon, my little girl is sleepy… keep the small lamp burning, Mother is coming home…”'],
-  ], () => { s.blood = 'done'; c.toast(['သွေးကြိုး ပြေပြီ · အမည်မှန်နဲ့ သားချော့တေး ရပြီ', 'The cord of blood is loosed: you have her true name and her song']); c.chime(); ripe(c); c.keep(); });
-  return tell([[THET, '“ညသန်းခေါင် သူ့အိမ်ဟောင်းမှာ စောင့်နေလိမ့်မယ်။ သူ့ကို… နာနာကျင်ကျင် မဖြစ်စေပါနဲ့။”', '“She will be waiting at her old house in the dead of night. Please… don’t hurt her more.”']], () => {});
+  if (s.step === 'rescue' && !s.items.lotus) return tell([
+    [THET, '“ကြာဖြူ? ဒီအင်းထဲက မနက်တိုင်း ကျွန်မ ခူးတယ်။ …ရှင့်လက်ထဲက လက်ကောက်လေး၊ ဘယ်က ရတာလဲ။”', '“White lotus? I pick them from this lake every morning. …That little bangle in your hand. Where did you get it?”'],
+    [THET, 'သူ့အင်္ကျီလက်ကို လှန်လိုက်တယ်။ မီးလောင်ဒဏ်ရာဟောင်းရဲ့ဘေးမှာ တစ်ပုံစံတည်း လက်ကောက်တစ်ကွင်း။', 'She turns back her sleeve. Beside an old burn is another bangle, its twin.'],
+    [THET, '“မီးရောင်ရယ်၊ အမေ့သီချင်းရယ်ပဲ မှတ်မိတယ်။ ‘လမင်းရေ ဆင်းခဲ့ပါ၊ သမီးလေး အိပ်ချင်ပြီ…’ သူ့နာမည်က မြမှိုင်းတဲ့။”', '“I remember firelight, and my mother’s song. ‘Come down, moon, my little girl is sleepy…’ Her name was Mya Hmaing.”'],
+    [THET, '“ကြာဖြူ ယူသွားပါ။ ဆရာတော်ကို ကယ်ပေးပါ။”', '“Take the lotus. Save the Sayadaw.”'],
+  ], () => c.take('lotus'));
+  if (s.step === 'heal' && count(s.jars) < JARS) return tell([
+    [THET, '“ကမ်းနားဈေးမှာ ‘သဇင်ရေမန္တန်’ ဆိုတဲ့ ရေအိုးကြီး သုံးလုံး ရှိတယ်။ အဲဒါကို သောက်လို့ မြို့က လူတွေ ဖြစ်ကုန်တာ။”', '“There are three great jars of ‘Thazin blessed water’ at the riverside market. That is what turned the people of the town.”'],
+    [THET, `“ညကျမှ တံဆိပ်ပေါ်တယ်။ အိုးတွေ မခွဲသေးသမျှ မြို့က ဘယ်သူမှ ပြန်မကောင်းနိုင်ဘူး။” (${count(s.jars)}/${JARS})`, `“Her seal only shows at night. Until they are broken, no one in the town can be healed.” (${count(s.jars)}/${JARS})`],
+  ], () => {});
+  if (chapterOf(s.step) >= 4) return tell([[THET, '“အမေ့ကို… နာနာကျင်ကျင် မဖြစ်စေပါနဲ့။”', '“My mother… please don’t hurt her more than you must.”']], () => {});
+  return tell([[THET, '“တံတားပေါ် လေတိုက်တာ ကောင်းတယ်နော်။ ရှင် ဘယ်ကလဲ… သဇင်? အဲဒီနာမည် ကြားရင် ကျွန်မ ချမ်းစိမ့်သွားတယ်။ ဘာလို့မှန်း မသိဘူး။”', '“A good wind on the bridge, isn’t it? Where are you from… Thazin? That name always makes me shiver. I never knew why.”']], () => {});
 }
 
-/** With all three cords loosed, there is only the witch herself. */
-export function ripe(c: Talker) { if (c.s.step === 'ways' && waysDone(c.s) === 3) c.go('midnight'); }
+export function sayadaw(c: Talker): TalkLine {
+  const [a, b] = [c.tally('thazin'), c.tally('mandalay')];
+  if (c.s.end) return tell([[MONK, '“မီးကို မီးနဲ့ ငြိမ်းလို့ မရဘူး။ မင်း ရေနဲ့ ငြိမ်းခဲ့တယ်။”', '“Fire is never put out with fire. You used water.”']], () => {});
+  if (c.s.step === 'heal') return tell([[MONK, `“ရွာ ${a[0]}/${a[1]}၊ မြို့ ${b[0]}/${b[1]}။ အလင်းကုန်ရင် ခဏစောင့်၊ ဒါမှမဟုတ် မီးဝိုင်းထဲ ဝင်နေ။ ပြန်ပြည့်လာမယ်။”`, `“Village ${a[0]} of ${a[1]}, town ${b[0]} of ${b[1]}. When the light runs out, wait a little, or stand inside a ring of lamps. It will come back.”`]], () => {});
+  return tell([[MONK, '“တစ်ယောက်တည်း အားကိုးတာ မဟုတ်ဘဲ၊ တစ်ရွာလုံး တစ်စိတ်တည်း ရပ်တဲ့အခါ အမှောင်က နေရာ မရှိတော့ဘူး။”', '“When a whole village stands with one heart, the dark has nowhere left to stand.”']], () => {});
+}
 
 /** What else can be said to someone by day, by who they are. */
 export function talk(c: Talker, id: string): TalkChoice[] {
   const { s } = c;
   const out: TalkChoice[] = [];
   const add = (my: string, en: string, pick: () => TalkLine | null) => out.push({ my, en, pick });
-  if (id === 'aye' && s.step === 'aye') add('“ညက ပွဲမှာ ဘာဖြစ်သွားတာလဲ။”', '“What happened at the feast last night?”', () => ayeTalk(c));
+  const after = chapterOf(s.step) >= 2 && !s.end;
+  const wants = (i: Item) => s.step === 'rescue' && !s.items[i];
+  if (id === 'aye') {
+    const who = 'ဒေါ်အေး · Daw Aye';
+    if (s.step === 'aye') add('“ညက ပွဲမှာ ဘာဖြစ်သွားတာလဲ။”', '“What happened at the feast last night?”', () => ayeTalk(c));
+    if (wants('thread')) add('“ပရိတ်ချည်ဖြူ ရှိလား။”', '“Do you have any blessed white thread?”', () => tell([[who, '“ဘုရားစင်ပေါ်မှာ ဆရာတော်ကိုယ်တိုင် ရွတ်ပေးထားတဲ့ ချည်ခင် ရှိတယ်။ သူ့အတွက်ဆိုရင် ယူသွားပါ။”', '“There is a skein on my shrine that the Sayadaw blessed himself. If it is for him, take it.”']], () => c.take('thread')));
+  }
   if (id === 'phoe') {
     if (s.step === 'phoe') add('လက်ကောက်ဝတ်က အမည်းကွင်းအကြောင်း မေးမယ်', 'Ask about the black rings', () => phoeWarns(c));
     if (s.step === 'morning') add('“ညက ခင်ဗျား ကျွန်တော့်ကို လိုက်တိုက်ခိုက်တယ်။”', '“Last night you came after me.”', () => phoeMorning(c));
-    if (s.blood !== 'listen' && !s.truth && !s.end) add('တံခါးအကြောင်း မေးမယ်', 'Speak to him about the door', () => phoeFaced(c));
-    if (s.truth && !s.end) add('“အဆင်သင့် ဖြစ်ပြီလား။”', '“Are you ready?”', () => tell([[PHOE, '“ညသန်းခေါင်မှာ ငါတို့ကိုယ် ငါတို့ မထိန်းနိုင်ဘူး။ ဒါပေမဲ့ မင်း သူ့အမည်ကို ခေါ်လိုက်ရင် ငါတို့ ကြားလိမ့်မယ်။”', '“At midnight we are not our own masters. But if you call her by her name, we will hear it.”']], () => {}));
+    if (s.step === 'elder') add('“ကျိန်စာကို ဘယ်လို ဖြေရမလဲ။”', '“How do we end this curse?”', () => phoeMonk(c));
+    if (s.step === 'muster') add('“အားလုံး ပြန်ရောက်ပြီ။ သူမကို သွားတွေ့ကြမယ်။”', '“Everyone is back. Let’s go and face her.”', () => phoeFaced(c));
   }
-  if (s.step === 'ways' && !s.well) {
-    if (id === 'nu' && !s.gifts.turmeric) add('“နနွင်းတက်လေး တစ်တက်လောက် ရမလား။”', '“Could I have a root of turmeric?”', () => tell([['ဒေါ်နု · Daw Nu', '“ယူသွား ယူသွား။ အိမ်နောက်ဖေးမှာ မြေထဲ အများကြီးပဲ။ ဖျားလို့လား။”', '“Take it, take it. The ground behind the house is full of it. Are you ill?”']], () => { s.gifts.turmeric = true; c.toast(['နနွင်းတက် ရပြီ', 'You have turmeric root']); c.chime(); c.keep(); }));
+  if (id === 'nu') {
+    const who = 'ဒေါ်နု · Daw Nu';
+    if (wants('turmeric')) add('“နနွင်းတက်လေး တစ်တက်လောက် ရမလား။”', '“Could I have a root of turmeric?”', () => tell([[who, '“ယူသွား ယူသွား။ အိမ်နောက်ဖေးမှာ မြေထဲ အများကြီးပဲ။ ဖျားလို့လား။”', '“Take it, take it. The ground behind the house is full of it. Are you ill?”']], () => c.take('turmeric')));
+    if (after && !s.finds.sandals) add('သားရေဖိနပ် ဝယ်မယ် · 1,500 ကျပ်', 'Buy the leather sandals · 1,500 kyat', () => {
+      if (!c.pay(1500, FIND.sandals.name)) return tell([[who, '“ပိုက်ဆံ မလောက်သေးဘူး ကလေးရယ်။ စောင့်ထားပေးမယ်။”', '“That’s not quite enough, child. I’ll keep them for you.”']], () => {});
+      return tell([[who, '“ငါ့ယောက်ျား တောင်တက်တုန်းက စီးတာ။ ခြေချော်မှာ မပူနဲ့တော့။”', '“My husband wore these on the mountain. You won’t slip in them.”']], () => c.gain('sandals'));
+    });
   }
-  if (id === 'np1' && (s.step === 'ways' || s.step === 'midnight') && ((!s.well && !s.gifts.palm) || s.toddy < 3)) add('“ထန်းရည် နည်းနည်း ရမလား။”', '“Could I have some toddy?”', () => tell([['ဦးစံမောင် · U San Maung', '“မနက်ကမှ ချတာ။ ယူသွား။ ထန်းရည်သောက်ထားတဲ့လူကို နာနာဘာဝတွေ အနံ့မရဘူးလို့ ငါ့အဖေက ပြောဖူးတယ်။”', '“Tapped this morning. Take it. My father used to say spirits can’t smell a man who has toddy in him.”']], () => {
-    if (!s.well) s.gifts.palm = true;
+  if (id === 'kyaw' && after && !s.finds.sling) add('“လေးခွ ပစ်နည်း သင်ပေးပါ။”', '“Teach me to shoot a slingshot.”', () => tell([['ကိုကျော် · Ko Kyaw', '“ရတယ်။ သရက်သီး သုံးလုံး ထိအောင်ပစ်ပြ။ ထိရင် လေးခွက မင်းအတွက်။”', '“All right. Hit three mangoes for me, and the slingshot is yours.”']], () => c.lesson()));
+  if (id === 'tun' && after && !s.finds.armour) add('“ဝါးချပ်ဝတ် လုပ်ပေးနိုင်မလား။”', '“Could you make me bamboo armour?”', () => (count(s.bamboo) < BAMBOO
+    ? tell([['ကိုထွန်းလင်း · Ko Tun Lin', `“လုပ်တတ်တာပေါ့။ ဝါး ${BAMBOO} စည်း လိုတယ်။ အရှေ့တန်း လမ်းဆုံးတွေမှာ ပေါက်တယ်။” (${count(s.bamboo)}/${BAMBOO})`, `“I know how. I need ${BAMBOO} bundles of bamboo. It grows where the lanes end, on the east side.” (${count(s.bamboo)}/${BAMBOO})`]], () => { s.follow = 'armour'; c.keep(); })
+    : tell([['ကိုထွန်းလင်း · Ko Tun Lin', '“ကောင်းတဲ့ ဝါးတွေပဲ။” ခဏအတွင်း ရင်အုပ်တစ်ခု ယက်ပေးလိုက်တယ်။ “ဘာကို ကာမလို့လဲတော့ မမေးတော့ဘူး။”', '“Good bamboo.” Before long he has woven a breastplate. “I won’t ask what it’s for.”']], () => c.gain('armour'))));
+  if (id === 'np1' && after && s.toddy < 3) add('“ထန်းရည် နည်းနည်း ရမလား။”', '“Could I have some toddy?”', () => tell([['ဦးစံမောင် · U San Maung', '“မနက်ကမှ ချတာ။ ယူသွား။ ထန်းရည်သောက်ထားတဲ့လူကို နာနာဘာဝတွေ အနံ့မရဘူးလို့ ငါ့အဖေက ပြောဖူးတယ်။”', '“Tapped this morning. Take it. My father used to say spirits can’t smell a man who has toddy in him.”']], () => {
     s.toddy = 3;
-    c.toast(['ထန်းရည် ရပြီ · C နဲ့ သောက်', 'You have toddy. Press C to drink a cup']);
+    c.toast(['ထန်းရည် ရပြီ · ညဘက် C နဲ့ သောက်', 'You have toddy. Press C at night to drink a cup']);
     c.chime();
     c.keep();
   }));
@@ -211,6 +273,7 @@ export function talk(c: Talker, id: string): TalkChoice[] {
 export function greeting(c: Talker, id: string): T2 | null {
   if (c.s.end) return ['ညက အိပ်မက်မမက်ဘဲ အိပ်ပျော်သွားတယ်။ ကျေးဇူးတင်တယ်။', 'I slept without a single dream. Thank you.'];
   if (c.s.step === 'wake' || c.s.step === 'aye') return null;
+  if (c.s.healed.includes(id)) return KNOWS[(id.length + id.charCodeAt(id.length - 1) + c.day) % KNOWS.length];
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return GREET[(h + c.day) % GREET.length];
@@ -220,15 +283,21 @@ export function greeting(c: Talker, id: string): T2 | null {
 // Midnight
 
 export const facingHer = (then: () => void) => tell([
-  [WITCH, 'ပြာတွေထဲက မတ်တတ်ရပ်လာတယ်။ “ငါ့အိမ်ကို လာပြန်ပြီ။ မီးတုတ်နဲ့ပဲ။ သူတို့လိုပဲ။”', 'She rises out of the ash. “Here you come to my house. With fire in your hand. Just like them.”'],
-  [YOU, '“မီးရှို့ဖို့ မဟုတ်ဘူး။ မီးထွန်းဖို့။”', '“Not to burn it. To light the way.”'],
-  [WITCH, '“ဒါဆို ထွန်းစမ်း။ မီးဖိုသုံးဖို တစ်ပြိုင်တည်း လင်းအောင် ထွန်းနိုင်ရင် ငါ နားထောင်မယ်။ …ထကြ! နင်တို့ရဲ့ ညပဲ!”', '“Then light it. If you can keep three hearths burning together, I will listen. …Rise! This is your night!”'],
+  [WITCH, 'ပြာတွေထဲက မတ်တတ်ရပ်လာတယ်။ “မီးတုတ်တွေနဲ့ တစ်ရွာလုံး လာကြပြန်ပြီ။ ဟိုညကလိုပဲ။”', 'She rises out of the ash. “The whole village, with torches. Just like that night.”'],
+  [YOU, '“ဒီတစ်ခါ မီးရှို့ဖို့ မဟုတ်ဘူး။”', '“This time it is not to burn anything.”'],
+  [WITCH, '“ဒါဆို နင်တို့ချင်းပဲ ပြန်ကိုက်ကြ!”', '“Then tear at each other instead!”'],
 ], then);
+
+/** What she cries as the fight turns. */
+export const DUEL: [string, string, string][] = [
+  [WITCH, '“နင်တို့ထဲက ဘယ်နှစ်ယောက်က တကယ် မကြောက်တာလဲ!”', '“How many of you are truly unafraid?”'],
+  [WITCH, '“ဘာလို့ ပြန်ထနိုင်ကြတာလဲ… ဘာလို့ မပြေးကြတာလဲ!”', '“Why do you keep getting up… why don’t you run?”'],
+];
 
 export function judgement(c: Talker): TalkLine {
   const { s } = c;
   return tell([
-    [WITCH, 'မီးဖိုသုံးဖို လင်းလာတယ်။ ရွာသားတွေ ရပ်သွားတယ်။ စုန်းမကြီးရဲ့ မျက်နှာမှာ မီးလောင်ဒဏ်ရာတွေကို ပထမဆုံးအကြိမ် မြင်ရတယ်။', 'The three hearths burn. The villagers stop where they stand. For the first time you see the burns on her face.'],
+    [WITCH, 'သူမ ဒူးထောက်ကျသွားတယ်။ ရွာသားတွေ မီးတုတ်တွေကို အောက်ချလိုက်တယ်။ စုန်းမကြီးရဲ့ မျက်နှာမှာ မီးလောင်ဒဏ်ရာတွေကို ပထမဆုံးအကြိမ် မြင်ရတယ်။', 'She falls to her knees. The villagers lower their torches. For the first time you see the burns on her face.'],
     [YOU, '“မြမှိုင်း။”', '“Mya Hmaing.”'],
     [WITCH, '“…သုံးဆယ်နှစ် ဘယ်သူမှ မခေါ်တဲ့ နာမည်။ ပြော။ ဘာလိုချင်လဲ။”', '“…No one has called that name in thirty years. Speak. What do you want?”'],
   ], [
@@ -264,8 +333,23 @@ export const ENDINGS: Record<Ending, { title: T2; text: T2 }> = {
 // ---------------------------------------------------------------------------
 // What to do next, in one line
 
-export function goal(s: CurseState, night: boolean): T2 {
+const AWAIT: T2 = ['စေတီမှာ ဆီမီးတွေ ထွန်းပြီး မိုးလင်းအောင် စောင့်ပါ', 'Light the lamps at the pagoda and wait for daylight'];
+
+/** What there is still to look for in this chapter, in the order to look. */
+export const wanted = (s: CurseState): (Find | Item)[] => (s.step === 'rescue' ? (['thread', 'turmeric', 'lotus', 'beads'] as Item[]).filter((i) => !s.items[i])
+  : chapterOf(s.step) >= 2 && !s.end ? (['staff', 'sling', 'armour', 'net', 'sandals', 'wind', 'flare'] as Find[]).filter((f) => !s.finds[f]) : []);
+export const about = (id: Find | Item) => (id in FIND ? FIND[id as Find] : ITEM[id as Item]);
+/** The one the Activities card is on: the player's pick, or the first that can be done at this hour. */
+export function following(s: CurseState, night: boolean) {
+  const open = wanted(s);
+  const dark = (f: string) => f === 'flare' || f === 'beads';
+  return open.find((f) => f === s.follow) ?? open.find((f) => dark(f) === night) ?? null;
+}
+
+export function goal(c: Pick<Talker, 's' | 'tally'>, night: boolean): T2 {
+  const { s } = c;
   if (s.end) return ['ရွာက လွတ်မြောက်ပြီ။ လွတ်လွတ်လပ်လပ် နေပါ။', 'The village is free. Go where you like.'];
+  const look = () => { const f = following(s, night); return f && (f in FIND || s.step === 'rescue') ? f : null; };
   switch (s.step) {
     case 'wake': return ['ကမ်းစပ်မှာ နိုးလာတယ်', 'You wake on the river bank'];
     case 'aye': return night ? AWAIT : ['လက်ဖက်ရည်ဆိုင်က ဒေါ်အေးကို မေးပါ', 'Ask Daw Aye at the tea stall'];
@@ -274,32 +358,25 @@ export function goal(s: CurseState, night: boolean): T2 {
     case 'dusk': return ['နေမဝင်ခင် စေတီကို သွားပါ', 'Be at the pagoda before the sun sets'];
     case 'lamps': return [`စေတီပတ်လည် ဆီမီးတွေ ထွန်းပါ · ${count(s.lamps)}/4`, `Light the lamps round the pagoda · ${count(s.lamps)}/4`];
     case 'morning': return night ? ['မိုးလင်းအထိ အသက်ရှင်အောင် နေပါ (မီးဝိုင်းထဲ သူတို့ မဝင်နိုင်)', 'Stay alive until dawn. They cannot enter the ring of lamps'] : ['ညကအကြောင်း ဦးဖိုးသာကို ပြောပါ', 'Tell U Phoe Thar about last night'];
-    case 'hut': return ['ရွာတောင်ဘက်အစွန်က မီးလောင်အိမ်ကို ရှာပါ', 'Search the burnt house at the south end'];
-    case 'midnight': return night ? ['မီးလောင်အိမ်မှာ စုန်းမကြီးနဲ့ ရင်ဆိုင်ပါ (၂၁:၀၀–၀၄:၀၀)', 'Face the witch at the burnt house (21:00–04:00)'] : ['ကြိုးသုံးပင်လုံး ပြေပြီ။ ညကျရင် မီးလောင်အိမ်ကို သွားပါ', 'All three cords are loosed. Go to the burnt house after dark'];
-    case 'ways': return way(s, night);
+    case 'arms': case 'rescue': {
+      const f = look();
+      const n: T2 = s.step === 'arms' ? [`လက်နက် ${have(s.finds)}/${ARMED}`, `Armed ${have(s.finds)}/${ARMED}`] : [`ပစ္စည်း ${have(s.items)}/4`, `Gathered ${have(s.items)}/4`];
+      if (!f && s.step === 'rescue' && have(s.items) === 4) return ['မီးလောင်အိမ်က ဆရာတော်ကို သွားကယ်ပါ', 'Go and free the Sayadaw at the burnt house'];
+      if (!f) return night ? [`${n[0]} · မိုးလင်းအောင် နားပါ`, `${n[1]} · Rest until daylight`] : [`${n[0]} · ညကျမှ ဆက်လုပ်ရမယ်`, `${n[1]} · The rest must wait for night`];
+      return [`${n[0]} · ${about(f).name[0]} — ${about(f).how[0]}`, `${n[1]} · ${about(f).name[1]}: ${about(f).how[1]}`];
+    }
+    case 'elder': return night ? ['မနက်ကျရင် ဦးဖိုးသာနဲ့ စကားပြောပါ', 'Speak with U Phoe Thar in the morning'] : ['ကျိန်စာအကြောင်း ဦးဖိုးသာကို မေးပါ', 'Ask U Phoe Thar how to end the curse'];
+    case 'hut': return ['ရွာတောင်ဘက်အစွန်က မီးလောင်အိမ်မှာ ဆရာတော်ကို ရှာပါ', 'Look for the Sayadaw at the burnt house, at the south end'];
+    case 'heal': {
+      const [a, b] = [c.tally('thazin'), c.tally('mandalay')];
+      const n: T2 = [`ရွာ ${a[0]}/${a[1]} · မြို့ ${b[0]}/${b[1]}`, `Village ${a[0]}/${a[1]} · Town ${b[0]}/${b[1]}`];
+      if (!night) return [`${n[0]} · ညကျရင် မေတ္တာအလင်းနဲ့ ရိုက်ပြီး လူပြန်ဖြစ်စေပါ`, `${n[1]} · After dark, strike them with the light and bring them back`];
+      if (a[0] < a[1]) return [`${n[0]} · အလင်းရှိတုန်း ရိုက်ပါ`, `${n[1]} · Strike while you have the light`];
+      if (count(s.jars) < JARS) return [`${n[0]} · မန္တလေး ကမ်းနားဈေးက ရေအိုးတွေ ခွဲပါ ${count(s.jars)}/${JARS}`, `${n[1]} · Break the jars at Mandalay’s riverside market ${count(s.jars)}/${JARS}`];
+      return [`${n[0]} · မန္တလေးက လူတွေကို ပြန်ခေါ်ပါ`, `${n[1]} · Bring back the people of Mandalay`];
+    }
+    case 'muster': return ['အားလုံး ပြန်ရောက်ပြီ။ ဦးဖိုးသာနဲ့ စကားပြောပါ (နေ့ခင်း)', 'Everyone is back. Speak with U Phoe Thar, by day'];
+    case 'final': return night ? ['မီးလောင်အိမ်မှာ တစ်ရွာလုံးနဲ့ စုန်းမကြီးကို ရင်ဆိုင်ပါ', 'Face the witch at the burnt house, with the whole village'] : ['ညကျရင် မီးလောင်အိမ်မှာ တစ်ရွာလုံး စောင့်နေမယ် (၂၀:၀၀ နောက်)', 'After dark, the whole village will be waiting at the burnt house (after 20:00)'];
     default: return ['', ''];
   }
 }
-const AWAIT: T2 = ['စေတီမှာ ဆီမီးတွေ ထွန်းပြီး မိုးလင်းအောင် စောင့်ပါ', 'Light the lamps at the pagoda and wait for daylight'];
-
-function way(s: CurseState, night: boolean): T2 {
-  if (s.follow === 'water' && !s.well) {
-    const need = POUR.filter((g) => !s.gifts[g] && !s.poured.includes(g));
-    if (need.length) return [`ရေတွင်းအတွက် ရှာပါ — ${need.map((g) => GIFT[g][0]).join('၊ ')}`, `For the well, find: ${need.map((g) => GIFT[g][1]).join(', ')}`];
-    return ['ရေတွင်းထဲ အစဉ်အတိုင်း ထည့်ပါ (J နဲ့ ကျမ်းကို ပြန်ဖတ်)', 'Put them into the well in the right order (J to read the book again)'];
-  }
-  if (s.follow === 'straw' && !strawDone(s)) return night ? [`မျက်လုံးနီနဲ့ ကောက်ရိုးရုပ်တွေကို မီးရှို့ပါ · ${count(s.dolls)}/${DOLLS}`, `Burn the red-eyed straw figures · ${count(s.dolls)}/${DOLLS}`] : [`ကောက်ရိုးရုပ်တွေက ညမှ ပေါ်တယ် · ${count(s.dolls)}/${DOLLS}`, `The straw figures only show at night · ${count(s.dolls)}/${DOLLS}`];
-  switch (s.blood) {
-    case 'listen': return night ? ['zombie ဖြစ်နေတဲ့ ဦးဖိုးသာကို ရိုက်လှဲပြီး သူပြောတာ နားထောင်ပါ', 'Knock down U Phoe Thar while he is turned, and listen to him'] : ['ညကျမှ ဦးဖိုးသာ အမှန်ပြောလိမ့်မယ်', 'U Phoe Thar will only say it at night'];
-    case 'daughter': return ['မန္တလေး ဦးပိန်တံတားမှာ မသက်ထားကို ရှာပါ (နေ့ခင်း)', 'Find Ma Thet Htar at U Bein Bridge in Mandalay, by day'];
-    case 'jars': return [`ညဘက် ကမ်းနားဈေးက ရေအိုးတွေကို ခွဲပါ · ${count(s.jars)}/${JARS}`, `Break the jars at Mandalay’s riverside market, at night · ${count(s.jars)}/${JARS}`];
-    case 'return': return ['မသက်ထားဆီ ပြန်သွားပါ (နေ့ခင်း)', 'Go back to Ma Thet Htar, by day'];
-    default: return ['ကျန်တဲ့ကြိုးကို ရွေးပါ (J)', 'Choose one of the cords that are left (J)'];
-  }
-}
-
-export const waysText = (s: CurseState): { id: 'water' | 'straw' | 'blood'; title: T2; text: T2; done: boolean }[] => [
-  { id: 'blood', title: ['သွေးကြိုး', 'The cord of blood'], text: way({ ...s, follow: 'blood' }, true), done: s.blood === 'done' },
-  { id: 'straw', title: ['ကောက်ရိုးကြိုး', 'The cord of straw'], text: [`ရုပ် ${count(s.dolls)}/${DOLLS} · ပြေရင် သူတို့ မင်းကို သိပ်မကြားတော့ဘူး`, `${count(s.dolls)} of ${DOLLS} burned. Once loosed, they no longer hear you so well`], done: all(s.dolls, DOLLS) },
-  { id: 'water', title: ['ရေကြိုး', 'The cord of water'], text: ['မီး ချန်ထားခဲ့တာ အရင်၊ မြေ ဝှက်ထားတာ ဒုတိယ၊ ထန်း ငိုတဲ့မျက်ရည် နောက်ဆုံး · ပြေရင် သူတို့ နှေးသွားမယ်', 'First what the fire leaves, then what the earth hides, last the tears of the palm. Once loosed, they grow slower and fewer'], done: s.well },
-];
