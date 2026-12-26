@@ -18,6 +18,9 @@ import { ChapterScene } from '../thazin/farm/fieldscene';
 import { FarmScene } from '../thazin/farm/scene';
 import type { Surface } from '../thazin/terrain';
 import type { Avatar } from '../thazin/avatar';
+import { buildNightStreet, STREET, type NightStreet } from '../farmlife/street';
+import { STALL as TODDY } from '../farmlife/places';
+import { mood } from '../mood/slot';
 import { buildLandmarks } from '../mandalay';
 import { HILL_ROAD, hillHeight, kept, lineGap, PALACE, STAIR, SUMMIT } from '../mandalay/places';
 import {
@@ -41,7 +44,7 @@ function rng(seed: number) {
 const mat = (color: string, roughness = 0.85, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -52,7 +55,7 @@ function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D)
   return t;
 }
 
-const FONT = "system-ui, -apple-system, 'Myanmar Sangam MN', 'Myanmar MN', 'Noto Sans Myanmar', sans-serif";
+export const FONT = "system-ui, -apple-system, 'Myanmar Sangam MN', 'Myanmar MN', 'Noto Sans Myanmar', sans-serif";
 
 /** A painted shop board: Burmese on top, English below. */
 export function signBoard(my: string, en: string, bg = '#7d2a1e', fg = '#ffe9b0', w = 4, h = 1.1) {
@@ -830,6 +833,13 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     special.push({ x0: rr.x0 - 0.8, x1: rr.x1 + 0.8, z0: rr.z0 - 0.8, z1: rr.z1 + 0.8 });
     colliders.push({ x0: rr.x0 + 0.3, x1: rr.x1 - 0.3, z0: rr.z0 + 0.3, z1: rr.z1 - 0.3, h: towerHeight(t) });
   }
+  // moods that go out at night have a street of their own by the moat
+  let nights: NightStreet | null = null;
+  if (mood === 'farm') {
+    nights = buildNightStreet(scene, BANK_Y);
+    colliders.push(...nights.solids);
+    special.push({ x0: STREET.x0 - 1, x1: STREET.x1 + 1, z0: STREET.front - 3, z1: STREET.back + 1.5 });
+  }
   buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
   const city = buildCity(scene, { taken: special, colliders, paving });
 
@@ -1048,6 +1058,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     }
     const r = homeField.room(x, y, z);
     if (r) return r;
+    if (nights?.roofed(x, y, z)) return 'wall';
     // under a market stall's tarp the camera stays under it too
     if (x > 70 && x < 92 && y > BANK_Y + 2.15 && y < BANK_Y + 3.1 && [-6, -10.6, 15].some((row) => Math.abs(z - row) < 1.7)) return 'wall';
     return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';
@@ -1068,6 +1079,12 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     lamps.push(...landmarks.glows);
     scene.add(drawPosts(posts, lampGlow));
     lamps.push(...posts.map(postLamp));
+    if (nights) {
+      lamps.push(...nights.lamps);
+      // a bulb under the roof of the toddy stall
+      const q = F(TODDY.x, TODDY.z), ground = groundHeight(q.x, q.z);
+      lamps.push({ x: q.x, z: q.z, y: ground + 2.05, ground, power: 0.7 });
+    }
     lamps.push(...city.lamps.map((l) => ({ ...l, ground: at(l.x, l.z), power: 1 })));
     for (const l of farm.lamps) {
       const q = F(l.x, l.z);
@@ -1105,7 +1122,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     return { h, d: Math.max(0, 1 - bare * 1.5) * Math.max(0, 1 - town * 1.6) * Math.max(0, 1 - none * 2) };
   }
 
-  return { city, landmarks, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  return { city, landmarks, nights, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

@@ -102,6 +102,16 @@ function innerBund(x: number, z: number) {
   return Math.max(1 - smooth(0.25, 0.55, across), 1 - smooth(0.25, 0.55, along));
 }
 
+/** Paddy bays that have been drained and filled with dry soil (the farming mood's own land). */
+export const dryBeds: { x0: number; x1: number; z0: number; z1: number }[] = [];
+export const BED_Y = -0.1;
+/** 0 outside every dry bed, 1 well inside one. */
+function dryBed(x: number, z: number) {
+  let f = 0;
+  for (const b of dryBeds) f = Math.max(f, smooth(0, 0.35, Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z)));
+  return f;
+}
+
 export function groundHeight(x: number, z: number) {
   let h = baseHeight(x, z);
   h -= 0.06 * (1 - smooth(PATH_HALF - 0.3, PATH_HALF + 0.4, pathDistance(x, z)));
@@ -116,6 +126,7 @@ export function groundHeight(x: number, z: number) {
     const floor = -0.34 + Math.sin(x * 0.7) * Math.sin(z * 0.6) * 0.015;
     h = THREE.MathUtils.lerp(h, THREE.MathUtils.lerp(floor, -0.04, innerBund(x, z)), field);
   }
+  if (dryBeds.length) h = THREE.MathUtils.lerp(h, BED_Y, dryBed(x, z));
   // Packed, levelled pads under the mill, market, field hut and house lot.
   const pad = padFactor(x, z);
   if (pad > 0) h = THREE.MathUtils.lerp(h, 0.04 + h * 0.3, pad * 0.8);
@@ -156,6 +167,7 @@ export function deepWater(x: number, z: number) {
 }
 
 export function groundKind(x: number, z: number): Surface {
+  if (dryBeds.length && dryBed(x, z) > 0.2) return 'dirt';
   if (fieldFactor(x, z) > 0.5 && groundHeight(x, z) < WATER_Y - 0.02) return 'water';
   if (x - riverCenter(z) < RIVER.half + RIVER.bank && groundHeight(x, z) < RIVER.water + 0.02) return 'water';
   if (plotOutside(x, z) < 0.3 || padFactor(x, z) > 0.6) return 'dirt';
