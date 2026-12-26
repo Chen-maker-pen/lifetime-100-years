@@ -302,7 +302,9 @@ export function createWorld(tex: Textures) {
     const mesh = new THREE.InstancedMesh(geometry, riceMaterial, cells.length);
     cells.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.receiveShadow = true;
-    scene.add(...bySquare(mesh, 32)); // the rows behind the camera cost nothing
+    const parts = bySquare(mesh, 32); // the rows behind the camera cost nothing
+    for (const part of parts) part.name = 'rice';
+    scene.add(...parts);
     mesh.dispose();
   }
   plantRice(7, 30, 0.36, clumpGeometry(5, 0.62, 0.35, '#2f5a16', '#8cc43c', 5), 1, 21);

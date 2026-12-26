@@ -5,7 +5,9 @@ export const MINUTES_PER_DAY = 24 * 60;
 /** Real seconds per game minute: one game day lasts 24 real minutes. */
 export const REAL_SECONDS_PER_GAME_MINUTE = 1;
 /** Rice is ready to cut two game days after the row is watered. */
-export const GROW_MINUTES = 2 * MINUTES_PER_DAY;
+export let GROW_MINUTES = 2 * MINUTES_PER_DAY;
+/** A quicker mood sets this before the game opens. */
+export function setGrowth(minutes: number) { GROW_MINUTES = minutes; }
 /** The game starts on Day 1 at 06:30. */
 export const START_MINUTES = 6 * 60 + 30;
 export const START_KYAT = 5000;

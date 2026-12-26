@@ -30,6 +30,9 @@ import { createLiving } from '../living';
 import { footpath } from './path';
 import { sky } from '../sky/state';
 import type { TripWorld } from './world';
+import { keyFor } from '../mood/slot';
+import { playing } from '../mood/moods';
+import type { MoodHost, MoodRun } from '../mood/types';
 
 // The whole country: who and what the player can meet, ride and use, and the
 // one key and click that reaches all of it, the farm's own things included
@@ -87,6 +90,8 @@ interface Thing {
   r: number;
   /** E goes to a person or a job close by before this. */
   yields?: true;
+  /** Pointing at something wide and flat; see MoodThing. */
+  hit?(ray: THREE.Ray): number | null;
   name(): string;
   state(): string;
   menu(): Choice[];
@@ -110,8 +115,8 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const fwd = (h: number) => ({ x: -Math.sin(h), z: -Math.cos(h) });
 const lerpAngle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
-const NAME_KEY = 'lifetime.v1.trip.name';
-const TRIP_KEY = 'lifetime.v1.trip.solo';
+const NAME_KEY = keyFor('trip.name');
+const TRIP_KEY = keyFor('trip.solo');
 
 function readName() {
   try { return localStorage.getItem(NAME_KEY) || 'ချစ်'; } catch { return 'ချစ်'; }
@@ -267,7 +272,22 @@ export function createChapter(env: ChapterEnv) {
   // -----------------------------------------------------------------------
   // The living city: street life, stories, parcel work and things to buy
   let posed = false;
+  /** On foot to a place by the way a person would take, then something to do there. */
+  function walkTo(label: string, at: P2, reach: number, then: () => void) {
+    offVehicle();
+    // an elbow's room to either side, so that corners are not caught
+    const ok = (x: number, z: number) => world.walkable(x, z, p.y);
+    const wide = (x: number, z: number) => ok(x, z) && ok(x + 0.2, z) && ok(x - 0.2, z) && ok(x, z + 0.2) && ok(x, z - 0.2);
+    const round = (x: number, z: number) => wide(x, z) && !drive.traffic.hit(x, z, 0.35);
+    const steps = (way: P2[]) => way.map((q, i) => (i < way.length - 1 ? go(label, () => q, 0.25) : go(label, () => q, reach, then)));
+    startPlan(label, steps(footpath(p, at, round) ?? footpath(p, at, wide) ?? footpath(p, at, ok) ?? [at]), () => {
+      const way = footpath(p, at, round) ?? footpath(p, at, ok);
+      return way && steps(way);
+    });
+  }
+  let run: MoodRun = {};
   const living = createLiving({
+    stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => run.journal?.() ?? [],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
     free: () => free() && !ride,
     name: () => name,
@@ -281,19 +301,9 @@ export function createChapter(env: ChapterEnv) {
     say: (line) => say(lineBeat(line, () => living.endTalk())),
     mended: () => !!G.village.familyFloor,
     vehicle: () => drive.state,
-    saying: () => beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
+    saying: () => paused || beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
     shops: world.city.shops, me,
-    walkTo: (label, at, reach, then) => { offVehicle(); 
-      // an elbow's room to either side, so that corners are not caught
-      const ok = (x: number, z: number) => world.walkable(x, z, p.y);
-      const wide = (x: number, z: number) => ok(x, z) && ok(x + 0.2, z) && ok(x - 0.2, z) && ok(x, z + 0.2) && ok(x, z - 0.2);
-      const round = (x: number, z: number) => wide(x, z) && !drive.traffic.hit(x, z, 0.35);
-      const steps = (way: P2[]) => way.map((q, i) => (i < way.length - 1 ? go(label, () => q, 0.25) : go(label, () => q, reach, then)));
-      startPlan(label, steps(footpath(p, at, round) ?? footpath(p, at, wide) ?? footpath(p, at, ok) ?? [at]), () => {
-        const way = footpath(p, at, round) ?? footpath(p, at, ok);
-        return way && steps(way);
-      });
-    },
+    walkTo,
     radio: () => tuneRadio(),
     pose: (work) => { if (work) me.work = work; else if (posed) me.work = 'none'; posed = !!work; },
     sound: (name, at) => {
@@ -1453,6 +1463,27 @@ export function createChapter(env: ChapterEnv) {
     },
   ];
 
+  // -----------------------------------------------------------------------
+  // The game mood being played (src/mood) adds its own things and goals.
+
+  const MOOD_KEY = keyFor('mood.solo');
+  const moodHost: MoodHost = {
+    scene, camera, world, game: G, me, p, folk: roam.folk, ui, sound, ring: living.ring,
+    name: () => name,
+    free: () => free() && !ride,
+    afoot: () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !farm.busy && !farm.modal && !beats.length && !living.busy,
+    pay: living.ctx.pay, earn: living.ctx.earn, goodwill: living.ctx.goodwill, toast: living.ctx.toast,
+    say: (line) => say(lineBeat(line, () => {})),
+    walkTo, pass: sleepThrough, behindFade, setPose: env.setPose, clear: living.clear,
+    load: <T extends object>(fresh: () => T): T => {
+      try { return { ...fresh(), ...JSON.parse(localStorage.getItem(MOOD_KEY) ?? '{}') as Partial<T> }; } catch { return fresh(); }
+    },
+    keep(state) { if (!G.frozen) try { localStorage.setItem(MOOD_KEY, JSON.stringify(state)); } catch { /* storage blocked */ } },
+    persist, restart: () => G.restart(),
+  };
+  run = playing.create?.(moodHost) ?? {};
+  things.push(...(run.things ?? []).map((t) => ({ ...t, menu: () => t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) })));
+
   // a vehicle to drive: click it for what can be done, walk over and get in
   const DRIVE = { moto: { my: 'ဆိုင်ကယ်စီး', en: 'Ride it' }, trishaw: { my: 'ဆိုက်ကားနင်း', en: 'Pedal it' }, car: { my: 'ကားမောင်း', en: 'Drive it' } };
   const vehicleThing = (v: Vehicle): Thing => ({
@@ -1498,6 +1529,8 @@ export function createChapter(env: ChapterEnv) {
     for (const t of things) {
       const c = t.pos();
       if (!c) continue;
+      const flat = t.hit?.(ray.ray);
+      if (flat && flat < 160 && (!best || flat < best.d)) best = { t, d: flat };
       tmp.copy(c).sub(o);
       const along = tmp.dot(d);
       if (along < 0.3 || along > 160) continue;
@@ -1587,6 +1620,8 @@ export function createChapter(env: ChapterEnv) {
         // a story or a parcel being followed (J) comes first, then the farm
         const story = living.tracking ? living.next() : null;
         if (story) return story;
+        const own = run.next?.();
+        if (own) return own;
         const f = farm.step();
         return { my: f.my, en: f.en, at: f.at && F(f.at.x, f.at.z) };
       }
@@ -1904,7 +1939,7 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: living.dots(), garage: drive.owned(), zoom: mapBig ? undefined : 3.2, whole: mapBig });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : 3.2, whole: mapBig });
   }
 
   // -----------------------------------------------------------------------
@@ -2030,6 +2065,8 @@ export function createChapter(env: ChapterEnv) {
     });
   }
 
+  /** The mood menu is open: the world waits. */
+  let paused = false;
   /** Dev: the clock at eight times its speed. */
   let fast = false;
   let uiTimer = 0;
@@ -2054,13 +2091,13 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
+    get locked() { return paused || !!run.locked || !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0 || farm.auto; },
 
     update(dt: number, time: number) {
       // on the move, the clock follows the distance covered (see updateBus / updateFerry)
       const riding = (phase === 'busRide' && busState.mode === 'driving') || phase === 'crossing';
-      if (!riding && !farm.holdsClock) G.pass(dt * timeScale);
+      if (!riding && !farm.holdsClock && !paused) G.pass(dt * timeScale);
       if (timeScale > 1 && !fast && phase !== 'busWait' && phase !== 'boatWait') timeScale = 1;
       updateCart(dt);
       updateBus(dt);
@@ -2069,6 +2106,7 @@ export function createChapter(env: ChapterEnv) {
       updateTraffic(dt);
       const news = roam.update(dt, (G.minutes % 1440) / 60, behind(roam.coach.root, dt));
       living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing(), sky.rain);
+      if (!paused) run.update?.(dt, time);
       // the brass gong that goes ahead of the monks
       const monk = living.monks();
       gong = monk ? gong - dt : 2;
@@ -2109,6 +2147,7 @@ export function createChapter(env: ChapterEnv) {
       const yard = Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.z) < 260;
       world.farmyard.visible = yard;
       farm.update(dt, where(), !yard);
+      if (run.pose) me.work = run.pose;
       if (carried()) me.hold = 'shoulder';
       // one cart, one pair of oxen and one U Ba Hla: the farm's own, or the trip's
       const trip = tripOn();
@@ -2142,7 +2181,7 @@ export function createChapter(env: ChapterEnv) {
         const s = nextStep();
         ui.next(s.my, s.en);
         ui.top(G.money, G.minutes, G.player.timeWallet);
-        ui.bag(G.player.bag, living.shops.rows());
+        ui.bag(G.player.bag, [...run.bag?.() ?? [], ...living.shops.rows()]);
         const pl = placeName();
         ui.place(pl.my, pl.en);
         ui.cargo(prompt());
@@ -2165,7 +2204,7 @@ export function createChapter(env: ChapterEnv) {
         hoverAt = { x, y, cx, cy };
         return hovering;
       }
-      if (beats.length || ui.routeOpen || ui.slipOpen || living.busy) return false;
+      if (paused || run.locked || beats.length || ui.routeOpen || ui.slipOpen || living.busy) return false;
       if (menuChoices) closeMenu();
       const t = look(x, y);
       t?.open();
@@ -2177,6 +2216,7 @@ export function createChapter(env: ChapterEnv) {
         if (code === 'KeyE' || code === 'Enter' || code === 'Space') { farm.interact(); return true; }
         return farm.key(code);
       }
+      if (!beats.length && !ui.routeOpen && !ui.slipOpen && !living.busy && !living.journalOpen() && run.key?.(code)) return true;
       if (!beats.length && !ui.routeOpen && !ui.slipOpen && !farm.modal && living.key(code)) return true;
       if (beats.length) {
         const n = Number(code.replace('Digit', ''));
@@ -2223,7 +2263,7 @@ export function createChapter(env: ChapterEnv) {
       return farm.move(dt, farm.busy || farm.talking ? { forward: 0, strafe: 0, run: false } : input);
     },
     /** Loads slow a walker down. */
-    get pace() { return where() === 'away' ? 1 : farm.speedFactor() * living.shops.pace; },
+    get pace() { return where() === 'away' ? 1 : farm.speedFactor() * living.shops.pace * (run.pace ?? 1); },
 
     camera(): CameraMode {
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
@@ -2261,6 +2301,9 @@ export function createChapter(env: ChapterEnv) {
     inTheWay: (x: number, z: number) => (roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z)) || (drive.blocks(x, z) && !drive.blocks(p.x, p.z)),
     persist,
     get farm() { return farm; },
+    get sway() { return run.sway ?? 0; },
+    /** Holds the clock, the mood and the player still. */
+    pause(on: boolean) { paused = on; },
     devJump,
     setFast(on: boolean) { fast = on; timeScale = on ? 8 : 1; },
 
@@ -2285,6 +2328,7 @@ export function createChapter(env: ChapterEnv) {
       get choices() { return beats[0]?.choices?.map((c) => `${c.disabled ? '✗' : ''}${c.en}`) ?? []; },
       skip(m: number) { G.pass(m); },
       get living() { return living; },
+      get mood() { return run.debug; },
       get roam() { return roam; },
       drive,
       get prompt() { return prompt(); },

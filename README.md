@@ -42,6 +42,15 @@ reach the public demo in a later release.
 
 ## Features
 
+- **Pick a Game Mood.** The **Game Mood** button (or **N**) chooses the story
+  line to live in. Each mood has its own goals and its own save. *The Bell of
+  Thazin* is the village's main story; *Farming Life* is the everyday life of a
+  villager.
+- **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
+  plots along the village path and plough, sow, water, weed, and harvest nine
+  crops, alone or with hired neighbors. Sell in the village or for more in
+  Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
+  17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
 - **Explore Myanmar-inspired landscapes.** Walk the lanes of Thazin Village,
   explore the West Forest and mountain trails, and travel to Mandalay by road.
   Switch between first-person, third-person, and drone cameras.
@@ -105,6 +114,8 @@ How the parts fit together:
 
 - `src/game.ts` opens the save once and hands the same `Game` (player, village,
   money, clock, `save()`) to everything else.
+- `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

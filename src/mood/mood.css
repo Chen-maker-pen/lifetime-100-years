@@ -1,0 +1,26 @@
+#mood { position: fixed; top: 14px; left: 18px; z-index: 24; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: #d9b96a; color: #1b1610; border: 1px solid #ffe2a0; font-weight: 700; font-size: .9rem; }
+#mood:hover { background: #ffd27a; }
+#mood small { font-weight: 500; font-size: .78rem; }
+#mood kbd { background: #1b161022; border-color: #1b161055; font-size: .66rem; }
+.moods { position: fixed; inset: 0; z-index: 45; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding: clamp(16px, 4vh, 44px) clamp(14px, 4vw, 56px); background: #0d120ef0; }
+.moods[hidden] { display: none; }
+.moods header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.moods h2 { margin: 0; font: 600 2rem Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
+.moods h2 small { display: block; margin-top: 4px; font: 400 .92rem/1.7 system-ui, 'Noto Sans Myanmar', sans-serif; color: var(--ink); }
+.moods .x { flex: none; padding: 6px 12px; }
+.moods .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.moods .card { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #1c2a21; border: 1px solid #ffffff26; }
+.moods .card.here { border-color: #ffd27a; }
+.moods .pic { aspect-ratio: 16 / 9; background: #2c3a30 center / cover; }
+.moods .now { display: inline-block; margin: 10px; padding: 3px 9px; border-radius: 5px; background: #ffd27a; color: #1b1610; font-size: .74rem; }
+.moods .card > :not(.pic) { margin-left: 16px; margin-right: 16px; }
+.moods h3 { margin-top: 14px; margin-bottom: 0; font: 600 1.35rem/1.6 Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; }
+.moods .card p { margin-top: 0; margin-bottom: 8px; line-height: 1.75; font-size: .92rem; }
+.moods .card p.en { font-size: .8rem; line-height: 1.5; color: #d8cdb0; }
+.moods .go { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; text-align: left; margin-top: auto; margin-bottom: 14px; padding: 9px 12px; border-radius: 8px; background: #3a6a45; border-color: #8fd0a0; }
+.moods .go:hover { background: #478254; }
+.moods .go kbd { grid-row: span 2; align-self: center; }
+.moods .go small { font-size: .76rem; }
+.moods .again { margin-bottom: 14px; padding: 6px 10px; border-radius: 8px; background: transparent; font-size: .8rem; }
+.moods .foot { max-width: 1180px; width: 100%; margin: 0 auto; font-size: .82rem; line-height: 1.7; color: #d8cdb0; }
+@media (max-width: 760px) { #mood small { display: none; } .hud-top { padding-top: 40px; } }

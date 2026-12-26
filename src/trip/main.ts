@@ -23,6 +23,9 @@ import { createWorld } from './world';
 import { DetailCuller } from '../city/detail';
 import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
+import { MoodMenu } from '../mood/menu';
+import { playing } from '../mood/moods';
+import { setGrowth } from '../thazin/farm/rules';
 
 // The one page of the game: Thazin with the player's farm, five more villages,
 // the river and Mandalay on one map, one body, one clock and one save. The
@@ -50,7 +53,9 @@ container.append(renderer.domElement);
 const scene = new THREE.Scene();
 const textures = createTextures();
 // a new game begins on the lane by the family house, at half past six in the morning
+if (playing.grow) setGrowth(playing.grow);
 const game = openGame({ x: START.x, z: START.z, y: 0, heading: START.heading });
+if (game.fresh) playing.begin?.(game);
 const me = new Avatar(PLAYER_LOOK);
 scene.add(me.root);
 const world = createWorld(scene, textures, me);
@@ -230,6 +235,7 @@ window.addEventListener('keydown', (e) => {
   sound.unlock();
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
+  if (moodMenu.key(e.code)) return;
   if (chapter.key(e.code)) return;
   if (e.code === 'KeyP') { stats = !stats; return; }
   if (e.code === 'KeyB') { ui.toggleBag(); return; }
@@ -259,6 +265,11 @@ const press = (id: string, fn: (b: HTMLButtonElement) => void) => {
 press('#save', () => { chapter.persist(); ui.toast(game.frozen ? 'စမ်းသပ်ဆန်နဲ့ဆို မသိမ်းဘူး · Nothing is saved while testing' : 'သိမ်းပြီးပါပြီ · Saved', !game.frozen); });
 // back to the last save: whatever happened since is dropped
 press('#load', () => { game.freeze(); location.reload(); });
+const moodMenu = new MoodMenu({
+  fresh: game.fresh,
+  save: () => chapter.persist(), forget: () => game.freeze(), restart: () => game.restart(),
+  onOpen: () => keys.clear(),
+});
 let sure = 0;
 press('#new', (b) => {
   if (performance.now() - sure < 4000) { game.restart(); return; }
@@ -444,6 +455,7 @@ function frame(now: number) {
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
   wind.value = elapsed;
+  chapter.pause(moodMenu.isOpen);
   const sx = player.x;
   const sz = player.z;
   walk(dt);
@@ -483,6 +495,7 @@ function frame(now: number) {
   lighting.clear = world.landmarks.lofty(camera.position.y);
   if (sky.light !== shownLight) { shownLight = sky.light; lightSelect.value = sky.light; }
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
+  if (chapter.sway) camera.rotateZ(chapter.sway);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();

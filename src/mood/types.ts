@@ -1,0 +1,119 @@
+import type * as THREE from 'three';
+import type { TripSound } from '../trip/audio';
+import type { Walker } from '../trip/chapter';
+import type { P2 } from '../trip/layout';
+import type { TripUI } from '../trip/ui';
+import type { TripWorld } from '../trip/world';
+import type { Game } from '../game';
+import type { RingGame } from '../living/games';
+import type { JournalRow } from '../living/journal';
+import type { Say, T2 } from '../living/missions';
+import type { TalkChoice, TalkLine, Townsfolk, Townsman } from '../open/people';
+import type { OwnRow } from '../shops';
+import type { Avatar } from '../thazin/avatar';
+import type { MoodId } from './slot';
+
+// What a game mood is. All moods share one world (villages, river, Mandalay,
+// people, shops, vehicles); a mood adds its own things, talk and goals to it.
+
+/** Something in the world that can be hovered, clicked and used with E. */
+export interface MoodThing {
+  id: string;
+  /** Radius for pointing at. */
+  r: number;
+  /** null while it is not there. */
+  pos(): THREE.Vector3 | null;
+  /** For something wide and flat, such as a field: how far along the pointer's ray it is, or null. */
+  hit?(ray: THREE.Ray): number | null;
+  name(): string;
+  state(): string;
+  menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[];
+}
+
+/** What a mood is given to work with. Positions are in the world's metres (src/trip/layout.ts; `F()` turns farm metres into them). */
+export interface MoodHost {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  world: TripWorld;
+  game: Game;
+  me: Avatar;
+  /** The player's body. Write to it to push them about. */
+  p: Walker;
+  folk: Townsfolk;
+  ui: TripUI;
+  sound: TripSound;
+  /** The timing game (Space, E or a click as the ring closes). */
+  ring: RingGame;
+  name(): string;
+  /** On foot or on a vehicle of their own, and not in the middle of the rice trip. */
+  free(): boolean;
+  /** On foot, with nothing else going on. */
+  afoot(): boolean;
+  pay(n: number, what: T2): boolean;
+  earn(n: number, what: T2): void;
+  goodwill(n: number): void;
+  toast(text: T2, good?: boolean): void;
+  say(line: TalkLine): void;
+  /** Walks there, round whatever is in the way, then does it. Any walking key stops. */
+  walkTo(label: string, at: P2, reach: number, then: () => void): void;
+  /** Lets game time pass behind a fade. */
+  pass(minutes: number): void;
+  /** Fades out, does it, and fades in again. */
+  behindFade(then: () => void): void;
+  setPose(x: number, z: number, heading: number): void;
+  /** The nearest spot to this where a person can stand. */
+  clear(at: P2): P2;
+  /** The mood's own record, kept in its save. `load` gives what was kept, or `fresh()`. */
+  load<T extends object>(fresh: () => T): T;
+  keep(state: object): void;
+  /** Writes the whole game down now. */
+  persist(): void;
+  /** Clears this mood's save and starts it again from the beginning. */
+  restart(): void;
+}
+
+/** A mood while it is being played. Everything is optional. */
+export interface MoodRun {
+  things?: MoodThing[];
+  /** The Activities card and the gold ring; null leaves it to the farm. A story followed in the journal comes first. */
+  next?(): { my: string; en: string; at?: P2 | null } | null;
+  /** More to say to someone who lives here. */
+  talk?(who: Townsman, say: Say): TalkChoice[];
+  /** Rows at the top of the journal (J). */
+  journal?(): JournalRow[];
+  /** Rows in the bag. */
+  bag?(): OwnRow[];
+  /** Dots on the corner map. */
+  dots?(): { x: number; z: number; color: string }[];
+  /** Keys come here before the rest of the game, unless someone is speaking. True when used. */
+  key?(code: string): boolean;
+  /** The player cannot walk just now. */
+  readonly locked?: boolean;
+  /** What the body is doing, over whatever the farm would show. */
+  readonly pose?: Avatar['work'] | null;
+  /** Walking speed, 1 as usual. */
+  readonly pace?: number;
+  /** Radians the camera rolls. */
+  readonly sway?: number;
+  /** Every frame, not while the mood menu is open. */
+  update?(dt: number, time: number): void;
+  /** For automated checks. */
+  debug?: unknown;
+}
+
+export interface Mood {
+  id: MoodId;
+  title: T2;
+  /** One line under the title. */
+  line: T2;
+  about: T2;
+  /** Picture on the card, in public/moods. */
+  image: string;
+  /** Which of the city's stories are told: the main one and the rest, only the rest, or none. */
+  stories: 'all' | 'side' | 'none';
+  /** Game minutes from watering to ripe rice; two days unless given. */
+  grow?: number;
+  /** Once, when a new game begins in this mood. */
+  begin?(game: Game): void;
+  create?(host: MoodHost): MoodRun;
+}

@@ -7,7 +7,7 @@ import './living.css';
 // shown over their heads.
 
 export interface JournalRow { title: T2; text: T2; track?: () => void; tracked?: boolean; main?: boolean; }
-export interface JournalView { standing: T2; goodwill: number; open: JournalRow[]; offers: JournalRow[]; doing: JournalRow[]; owned: JournalRow[]; done: JournalRow[]; }
+export interface JournalView { standing: T2; goodwill: number; mood: JournalRow[]; open: JournalRow[]; offers: JournalRow[]; doing: JournalRow[]; owned: JournalRow[]; done: JournalRow[]; }
 
 const el = (tag: string, cls: string, text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 
@@ -41,6 +41,7 @@ export class Journal {
       close,
       el('h2', '', 'မှတ်စုစာအုပ် · Journal'),
       el('p', 'standing', `စေတနာ · Goodwill ${v.goodwill} — ${v.standing[0]} · ${v.standing[1]}`),
+      ...part('ဒီနေ့', 'Today', v.mood),
       ...part('လုပ်လက်စ', 'Under way (click to follow one)', v.open, ['ဘာမှ မရှိသေး', 'Nothing yet']),
       ...part('တွေ့သင့်သူများ', 'People with something to ask', v.offers),
       ...part('လုပ်စရာများ', 'Things to do any day (click for the way there)', v.doing),

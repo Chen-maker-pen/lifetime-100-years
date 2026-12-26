@@ -21,6 +21,11 @@ import { between, EMPTY_STALL, StreetPeople, stallAt, type Danger, type Ground, 
 // parcel work and the things the player can buy to chapter 3's world.
 
 export interface LivingHost {
+  /** Which stories are told: the main one and the rest, only the rest, or none. */
+  stories: 'all' | 'side' | 'none';
+  /** What the game mood adds to people's talk and to the journal. */
+  moodTalk(t: Townsman, say: Say): TalkChoice[];
+  moodRows(): JournalRow[];
   scene: THREE.Scene;
   camera: THREE.Camera;
   ground: Ground;
@@ -162,7 +167,7 @@ export function createLiving(host: LivingHost) {
     host.toast(`+${ks(n)} · ${what[0]} · ${what[1]}`, true);
   }
   /** The stories that can be played: no bike is sold until there is one to ride. */
-  const stories = () => MISSIONS.filter((m) => m.id !== 'bike' || host.giveBike);
+  const stories = () => MISSIONS.filter((m) => host.stories !== 'none' && (host.stories === 'all' || !m.main) && (m.id !== 'bike' || host.giveBike));
   const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
   /** Puts the bought motorbike beside Ko Zaw. One that is already in the world stays where it is. */
   function parkBike() {
@@ -342,6 +347,7 @@ export function createLiving(host: LivingHost) {
     const label = `${t.r.name[0]} · ${t.r.name[1]} · ${t.r.role[1]}`;
     const say: Say = (my, en, choices) => ({ who: label, my: `“${my}”`, en: `“${en}”`, choices: choices ?? [{ my: 'ကောင်းပါပြီ။', en: 'All right.', pick: () => null }] });
     return [
+      ...host.moodTalk(t, say),
       ...stories().filter((m) => !s.missions[m.id]?.end || m.id === 'bike').flatMap((m) => m.talk(ctx, t.r.id, say)),
       ...shopTalk(ctx, t.r.id, say),
       ...doing.talk(t.r.id, say),
@@ -436,7 +442,7 @@ export function createLiving(host: LivingHost) {
     if (!s.owned.stall) sale.push({ title: ['ဆိုင်ခန်း', 'A market stall'], text: ['ကမ်းနားဈေးက ဒေါ်သန်း နားတော့မယ်', `Daw Than at the riverside market is retiring (${ks(s.goodwill >= 15 ? PRICE.stallFriend : PRICE.stall)})`] });
     sale.push({ title: ['အထုပ်ပို့အလုပ်', 'Parcel work'], text: ['ကမ်းနားဈေးက ကိုသူရဆီမှာ အမြဲရှိတယ်', 'Ko Thura at the riverside market always has some'] });
     journal.show({
-      standing: standing(s.goodwill), goodwill: s.goodwill, open,
+      standing: standing(s.goodwill), goodwill: s.goodwill, mood: host.moodRows(), open,
       offers: [...offers().map((m) => ({ title: m.main ? m.title : place(m.giver), text: m.teaser, main: m.main })), ...sale], owned,
       doing: doing.rows(track, s.tracked),
       done: MISSIONS.filter((m) => s.missions[m.id]?.end).map((m) => ({ title: m.title, text: m.ends[s.missions[m.id].end!] })),
@@ -589,7 +595,9 @@ export function createLiving(host: LivingHost) {
   }
 
   return {
-    things,
+    things, ctx, clear,
+    /** The timing game, for whoever needs one. */
+    ring: game,
     greeting, extra, next,
     /** A story or a parcel is being followed; otherwise the farm says what comes next. */
     get tracking() { return s.tracked !== null; },
@@ -625,7 +633,7 @@ export function createLiving(host: LivingHost) {
       // a new life begins with a word about how things stand
       if (!told && host.free()) {
         settled += dt;
-        if (settled > 2.5 && host.saying?.() !== true) { told = true; if (!s.missions.bell && !s.flags.prologue) host.say(prologue(ctx)); }
+        if (settled > 2.5 && host.saying?.() !== true) { told = true; if (host.stories === 'all' && !s.missions.bell && !s.flags.prologue) host.say(prologue(ctx)); }
       }
       game.update(dt);
       shops.update(dt);
