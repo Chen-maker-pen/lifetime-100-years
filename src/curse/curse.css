@@ -31,3 +31,15 @@
 .curse-page button { display: grid; gap: 1px; padding: 9px 22px; border-radius: 10px; background: #2b1d16; border: 1px solid #ffb06a88; }
 .curse-page button:hover { background: #45301f; }
 .curse-page button small { font-size: .72rem; opacity: .75; }
+.curse-hud .chapter { padding: 3px 12px; border-radius: 8px; background: #120d0bb0; font-size: .76rem; line-height: 1.7; color: #ffe2a0; }
+.curse-hud .acts { flex-wrap: wrap; max-width: 330px; }
+.curse-hud .grace { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px; background: #120d0bb0; font-size: .74rem; }
+.curse-hud .grace i { --k: 0; width: 15px; height: 15px; border-radius: 50%; background: conic-gradient(#ffd45e calc(var(--k) * 360deg), #3a322d 0); }
+.curse-hud .grace i.full { background: #ffe9a8; box-shadow: 0 0 10px #ffd45e; }
+.curse-foe { position: fixed; z-index: 12; left: 50%; top: 104px; transform: translateX(-50%); width: min(380px, 31vw); display: grid; gap: 4px; text-align: center; text-shadow: 0 1px 6px #000; }
+.curse-foe[hidden] { display: none; }
+.curse-foe b { font-size: .95rem; line-height: 1.7; color: #ff9a80; }
+.curse-foe div { height: 9px; border-radius: 6px; overflow: hidden; background: #120d0bd0; border: 1px solid #ff806055; }
+.curse-foe i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #7a1010, #ff4a2a); }
+.curse-foe span { font-size: .8rem; line-height: 1.6; }
+body:has(.curse-foe:not([hidden])) .curse-hud .chapter { display: none; }

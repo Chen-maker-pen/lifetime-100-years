@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import type { Bubbles } from '../living/journal';
 import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
-import { STREETS, VILLAGES, inFarm, type P2 } from '../trip/layout';
+import { F, STREETS, inFarm, type P2 } from '../trip/layout';
 import { FIGHT, menace, type CurseState } from './rules';
 import { MUTTER } from './story';
 
@@ -11,7 +11,7 @@ import { MUTTER } from './story';
 // the curse takes them the day's routine lets go (Townsfolk.puppet) and this
 // moves them instead, until first light gives them back.
 
-type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still';
+type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still' | 'healing';
 
 const HUNTING = new Set<Mode>(['chase', 'windup', 'lunge', 'hold', 'still']);
 
@@ -32,11 +32,12 @@ export interface Turned {
 
 export interface Ring extends P2 { r: number; }
 
-/** Which people are near enough to matter: everyone of the village, or the town, the player is in. */
-export function regionOf(x: number, z: number): string | null {
-  if (inFarm(x, z)) return 'thazin';
-  const v = VILLAGES.find((q) => Math.hypot(x - q.x, z - q.z) < q.r + 40);
-  if (v) return v.id;
+/** The burnt house, beyond the south end of Thazin. */
+export const RUIN = F(-0.6, 207);
+export type Cursed = 'thazin' | 'mandalay';
+/** Whose people walk here at night: those who drank from Thazin's well, or from her jars in the town. The other villages did neither. */
+export function regionOf(x: number, z: number): Cursed | null {
+  if (inFarm(x, z) || Math.hypot(x - RUIN.x, z - RUIN.z) < 60) return 'thazin';
   return x > 55 && z < 240 ? 'mandalay' : null;
 }
 
@@ -50,8 +51,10 @@ export interface PackHost {
   hidden: () => boolean;
   /** One of them has caught hold. */
   onHold(z: Turned): void;
-  /** The curse has lost its hold on this village or town. */
-  freed: (village: string) => boolean;
+  /** Themselves again, for good. */
+  healed: (t: Townsman) => boolean;
+  /** One of them has just come back. */
+  onHealed(t: Townsman): void;
   /** Hands off: already held, or only just free. */
   safe: () => boolean;
 }
@@ -69,9 +72,13 @@ export function createPack(o: PackHost) {
   /** Nobody moves: the last talk at the ruins. */
   let spell = false;
 
+  /** Taken a second time, on the last night. */
+  const fallen = new Set<Townsman>();
+  /** Those who stand with the player on the last night. The duel moves them. */
+  const allies = new Set<Townsman>();
   // whoever is not in the world at all (a shop with no keeper yet) is not turned
-  const taken = (t: Townsman) => !o.freed(t.village) && !folk.absent(t.r);
-  folk.puppet = (t) => night && taken(t);
+  const taken = (t: Townsman) => (t.village === 'thazin' || t.village === 'mandalay') && !o.healed(t) && !folk.absent(t.r);
+  folk.puppet = (t) => night && (fallen.has(t) || taken(t)) || allies.has(t);
 
   const ok = (x: number, z: number, y: number) => world.walkable(x, z, y) && Math.abs(world.surface(x, z, y) - y) < 0.7;
   const town: P2[] = STREETS.flatMap((s) => {
@@ -118,16 +125,22 @@ export function createPack(o: PackHost) {
     z.goal = null;
   }
 
+  function turn(t: Townsman) {
+    let z = byT.get(t);
+    if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0 }; byT.set(t, z); }
+    t.route = null;
+    t.look = null;
+    set(z, 'roam');
+    list.push(z);
+    return z;
+  }
+
   function fall() {
     night = true;
     const here = regionOf(p.x, p.z);
     for (const t of folk.all) {
       if (!taken(t)) continue;
-      let z = byT.get(t);
-      if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0 }; byT.set(t, z); }
-      t.route = null;
-      t.look = null;
-      list.push(z);
+      const z = turn(t);
       // whoever is in sight turns where they stand; the rest come out of the dark
       if (!t.indoors && t.avatar?.root.visible && Math.hypot(t.x - p.x, t.z - p.z) < 60) set(z, 'turning', 2.4 + Math.random() * 1.4);
       else if (t.village === here) { const q = somewhere(t.village, 26, 200); if (q) place(z, q); else t.indoors = true; } else t.indoors = true;
@@ -142,12 +155,13 @@ export function createPack(o: PackHost) {
       t.avatar.work = 'none';
       t.avatar.root.rotation.set(0, t.heading, 0);
     }
-    folk.release(t);
+    if (!allies.has(t)) folk.release(t);
   }
 
   function dawn() {
     night = false;
     spell = false;
+    fallen.clear();
     for (const z of list) letGo(z);
     list.length = 0;
   }
@@ -188,7 +202,7 @@ export function createPack(o: PackHost) {
     z.c += dt;
     let moved = 0;
     const sees = !o.hidden() && d < m.sense * noise && !inRing(p.x, p.z);
-    if (spell && z.mode !== 'down') set(z, 'still');
+    if (spell && z.mode !== 'down' && z.mode !== 'healing') set(z, 'still');
     switch (z.mode) {
       case 'turning':
         if (z.c > z.last) { set(z, 'roam'); audio.play('curse.shriek', t, { level: 0.6 }); }
@@ -222,6 +236,8 @@ export function createPack(o: PackHost) {
       case 'hold':
         face(t, p, dt);
         break;
+      case 'healing':
+        break;
       case 'still':
         if (!spell && z.c > z.last) set(z, 'chase');
         break;
@@ -237,8 +253,8 @@ export function createPack(o: PackHost) {
     const a = t.avatar!;
     const lying = z.mode === 'down' && (z.c < z.last - 0.9 || spell);
     z.over += ((lying ? 1 : 0) - z.over) * Math.min(1, dt * (lying ? 9 : 3.5));
-    a.haunted = z.mode === 'turning' ? z.c / z.last : 1;
-    a.work = z.mode === 'turning' ? 'bend' : z.mode === 'hold' || z.mode === 'windup' || z.mode === 'lunge' || z.mode === 'chase' ? 'reach' : 'lurch';
+    a.haunted = z.mode === 'turning' ? z.c / z.last : z.mode === 'healing' ? Math.max(0, 1 - z.c / z.last) : 1;
+    a.work = z.mode === 'turning' || z.mode === 'healing' ? 'bend' : z.mode === 'hold' || z.mode === 'windup' || z.mode === 'lunge' || z.mode === 'chase' ? 'reach' : 'lurch';
     a.root.position.set(t.x, t.y + z.over * 0.12, t.z);
     const shake = z.mode === 'turning' ? Math.sin(z.c * 41) * 0.05 * (z.c / z.last) : 0;
     a.root.rotation.set(z.over * 1.5 - (z.mode === 'windup' ? -0.14 : 0), t.heading + shake, shake + Math.sin(z.c * 2.6 + z.groan) * 0.05 * (moved ? 1 : 0.3), 'YXZ');
@@ -252,7 +268,7 @@ export function createPack(o: PackHost) {
     const mine = list.filter((z) => z.t.village === here);
     const d = (z: Turned) => (z.t.indoors ? 1e4 : Math.hypot(z.t.x - p.x, z.t.z - p.z));
     if (mine.filter((z) => d(z) < 48).length >= menace(o.s()).pack) return;
-    const far = mine.filter((z) => d(z) > 55 && z.mode !== 'turning').sort((a, b) => d(b) - d(a))[0];
+    const far = mine.filter((z) => d(z) > 55 && z.mode !== 'turning' && z.mode !== 'healing' && z.mode !== 'down').sort((a, b) => d(b) - d(a))[0];
     if (!far) return;
     const q = somewhere(here, 27, 44);
     if (!q) return;
@@ -279,7 +295,7 @@ export function createPack(o: PackHost) {
     /** Puts this many round a point, whoever of the village can come. */
     call(at: P2, n: number, r: number) {
       const here = regionOf(at.x, at.z);
-      const free = list.filter((z) => z.t.village === here && z.mode !== 'hold').sort((a, b) => Math.hypot(b.t.x - at.x, b.t.z - at.z) - Math.hypot(a.t.x - at.x, a.t.z - at.z));
+      const free = list.filter((z) => z.t.village === here && z.mode !== 'hold' && z.mode !== 'healing').sort((a, b) => Math.hypot(b.t.x - at.x, b.t.z - at.z) - Math.hypot(a.t.x - at.x, a.t.z - at.z));
       for (let i = 0, k = 0; i < 60 && k < n && free[k]; i++) {
         const a = i * 2.4;
         const q = { x: at.x + Math.cos(a) * (r + i % 5), z: at.z + Math.sin(a) * (r + i % 5) };
@@ -288,10 +304,13 @@ export function createPack(o: PackHost) {
         set(free[k++], 'chase');
       }
     },
-    /** Everyone of a town the curse has just lost comes to themselves. */
-    release() {
-      for (let i = list.length - 1; i >= 0; i--) if (o.freed(list[i].t.village)) { letGo(list[i]); list.splice(i, 1); }
-    },
+    allies,
+    /** Back to themselves: it takes a moment, on their knees. */
+    heal(z: Turned) { set(z, 'healing', 1.8); face(z.t, p, 1); },
+    /** Someone already healed is taken again, where they stand. */
+    retake(t: Townsman) { fallen.add(t); set(turn(t), 'turning', 1.6); },
+    /** How many walk in this place tonight. */
+    left: (village: string) => list.filter((z) => z.t.village === village && z.mode !== 'healing').length,
     /** Has one of them come round to within this many metres. */
     bring(z: Turned, from: number, to: number) { const q = somewhere(z.t.village, from, to); if (q) place(z, q); },
     find: (id: string) => list.find((z) => z.t.r.id === id) ?? null,
@@ -312,18 +331,26 @@ export function createPack(o: PackHost) {
       const noise = speed > 2.8 ? 1.5 : speed < 0.3 ? 0.8 : 1;
       shift -= dt;
       if (shift <= 0 && !frozen && !spell) { shift = 1.5; gather(host.camera); }
+      const back: Turned[] = [];
       hunting = list.filter((z) => !z.t.indoors && HUNTING.has(z.mode)).length;
       for (const z of list) {
         const { t } = z;
         if (t.indoors) continue;
         const d = Math.hypot(t.x - p.x, t.z - p.z);
         const moved = frozen || d > 90 ? 0 : think(z, dt, noise);
+        if (z.mode === 'healing' && z.c > z.last) back.push(z);
         if (t.avatar?.root.visible) show(z, frozen ? 0 : dt, moved);
         z.groan -= dt;
         if (z.groan <= 0 && d < 34 && !frozen && z.mode !== 'down') {
           z.groan = 6 + Math.random() * 10;
           audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { rate: 0.85 + Math.random() * 0.3 });
         }
+      }
+      for (const z of back) {
+        list.splice(list.indexOf(z), 1);
+        fallen.delete(z.t);
+        o.onHealed(z.t);
+        letGo(z);
       }
       mutter -= dt;
       if (mutter <= 0 && !frozen && !spell) {
