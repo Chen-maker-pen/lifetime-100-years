@@ -14,6 +14,7 @@
     <div class="pill wallet" title="Time Wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3l-4 6 4 6v3H7v-3l4-6-4-6z"/></svg><span class="label">Time Wallet</span><span id="wallet">80 နှစ်</span></div>
   </div>
   <button id="mood" type="button">Game Mood <small></small> <kbd>N</kbd></button>
+  <button id="sleep" type="button">Sleep Mode <small>အိမ်ပြန်အိပ်မယ်</small> <kbd>K</kbd></button>
   <div class="place">
     <div class="brand">LIFETIME <span>/ 100 YEARS</span></div>
     <div class="name">Thazin Village</div>
@@ -73,6 +74,12 @@
   <div id="fp-dot" aria-hidden="true" hidden></div>
   <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
   <canvas id="minimap" aria-label="Map"></canvas>
+  <div id="sleeping" hidden role="status">
+    <p class="my">အိမ်ပြန်ရောက်ပြီ။ အိပ်နေပြီ…</p>
+    <p class="en">Home, and fast asleep</p>
+    <button id="wake" type="button">မနက် ၆ နာရီ နိုးမယ် <small>Wake up at 06:00</small> <kbd>K</kbd></button>
+    <p class="kept">ဂိမ်းကို သိမ်းပြီးပါပြီ။ ပိတ်ထားလို့ ရပြီ · Saved. You can close the game now</p>
+  </div>
   <div id="fade" aria-hidden="true"></div>
   <div id="stats" hidden></div>
   <div id="dev" hidden>Dev <button type="button" data-dev="chapter2">Own field start</button> <button type="button" data-dev="bus">Bus start</button> <button type="button" data-dev="ferry">Ferry start</button> <button type="button" data-dev="broker">At the brokerage</button> <button type="button" data-dev="sixhours">+6 h <kbd>T</kbd></button> <button type="button" data-dev="day">+1 day <kbd>⇧T</kbd></button> <button type="button" data-dev="fast">×8 time</button> <button type="button" data-dev="hour">Light +1 h</button> <button type="button" data-dev="weather">Weather: forecast</button></div>
