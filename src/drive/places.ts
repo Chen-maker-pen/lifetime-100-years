@@ -1,3 +1,4 @@
+import { CITY_PLACES } from '../mandalay/east';
 import { HILL_FOOT, HILL_TOP } from '../mandalay/places';
 import type { P2 } from '../trip/layout';
 
@@ -22,4 +23,6 @@ export const TAXI_PLACES: TaxiPlace[] = [
   { at: { x: 265, z: -368 }, name: ['တောင်တက်စောင်းတန်း', 'the hill stairway'] },
   { at: { x: 345, z: -367 }, name: ['စန္ဒာမုနိဘုရား', 'Sandamuni Pagoda'] },
   { at: { x: 198, z: 178 }, name: ['ဦးပိန်တံတား', 'U Bein Bridge'] },
+  // the markets, the hotels and condominiums, Pathein Gyi and Yankin Hill
+  ...CITY_PLACES,
 ];

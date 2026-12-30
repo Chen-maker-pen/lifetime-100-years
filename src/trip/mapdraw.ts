@@ -231,11 +231,11 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.font = "700 16px Georgia, serif";
     c.fillStyle = '#fff6dc';
     c.fillText('သဇင်ရွာ · Thazin Village', X(-280), Z(-130));
-    c.fillText('မန္တလေး · Mandalay', X(170), Z(-40));
+    c.fillText('မန္တလေး · Mandalay', X(o.whole ? 640 : 170), Z(o.whole ? 70 : -40));
     c.fillText('တောင်တန်း · Hills', X(-760), Z(300));
     c.font = "italic 15px Georgia, serif";
     c.fillStyle = '#d6eef5';
-    c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(-150));
+    c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(o.whole ? 430 : -150));
   }
   // the names of the streets, close to
   if (o.zoom && sx > 0.6) {
