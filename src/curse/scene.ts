@@ -6,6 +6,7 @@ import { Avatar } from '../thazin/avatar';
 import { F, type P2 } from '../trip/layout';
 import { UBEIN } from '../mandalay/places';
 import { all, BAMBOO, chapterOf, GRACE, LAMPS, type CurseState } from './rules';
+import { gripped } from './body';
 import { RUIN, type Ring } from './turned';
 
 // What the curse puts in the world: the burnt house and its hearths, the
@@ -195,12 +196,18 @@ export function createScene(host: MoodHost) {
   }));
 
   // ----- On the player: the staff, the breastplate, and the light on the blow
-  const staff = mesh(staffShape, ironwood, 0, 0.15, 0);
-  staff.rotation.x = -0.25;
-  staff.visible = false;
-  host.me.hand.add(staff);
+  const held = new THREE.Group();
+  held.quaternion.copy(gripped);
+  host.me.hand.add(held);
+  // a stick from the woodpile until something better is found
+  const club = mesh(new THREE.CylinderGeometry(0.024, 0.017, 0.86, 8), char, 0, 0.29, 0);
+  const staff = new THREE.Group();
+  staff.add(mesh(new THREE.CylinderGeometry(0.027, 0.02, 1.16, 10), ironwood, 0, 0.42, 0));
+  for (const y of [0.92, 0.97]) staff.add(mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.02, 10), clay, 0, y, 0));
+  held.add(shadowed(club), shadowed(staff));
   const grace = halo('#ffd45e', 0.9, 0.9);
-  host.me.hand.add(grace);
+  held.add(grace);
+  const stickAt = (y: number) => held.localToWorld(v3(0, y, 0));
   const plate = new THREE.Group();
   for (let k = 0; k < 13; k++) {
     const a = (k / 12 - 0.5) * 3.9;
@@ -292,7 +299,7 @@ export function createScene(host: MoodHost) {
   torchFlame.add(...tongues([[0, -0.08, 0, 0.42], [0.03, -0.06, 0.03, 0.3]]), halo('#ff8a30', 1.3, 0.4));
   torchFlame.position.y = 0.52;
   torch.add(mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.8, 7), char, 0, 0.08, 0), mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.14, 8), straw, 0, 0.44, 0), torchFlame);
-  torch.rotation.x = -0.35;
+  torch.quaternion.copy(gripped);
   torch.visible = false;
   host.me.leftHand.add(torch);
   const light = new THREE.PointLight('#ff9a4c', 0, 20, 1);
@@ -320,6 +327,8 @@ export function createScene(host: MoodHost) {
   };
 
   return {
+    /** Two points along what the player swings. */
+    stick: { a: () => stickAt(0.3), b: () => stickAt(staff.visible ? 1 : 0.72) },
     halo, tongues, lick, hut: hut.position, witch, dolls, jars, town, bamboo, monk,
     staffAt: staffLies.at, netAt: netHangs.at,
     bambooAt: (s: CurseState) => spots(bamboo, (i) => !(s.bamboo & 1 << i)),
@@ -372,9 +381,10 @@ export function createScene(host: MoodHost) {
       bamboo.forEach((b, i) => { b.g.visible = i < BAMBOO && seeking && !s.finds.armour && !(s.bamboo & 1 << i); });
       for (const c of [staffLies, netHangs, ...bamboo]) { c.spark.visible = !night; c.spark.scale.setScalar(0.8 + Math.sin(time * 3) * 0.25); }
       staff.visible = night && !!s.finds.staff && torchLit;
+      club.visible = night && !s.finds.staff && torchLit;
       plate.visible = !!s.finds.armour && night;
       grace.visible = light3 >= 1;
-      grace.position.y = s.finds.staff ? 0.9 : 0.1;
+      grace.position.y = s.finds.staff ? 0.85 : 0.6;
       grace.scale.setScalar((0.5 + light3 / GRACE.most * 0.6) * flicker);
       const m = this.monkAt(s);
       monk.root.visible = !!m && Math.hypot(m.x - p.x, m.z - p.z) < 90;

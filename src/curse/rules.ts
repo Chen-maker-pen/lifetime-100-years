@@ -99,7 +99,9 @@ export function menace(s: CurseState) {
     /** How many come near at once. */
     pack: 4 + bold,
     /** How many of those go for the player at the same time; the rest wander. */
-    hunt: 2 + bold,
+    hunt: 3 + bold,
+    /** How many attack at the same moment. */
+    bold: bold < 1 ? 1 : 2,
     speed: 2.55 + bold * 0.09,
     /** How far off they notice someone walking, metres. */
     sense: 15 + bold,
@@ -108,8 +110,9 @@ export function menace(s: CurseState) {
 
 /** What the player's finds make of them. */
 export const kit = (s: CurseState) => ({
-  reach: s.finds.staff ? 3 : FIGHT.reach,
-  hits: s.finds.staff ? 3 : 1,
+  reach: s.finds.staff ? 2.7 : FIGHT.reach,
+  /** What a blow is worth, against a plain stick. */
+  force: s.finds.staff ? 1.35 : 1,
   down: s.finds.staff ? 7 : FIGHT.down,
   pace: s.finds.sandals ? 1.14 : 1,
   /** Breath won back, and spent running. */
@@ -127,8 +130,9 @@ export const GRACE = { most: 3, wait: 8 };
 
 export const FIGHT = {
   /** Reach and half angle of the stick. */
-  reach: 2.2, arc: 1.25,
-  rest: 0.65, cost: 0.2,
+  reach: 2.2,
+  /** Breath knocked out by a swipe. */
+  claw: 0.34,
   /** Seconds one stays down. The elder lies long enough to be listened to. */
   down: 5, downElder: 10,
   /** Close enough to lunge, the warning before it, and how near its hands must land. */

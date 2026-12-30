@@ -91,6 +91,9 @@ export interface MoodRun {
   dots?(): { x: number; z: number; color: string }[];
   /** Keys come here before the rest of the game, unless someone is speaking. True when used. */
   key?(code: string): boolean;
+  keyUp?(code: string): void;
+  /** A click on nothing in particular. True when used. */
+  click?(): boolean;
   /** The player cannot walk just now. */
   readonly locked?: boolean;
   /** What the body is doing, over whatever the farm would show. */
@@ -99,6 +102,8 @@ export interface MoodRun {
   readonly pace?: number;
   /** Radians the camera rolls. */
   readonly sway?: number;
+  /** The last word on the camera each frame, for a blow that shakes it. */
+  view?(camera: THREE.PerspectiveCamera): void;
   /**
    * Danger: the streets are empty, nobody can be spoken with, and E and the pointer reach only the
    * mood's own things and vehicles. Farm work waits.

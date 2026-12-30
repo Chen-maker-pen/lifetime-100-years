@@ -43,3 +43,12 @@
 .curse-foe i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #7a1010, #ff4a2a); }
 .curse-foe span { font-size: .8rem; line-height: 1.6; }
 body:has(.curse-foe:not([hidden])) .curse-hud .chapter { display: none; }
+.curse-flash { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 25%, #8a0d08c0 100%); }
+.curse-flash.on { animation: curse-flash .5s ease-out; }
+@keyframes curse-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.curse-cry { position: fixed; z-index: 12; left: 50%; top: 26%; transform: translateX(-50%); display: grid; gap: 2px; text-align: center; pointer-events: none; opacity: 0; text-shadow: 0 2px 10px #000; }
+.curse-cry b { font-size: 1.35rem; line-height: 1.7; color: #ffe2a0; }
+.curse-cry span { font-size: .9rem; }
+.curse-cry.on { animation: curse-cry 1.3s ease-out; }
+@keyframes curse-cry { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .curse-flash.on { animation-duration: .9s; opacity: 0; } }

@@ -250,7 +250,7 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyF') aimKey = false;
   chapter.keyUp(e.code);
 });
-window.addEventListener('blur', () => { keys.clear(); aimKey = aimMouse = false; chapter.keyUp('KeyE'); });
+window.addEventListener('blur', () => { keys.clear(); aimKey = aimMouse = false; chapter.keyUp('KeyE'); chapter.keyUp('Space'); });
 
 const muteButton = document.querySelector<HTMLButtonElement>('#mute')!;
 muteButton.addEventListener('click', () => {
@@ -496,6 +496,7 @@ function frame(now: number) {
   if (sky.light !== shownLight) { shownLight = sky.light; lightSelect.value = sky.light; }
   world.waterMaterial.normalMap!.offset.set(elapsed * 0.004, -elapsed * 0.02);
   if (chapter.sway) camera.rotateZ(chapter.sway);
+  chapter.view(camera);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
@@ -509,7 +510,7 @@ function frame(now: number) {
     let next = pixelRatio;
     if (frameAvg > 21 && pixelRatio > 0.75) next = Math.max(0.75, pixelRatio - 0.25);
     else if (frameAvg < 13 && pixelRatio < maxRatio) next = Math.min(maxRatio, pixelRatio + 0.25);
-    if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); }
+    if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); renderer.render(scene, camera); } // resizing empties the canvas
   }
   statsTimer += dt;
   if (statsTimer > 0.25) {

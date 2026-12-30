@@ -13,7 +13,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
   return e;
 };
 
-export function createHud(on: { strike(): void; drink(): void; press(): void; sling(): void; net(): void; flare(): void }) {
+export function createHud(on: { strike(): void; slip(): void; drink(): void; press(): void; sling(): void; net(): void; flare(): void }) {
   const veil = el('div', 'curse-veil');
   const box = el('div', 'curse-hud');
   const lamps = el('div', 'lamps');
@@ -30,7 +30,8 @@ export function createHud(on: { strike(): void; drink(): void; press(): void; sl
     row.append(b);
     return b;
   };
-  const strike = button('Space', 'ရိုက်', 'Strike', on.strike);
+  const strike = button('Space', 'ရိုက်', 'Strike · hold: heavy', on.strike);
+  button('F', 'ရှောင်', 'Dodge', on.slip);
   const tools = { sling: button('R', 'လေးခွ', '', on.sling), net: button('Q', 'ပိုက်ကွန်', '', on.net), flare: button('X', 'မီး', '', on.flare) };
   const drink = button('C', 'ထန်းရည်', 'Toddy', on.drink);
   const chapter = el('div', 'chapter');
@@ -61,6 +62,13 @@ export function createHud(on: { strike(): void; drink(): void; press(): void; sl
   const workName = el('span');
   work.append(workName, workBar);
 
+  const flash = el('div', 'curse-flash');
+  const cry = el('div', 'curse-cry');
+  const cryMy = el('b'), cryEn = el('span');
+  cry.append(cryMy, cryEn);
+  document.body.append(flash, cry);
+  const again = (n: HTMLElement) => { n.classList.remove('on'); void n.offsetWidth; n.classList.add('on'); };
+
   const page = el('section', 'curse-page');
   page.hidden = true;
   document.body.append(veil, box, foe, fight, work, page);
@@ -69,6 +77,10 @@ export function createHud(on: { strike(): void; drink(): void; press(): void; sl
   const width = (n: HTMLElement, k: number) => { n.style.transform = `scaleX(${k.toFixed(3)})`; };
 
   return {
+    /** Nails across the eyes. */
+    struck() { again(flash); },
+    /** A word shouted over the fight. */
+    cry(t: T2) { cryMy.textContent = t[0]; cryEn.textContent = t[1]; again(cry); },
     get paged() { return !page.hidden; },
     show(o: { falls: number; breath: number; spent: boolean; night: boolean; toddy: number; hidden: number; fear: number; over: boolean; chapter: T2; n: number; tools: Record<'sling' | 'net' | 'flare', number | null>; light: number | null }) {
       box.hidden = o.over;

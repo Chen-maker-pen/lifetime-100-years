@@ -53,7 +53,8 @@ reach the public demo in a later release.
   he gives you, turn all the people of Thazin and Mandalay human again, one by
   one; then stand with the whole village against the witch. There are four endings.
   Being caught five times restarts this mode, and only this mode, from the
-  beginning. At night: **Space** strikes, **R** slingshot, **Q** net, **X** fire,
+  beginning. At night: **Space** or a click strikes (three in a row chain; hold
+  and let go for a heavy sweep), **F** dodges, **R** slingshot, **Q** net, **X** fire,
   **C** toddy to hide.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
   plots along the village path and plough, sow, water, weed, and harvest nine
