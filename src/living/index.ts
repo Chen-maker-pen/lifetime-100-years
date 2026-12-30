@@ -7,6 +7,7 @@ import { SHAPES, toWorld, frontZ, stairLength } from '../open/homefield';
 import type { Shopfront } from '../city/city';
 import { createShops } from '../shops';
 import type { Avatar } from '../thazin/avatar';
+import type { Way } from '../drive/route';
 import { createActivities, type Vehicle } from './activities';
 import { gathering, openBox, prologue, strike } from './bell';
 import { BOARD, BOARD_Y, createBellScene } from './bellscene';
@@ -57,6 +58,8 @@ export interface LivingHost {
   /** The farm story's veranda floor has been mended. */
   mended?(): boolean;
   vehicle?(): Vehicle | null;
+  /** The way there by road. */
+  way(from: P2 & { h?: number }, to: P2): Way | null;
   /** Holds the player's body in a pose; null lets go. */
   pose?(work: 'hammer' | 'hand' | 'eat' | null): void;
   /** The shops and carts of the town, and the body that wears what they sell. */
@@ -209,7 +212,7 @@ export function createLiving(host: LivingHost) {
 
   doing = createActivities({
     scene, ground, p, ctx, game, hour, day, clear, sound,
-    pass: host.pass, free: host.free, vehicle: () => host.vehicle?.() ?? null,
+    pass: host.pass, free: host.free, vehicle: () => host.vehicle?.() ?? null, way: host.way, say: host.say,
     shout: (at, text) => bubbles.say(at, text),
   });
   people.add(doing.stills);
@@ -599,8 +602,8 @@ export function createLiving(host: LivingHost) {
     /** The timing game, for whoever needs one. */
     ring: game,
     greeting, extra, next,
-    /** A story or a parcel is being followed; otherwise the farm says what comes next. */
-    get tracking() { return s.tracked !== null; },
+    /** A story, a parcel, a race or a passenger is being followed; otherwise the farm says what comes next. */
+    get tracking() { return s.tracked !== null || !!doing.target; },
     journalOpen: () => journal.isOpen,
     /** A game of timing or a shop's counter has the screen. */
     get busy() { return game.on || shops.isOpen; },
@@ -616,6 +619,8 @@ export function createLiving(host: LivingHost) {
     },
     /** Dots for the corner map: people with something to ask. */
     dots: () => [...mapDots, ...doing.dots()],
+    /** The guide line for the map, while there is a passenger. */
+    get route() { return doing.route; },
     /** Pedestrians, for drivers to brake for. */
     walkers: () => people.walking(),
     /** The leading monk while a round is near the player, or null. */

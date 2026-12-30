@@ -28,6 +28,7 @@ import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
+import { findWay } from '../drive/route';
 import { createLiving } from '../living';
 import { footpath } from './path';
 import { sky } from '../sky/state';
@@ -304,6 +305,7 @@ export function createChapter(env: ChapterEnv) {
     say: (line) => say(lineBeat(line, () => living.endTalk())),
     mended: () => !!G.village.familyFloor,
     vehicle: () => drive.state,
+    way: (from, to) => findWay(drive.net, from, to),
     saying: () => paused || beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
     shops: world.city.shops, me,
     walkTo,
@@ -2032,7 +2034,8 @@ export function createChapter(env: ChapterEnv) {
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const step = nextStep();
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : 3.2, whole: mapBig });
+    const way = living.route;
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : way ? 2.4 : 3.2, whole: mapBig, route: way && { line: way.line, name: way.to.name, sure: way.aboard } });
   }
 
   // -----------------------------------------------------------------------

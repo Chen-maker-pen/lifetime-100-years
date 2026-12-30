@@ -37,7 +37,7 @@ canvas { display: block; }
 #aim-reticle i:nth-child(4) { top: -1px; left: 10px; height: 1.5px; width: 14px; }
 
 #minimap {
-  position: fixed; left: 18px; bottom: 76px; width: 168px; height: 168px; border-radius: 50%;
+  position: fixed; left: 18px; bottom: max(76px, calc(var(--bar, 34px) + 28px)); width: 168px; height: 168px; border-radius: 50%;
   border: 2px solid var(--gold); box-shadow: 0 0 0 4px #16241c99, 0 6px 20px #0006;
   transition: opacity .18s ease, transform .18s ease; pointer-events: none;
 }
@@ -57,7 +57,7 @@ kbd + kbd { margin-left: 2px; }
 button { cursor: pointer; }
 @media (max-width: 700px) {
   footer > span { display: none; }
-  #minimap { width: 120px; height: 120px; bottom: 96px; }
+  #minimap { width: 120px; height: 120px; bottom: max(96px, calc(var(--bar, 34px) + 28px)); }
   .place { top: 54px; }
 }
 
