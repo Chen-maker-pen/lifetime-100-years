@@ -605,6 +605,8 @@ export function createLiving(host: LivingHost) {
     /** A game of timing or a shop's counter has the screen. */
     get busy() { return game.on || shops.isOpen; },
     shops,
+    /** Gives up the fare, the race or whatever else is under way. */
+    stopJobs() { doing.cancel(); },
     key(code: string) {
       if (game.key(code) || shops.key(code)) return true;
       if (shops.isOpen) return false;

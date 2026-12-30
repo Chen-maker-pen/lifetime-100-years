@@ -1008,6 +1008,7 @@ export function createCurse(host: MoodHost): MoodRun {
     get pace() { return (night() ? fighter.pace : 1) * (breath.spent && night() ? 0.62 : 1) * kit(s).pace; },
     get sway() { return unseen > 0 ? Math.sin(unseen * 1.3) * 0.035 : 0; },
     get alarm() { return night() && (!freed(here()) || duel.on || s.step === 'final' && far(place.hut) < 70); },
+    get restless(): boolean { return siege.on || duel.on || !!this.alarm; },
     debug: { s, fort, band, siege, gong, works, giveBack, pack, place, breath, get held() { return held; }, get work() { return work; }, duel, healed, tally, wait, sling, net, flare, get light() { return light; }, get struggle() { return struggle; }, lose, strike: tap, fighter, fx, slip, drink, target, hud },
   };
 }
