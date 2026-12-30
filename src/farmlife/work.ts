@@ -9,6 +9,7 @@ import type { T2 } from '../living/missions';
 import { CROPS, type CropId } from './crops';
 import { ripe, ROW_X, rowZ, signAt, weedable, weedy, type Front, type Land, type Plot } from './land';
 import type { FarmState, Row } from './state';
+import { tempo } from '../auto/tempo';
 
 // Field work, done row by row: someone walks each row from end to end, and
 // what they have passed is ploughed, sown, watered, weeded or picked. The
@@ -143,7 +144,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
     if (!t.root.visible || !body) return;
     t.root.position.set(body.x, groundHeight(body.x, body.z), body.z);
     t.root.rotation.y = body.heading;
-    for (const ox of t.oxen) ox.update(dt, PACE * 0.6, false);
+    for (const ox of t.oxen) ox.update(dt, PACE * 0.6 * (k ? 1 : tempo.value), false);
   }
 
   let beat = 0;
@@ -192,7 +193,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
         else {
           const body = { ...toFarm(host.p.x, host.p.z), heading: host.p.heading - Math.PI };
           const j = mine;
-          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1), true);
+          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1) * tempo.value, true);
           const at = F(body.x, body.z);
           host.p.x = at.x;
           host.p.z = at.z;
@@ -201,7 +202,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
           showTeam(0, j, body, dt);
           beat -= dt;
           if (j.front && beat <= 0) {
-            beat = 0.42;
+            beat = 0.42 / Math.sqrt(tempo.value);
             if (j.task === 'harvest') host.sound.swish(); else if (j.task === 'water') host.sound.pour(0.4); else host.sound.squelch();
           }
           if (!on && mine === j) { const n = j.done; stop(true); if (n) o.over(j.task, j.plot, n, true, !!j.labour); }

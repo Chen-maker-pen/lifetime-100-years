@@ -192,6 +192,34 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
     });
   }
 
+  /** Hands over everything there is to Ma Mya at once, today's order first. */
+  function sellAll() {
+    const day = o.day(), order = orderOf(day);
+    let sum = 0, n = 0;
+    if (s.order !== day && (s.store[order.crop] ?? 0) >= order.n) {
+      s.store[order.crop]! -= order.n;
+      s.order = day;
+      sum += order.pay;
+      host.goodwill(2);
+    }
+    for (const id of SOLD) { sum += (s.store[id] ?? 0) * priceOf(id, day, 'village'); n += s.store[id] ?? 0; delete s.store[id]; }
+    s.takings += sum;
+    sum += s.basket * HEN.egg.village;
+    s.basket = 0;
+    if (!sum) return;
+    host.earn(sum, [n ? 'သီးနှံ အကုန်ရောင်း' : 'မှာထားတာ ပေးပြီး', 'Sold to Ma Mya']);
+    host.pop(`+ ${ks(sum)}`);
+    o.keep();
+  }
+  function collect() {
+    const n = s.eggs;
+    s.eggs = 0;
+    s.basket += n;
+    o.keep();
+    host.sound.chime();
+    host.toast([`ကြက်ဥ ${myNum(n)} လုံး ရပြီ။ ဈေးမှာ ရောင်းလို့ရတယ်`, `${n} eggs in the basket. Sell them at the market`]);
+  }
+
   // -------------------------------------------------------------------
   // The toddy stall by the path (ထန်းရည်ဆိုင်)
   {
@@ -256,14 +284,7 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
   const things: MoodThing[] = [
     { id: 'coop', r: 0.9, pos: () => (inVillage() ? coopAt : null), name: () => 'ကြက်ခြံ · Hen coop', state: () => (s.hens ? `ကြက်မ ${myNum(s.hens)} ကောင် · ${s.hens} hens · ဥ ${myNum(s.eggs)} · ${s.eggs} eggs${G.minutes - s.fed < HEN.fedFor ? ' · ဝနေပြီ · fed' : ''}` : 'အလွတ် · empty'),
       menu: () => [
-        ...(s.eggs ? [{ my: `ဥကောက် (${myNum(s.eggs)})`, en: `Collect ${s.eggs} eggs`, ok: true, go: () => host.walkTo('ကြက်ခြံဆီ / To the coop', F(COOP.x + 0.3, COOP.z + 1.5), 0.6, () => {
-          const n = s.eggs;
-          s.eggs = 0;
-          s.basket += n;
-          o.keep();
-          host.sound.chime();
-          host.toast([`ကြက်ဥ ${myNum(n)} လုံး ရပြီ။ ဈေးမှာ ရောင်းလို့ရတယ်`, `${n} eggs in the basket. Sell them at the market`]);
-        }) }] : []),
+        ...(s.eggs ? [{ my: `ဥကောက် (${myNum(s.eggs)})`, en: `Collect ${s.eggs} eggs`, ok: true, go: () => host.walkTo('ကြက်ခြံဆီ / To the coop', F(COOP.x + 0.3, COOP.z + 1.5), 0.6, collect) }] : []),
         ...(s.hens ? [{ my: 'အစာကျွေး', en: `Feed them (${ks(HEN.feed)}): twice the eggs for half a day`, ok: G.money >= HEN.feed && G.minutes - s.fed > 60, reason: G.money < HEN.feed ? poor : 'ဗိုက်ဝနေပြီ · They are full', go: () => { if (host.pay(HEN.feed, ['ကြက်စာ', 'Hen feed'])) { s.fed = G.minutes; for (const f of flock) { f.tx = COOP.x + 0.4 + Math.sin(f.seed) * 0.8; f.tz = COOP.z + 1.9 + Math.cos(f.seed) * 0.6; f.wait = 0; } o.keep(); } } }] : []),
         { my: 'ကြက်မ ဝယ်', en: `Buy a hen (${ks(HEN.price)})`, ok: s.hens < HEN.most && G.money >= HEN.price, reason: s.hens >= HEN.most ? 'ခြံပြည့်ပြီ · The coop is full' : poor, go: () => { if (host.pay(HEN.price, ['ကြက်မတစ်ကောင်', 'A hen'])) { if (!s.hens) s.laid = G.minutes; s.hens++; fill(); o.keep(); } } },
       ] },
@@ -318,7 +339,7 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
         f.m.root.rotation.y = f.h;
       }
     },
-    sell,
+    sell, sellAll, collect,
   };
 }
 export type Village = ReturnType<typeof createVillage>;

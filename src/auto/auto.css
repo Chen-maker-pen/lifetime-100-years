@@ -1,0 +1,26 @@
+/* The Auto farm button, and what it shows while the farm works by itself. */
+#auto { position: fixed; left: 50%; bottom: calc(var(--bar, 34px) + 24px); transform: translateX(-50%); z-index: 6; display: grid; justify-items: center; gap: 6px; max-width: calc(100vw - 24px); }
+#auto[hidden] { display: none; }
+#auto .main { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; min-width: 270px; padding: 8px 16px; border-radius: 12px; background: #3a6a45; border: 1px solid #8fd0a0; text-align: left; box-shadow: 0 4px 16px #0006; }
+#auto .main:hover, #auto .main:focus-visible { background: #478254; }
+#auto .main .my { font-size: 1.02rem; font-weight: 700; line-height: 1.7; }
+#auto .main small { grid-column: 1; font-size: .74rem; color: #dcecd9; }
+#auto .main kbd { grid-column: 2; grid-row: 1 / span 2; }
+#auto.on .main { background: #16241cf0; border-color: #ffd27a; }
+#auto .push { display: none; width: 100%; box-sizing: border-box; padding: 4px 10px 6px; border-radius: 10px; background: var(--panel); font-size: .74rem; text-align: center; line-height: 1.7; }
+#auto.busy .push { display: block; }
+#auto .push b { display: block; height: 7px; margin-top: 2px; border-radius: 4px; background: #ffffff22; overflow: hidden; }
+#auto .push i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #8fd05a, #ffd24a 60%, #ff8a3a); }
+#auto.tap .push { animation: tap .16s ease-out; }
+@keyframes tap { 40% { transform: scale(1.05); } }
+#auto .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+#auto .picks:empty { display: none; }
+#auto .picks button { padding: 3px 7px; border-radius: 8px; background: var(--panel); border: 1px solid #ffffff2a; font-size: 1.05rem; }
+#auto .picks button[aria-pressed='true'] { border-color: #ffd27a; background: #4a4020; }
+/* the farm's own bars stand clear above it */
+#work { bottom: calc(var(--bar, 34px) + 172px) !important; }
+#drop-pots { bottom: calc(var(--bar, 34px) + 228px) !important; }
+body.autofarm #drop-pots, body.autofarm #toolbar { display: none; }
+#land { bottom: calc(var(--bar, 34px) + 276px) !important; }
+@media (max-width: 700px) { #auto { bottom: calc(var(--bar, 34px) + 160px); } #auto .main { min-width: 220px; } }
+@media (prefers-reduced-motion: reduce) { #auto.tap .push { animation: none; } }

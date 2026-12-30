@@ -67,6 +67,11 @@ reach the public demo in a later release.
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
+- **Let the farm work by itself.** At the farm, click **Auto farm** (or press
+  **O**) and the farmer goes from job to job: plant, water, weed, cut, mill, sell
+  and buy seed. While the crop grows, the clock runs ahead. Click or press
+  **Space** to work faster; quick hands bring in a bigger harvest from your own
+  plots. Pick what to sow from the row of crops. Any walking key stops it.
 - **Go straight home with Sleep Mode.** Tired of playing, wherever you are? The
   **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
   game and wakes you at 06:00. Your own vehicle comes home with you.
@@ -205,6 +210,17 @@ controller is `story.ts`, the oxen, cart and plough models are in `rigs.ts`, and
 the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `./?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
+
+### The farm that works by itself
+
+`src/auto/` is the Auto farm button: `index.ts` walks to each job, starts it and
+waits for the end, `tempo.ts` is how fast farm work goes (clicks push it up) and
+`dust.ts` is what flies up from the hands. It does not know what farming is: the
+next job comes from `job()` of the game mood (`src/farmlife/index.ts`, bought
+plots) and then from `homeJob` in `src/thazin/farm/jobs.ts` (the family's rice and
+the player's own field). It never buys land. When U Ba Hla has lent his oxen and
+there is no field yet, he ploughs three rows, which can also be asked of him by a
+click.
 
 ### Mandalay's streets
 

@@ -11,6 +11,9 @@ import { blocked } from '../physics';
 import type { PlayerState } from './state';
 import type { FarmUI } from './ui';
 import type { FarmHost } from './host';
+import { homeJob, seedlingsWanted, type HomeDo } from './jobs';
+import { ownField } from './chapter';
+import { tempo } from '../../auto/tempo';
 
 // Glue between the open world, the farming rules, the 3D farm and the HUD.
 // Jobs take real seconds on screen; the rules are applied once, at the end.
@@ -54,6 +57,9 @@ export interface FarmEnv {
   quiet(): boolean;
   /** The character is about to walk somewhere for the farm. */
   onPlan(): void;
+  path(to: { x: number; z: number }): { x: number; z: number }[] | null;
+  /** The Auto farm button's work begins. */
+  auto(): void;
 }
 
 export function createFarm(env: FarmEnv) {
@@ -114,7 +120,7 @@ export function createFarm(env: FarmEnv) {
 
   function animate(dt: number) {
     if (!task) return;
-    task.t += dt;
+    task.t += dt * tempo.value;
     const k = Math.min(1, task.t / task.duration);
     const cmd = task.cmd;
     if (cmd.type === 'plant') scene.rowOverride(cmd.row, k);
@@ -158,6 +164,7 @@ export function createFarm(env: FarmEnv) {
       // the first sale from the tutorial plot opens chapter 2
       player.story.tutorialDone = true;
     }
+    if (cmd.type === 'harvest') ui.floatKs('🌾 +1');
     if (cmd.type === 'post') ctx.sound.thud(1.2);
     if (cmd.type === 'pickup' || cmd.type === 'buy') ctx.sound.chime();
     ui.toast(result.message, true);
@@ -180,6 +187,22 @@ export function createFarm(env: FarmEnv) {
     const supply = TARGETS.find((t) => t.id === 'market:supply')!;
     start({ type: 'buy', item: offer.item }, supply, 'ဝယ်နေသည် / Buying');
     closeShop();
+  }
+
+  /** Starts one of the jobs that `homeJob` names; the player stands where it is done. */
+  function doJob(d: HomeDo) {
+    if (d.by === 'target') {
+      const t = TARGETS.find((x) => x.id === d.id)!;
+      // rice from the player's own field counts for the story however it is sold
+      if (d.id === 'market:rice' && ownField(village, player.id)) player.story.flags.firstOwnSale = true;
+      actAt(t);
+    } else if (d.by === 'assist') assist.job(d.job, d.row);
+    else if (d.by === 'field') story.internals.quickField();
+    else {
+      // the rest go into the basket with the last one
+      for (let n = seedlingsWanted(player, village); n > 1; n--) if (!apply({ type: 'buy', item: 'seedlings' }, player, village).ok) break;
+      start({ type: 'buy', item: 'seedlings' }, TARGETS.find((x) => x.id === 'market:supply')!, 'ဝယ်နေသည် / Buying');
+    }
   }
 
   const story = storyController({
@@ -219,6 +242,8 @@ export function createFarm(env: FarmEnv) {
     farmBusy: () => task !== null,
     speedFactor,
     onPlan: env.onPlan,
+    auto: env.auto,
+    path: env.path,
   });
 
   ui.onChoice = (i) => story.choose(i);
@@ -316,6 +341,9 @@ export function createFarm(env: FarmEnv) {
     /** While someone sleeps, the night passes at the end of it and not before. */
     get holdsClock() { return pendingSleep !== null || task !== null; },
     cancel: () => { assist.close(); assist.cancel(false); },
+    /** What the family's rice needs next, for the Auto farm button. */
+    job: () => homeJob(player, village, story.internals.canQuickField()),
+    doJob,
     /** Down from the cart, away from the plough and out of the stall, wherever they are. */
     leaveOff() { assist.close(); assist.cancel(false); closeShop(); story.leaveOff(); },
     /** Dev: chapter 2 from a finished tutorial. */

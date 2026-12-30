@@ -12,6 +12,7 @@ import type { OwnField, PlayerState, Tool, VillageState } from './state';
 import type { DialogView } from '../../trip/ui';
 import type { FarmUI } from './ui';
 import type { Whereabouts } from './index';
+import { tempo } from '../../auto/tempo';
 
 // Chapter 2 controller: "the first bag of rice from your own field".
 // It turns key presses into the commands in chapter.ts, moves the oxen,
@@ -596,6 +597,32 @@ export function storyController(env: StoryEnv) {
     });
   }
 
+  /** A strip for three rows near the river, or null. */
+  function openLand() {
+    for (let z = 26; z < 60; z += 1.5) for (let x = -12; x > -31; x -= 1.5) {
+      if ([0, 1, 2].every((i) => stripOk(x - i * OWN.rowSpacing, z, x - i * OWN.rowSpacing, z + 9).ok)) return { x, z };
+    }
+    return null;
+  }
+  const canQuickField = () => !!P().story.flags.lent && !field() && V().plough.where === 'ground' && !task;
+  /** U Ba Hla ploughs three rows for the player, for whoever would rather not drive the oxen. */
+  function quickField() {
+    const at = canQuickField() ? openLand() : null;
+    if (!at) { ui.toast('ထွန်စရာ မြေ မတွေ့သေးဘူး · No open land to plough just now', false); return; }
+    sound.moo();
+    start('ဦးဘလှ လယ်ထွန်ပေးနေသည် / U Ba Hla is ploughing', 'none', 3, () => {
+      advance(V(), [P()], 60);
+      V().own.push({
+        id: `own-${P().id}`, owner: P().id, x: at.x, z: at.z, dx: 0, dz: 1, side: 1, length: 9,
+        rows: Array.from({ length: OWN.goalRows }, () => ({ plantedAt: null, wateredAt: null, water: 0, hills: '', stubble: false })),
+      });
+      Object.assign(flags(), { ploughLoaded: true, liftShown: true });
+      sound.chime();
+      ui.toast('ကိုယ်ပိုင်လယ် ၃ တန်း ရပြီ · Three rows of your own are ploughed and ready to plant', true);
+      env.persist();
+    });
+  }
+
   // -------------------------------------------------------------------
   // Ploughing
 
@@ -1082,7 +1109,7 @@ export function storyController(env: StoryEnv) {
 
   return {
     internals: {
-      say, candidates, rowAt, field, nearestPoleDrop, pour, fill, dropPole, pickUp, harvest, setTool, startPlanting, stopPlanting,
+      say, candidates, rowAt, field, nearestPoleDrop, pour, fill, dropPole, pickUp, harvest, setTool, startPlanting, stopPlanting, canQuickField, quickField,
       riverEdge, cartPts, face, toast: (t: string, ok: boolean) => ui.toast(t, ok),
       get planting() { return planting; },
     },
@@ -1236,7 +1263,7 @@ export function storyController(env: StoryEnv) {
       }
       // tasks
       if (task) {
-        task.t += dt;
+        task.t += dt * tempo.value;
         const k = Math.min(1, task.t / task.duration);
         task.tick?.(k, dt);
         ui.progress(k, task.label);
