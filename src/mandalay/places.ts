@@ -5,6 +5,8 @@
 // everything lies the same way round. Metres; +x is east, +z is south.
 // No three.js here, so the map, the roads and the ground can all read it.
 
+import { AXIS, eastKept, eastPlain, eastShape, MARKETS, YANKIN_FOOT, YANKIN_ROAD, YANKIN_ROAD_WIDTH, YANKIN_STAIR, yankinHeight } from './east';
+
 export interface P2 { x: number; z: number; }
 export interface Rect { x0: number; x1: number; z0: number; z1: number; }
 
@@ -18,6 +20,8 @@ export const smooth = (e0: number, e1: number, x: number) => { const t = clamp((
 
 /** `half` is the middle to the wall; then a strip of grass (`berm`), then the moat. */
 export const PALACE = { x: 238, z: -234, half: 84, berm: 6, moat: 26 };
+/** The drive round the palace halls, measured from the middle. */
+export const COURT = { x: 61, z: 67 };
 /** The middle to the moat's inner and outer edge. */
 export const MOAT = { inner: PALACE.half + PALACE.berm, outer: PALACE.half + PALACE.berm + PALACE.moat };
 /** The still water of the moat and of the lake lie at the same height, so one mirror serves both. */
@@ -193,11 +197,11 @@ const grid = (() => {
   return out;
 })();
 
-/** Height of Mandalay Hill above the plain. */
+/** Height of Mandalay Hill, or of Yankin Hill in the east, above the plain. */
 export function hillHeight(x: number, z: number) {
   const u = x - HILL_RECT.x0;
   const v = z - HILL_RECT.z0;
-  if (u < 0 || v < 0 || u >= COLS - 1 || v >= ROWS - 1) return 0;
+  if (u < 0 || v < 0 || u >= COLS - 1 || v >= ROWS - 1) return yankinHeight(x, z);
   const i = Math.floor(u);
   const j = Math.floor(v);
   const a = j * COLS + i;
@@ -303,13 +307,32 @@ export const SHRINES: { kuthodaw: Shrine[]; sandamuni: Shrine[] } = (() => {
 // ---------------------------------------------------------------------------
 // Roads
 
-export interface NewRoad { id: 'moat-west' | 'moat-north' | 'hill' | 'lake'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
+export interface NewRoad { id: 'moat' | 'hill' | 'lake' | 'gate' | 'court' | 'kanlal' | 'yankin'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
 /** The end of Palace Boulevard is carried on to here. */
 export const BOULEVARD_END: P2 = { x: PALACE.x, z: -108 };
 const corner = (cx: number, cz: number, r: number, a0: number): P2[] => Array.from({ length: 7 }, (_, i) => ({ x: cx + Math.cos(a0 + i / 6 * Math.PI / 2) * r, z: cz + Math.sin(a0 + i / 6 * Math.PI / 2) * r }));
 export const NEW_ROADS: NewRoad[] = [
-  { id: 'moat-west', w: 8, limit: 9.5, country: false, line: [BOULEVARD_END, ...corner(124, -122, 14, Math.PI / 2), HILL_FOOT] },
-  { id: 'moat-north', w: 8, limit: 9.5, country: false, line: [HILL_FOOT, ...corner(352, -348, 14, -Math.PI / 2), ...corner(352, -122, 14, 0), BOULEVARD_END] },
+  // round the moat, in one piece from each side road to the next
+  ...[
+    [BOULEVARD_END, ...corner(124, -122, 14, Math.PI / 2), { x: 110, z: PALACE.z }], [{ x: 110, z: PALACE.z }, HILL_FOOT],
+    [HILL_FOOT, { x: PALACE.x, z: -362 }], [{ x: PALACE.x, z: -362 }, ...corner(352, -348, 14, -Math.PI / 2), { x: 366, z: -300 }],
+    [{ x: 366, z: -300 }, { x: 366, z: AXIS }], [{ x: 366, z: AXIS }, { x: 366, z: -168 }],
+    [{ x: 366, z: -168 }, ...corner(352, -122, 14, 0)], [{ x: 352, z: -108 }, BOULEVARD_END],
+  ].map((line): NewRoad => ({ id: 'moat', w: 8, limit: 9.5, country: false, line })),
+  // over the causeways and through the four gates, to a drive round the palace halls
+  ...[
+    [{ x: 366, z: PALACE.z }, { x: PALACE.x + COURT.x, z: PALACE.z }], [{ x: 110, z: PALACE.z }, { x: PALACE.x - COURT.x, z: PALACE.z }],
+    [{ x: PALACE.x, z: -362 }, { x: PALACE.x, z: PALACE.z - COURT.z }], [BOULEVARD_END, { x: PALACE.x, z: PALACE.z + COURT.z }],
+  ].map((line): NewRoad => ({ id: 'gate', w: 5.6, limit: 5.5, country: true, line })),
+  ...[0, 1, 2, 3].map((k): NewRoad => {
+    const sx = k === 0 || k === 3 ? 1 : -1, sz = k < 2 ? 1 : -1, r = 9;
+    const bend = corner(PALACE.x + sx * (COURT.x - r), PALACE.z + sz * (COURT.z - r), r, k * Math.PI / 2);
+    const side = { x: PALACE.x + sx * COURT.x, z: PALACE.z }, end = { x: PALACE.x, z: PALACE.z + sz * COURT.z };
+    return { id: 'court', w: 5.6, limit: 5.5, country: true, line: k % 2 ? [end, ...bend, side] : [side, ...bend, end] };
+  }),
+  { id: 'kanlal', w: 10, limit: 11, country: false, line: [{ x: 640, z: AXIS }, { x: 760, z: AXIS }] },
+  { id: 'yankin', w: 8, limit: 11, country: false, line: [{ x: 930, z: AXIS }, YANKIN_FOOT] },
+  { id: 'yankin', w: YANKIN_ROAD_WIDTH, limit: 8, country: true, line: YANKIN_ROAD },
   { id: 'hill', w: HILL_ROAD_WIDTH, limit: 8.5, country: true, line: HILL_ROAD },
   { id: 'lake', w: 6.4, limit: 8, country: true, line: curve([{ x: 200, z: 96 }, { x: 191, z: 108 }, { x: 180, z: 128 }, { x: 178, z: 152 }, { x: 186, z: 172 }, { x: 196, z: 183 }], 3) },
 ];
@@ -342,12 +365,13 @@ export function kept(x: number, z: number, pad = 0) {
     if (lakeDepth(x, z) > -0.05 || onUbein(x, z, 3 + pad) !== null) return true;
     if (Math.hypot(x - 202, z - 190) < 15 + pad) return true;
   }
-  return NEW_ROADS.some((r) => lineGap(x, z, r.line) < r.w / 2 + 1.6 + pad);
+  return eastKept(x, z, pad) || NEW_ROADS.some((r) => lineGap(x, z, r.line) < r.w / 2 + 1.6 + pad);
 }
 /** The palace's gardens, between the halls and the wall. */
 export function inGarden(x: number, z: number, pad = 0) {
   const dx = Math.abs(x - PALACE.x), dz = Math.abs(z - PALACE.z);
   if (Math.max(dx, dz) > PALACE.half - 5 - pad) return false;
+  if (Math.abs(dx - COURT.x) < 4 + pad && dz < COURT.z + 4 + pad || Math.abs(dz - COURT.z) < 4 + pad && dx < COURT.x + 4 + pad) return false;
   return dx > 6 + pad && dz > 6 + pad && !(dx < 36 + pad && dz < 52 + pad);
 }
 
@@ -367,6 +391,10 @@ export const WALKS: P2[][] = (() => {
     [{ x: SUMMIT.x - 14.5, z: SUMMIT.z + 14.5 }, { x: SUMMIT.x + 14.5, z: SUMMIT.z + 14.5 }, { x: SUMMIT.x + 14.5, z: SUMMIT.z - 14.5 }, { x: SUMMIT.x - 14.5, z: SUMMIT.z - 14.5 }],
     [{ x: TEMPLES.sandamuni.x, z: TEMPLES.sandamuni.z + 60 }, { x: TEMPLES.sandamuni.x, z: TEMPLES.sandamuni.z + 18 }],
     [{ x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z + 58 }, { x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z + 13 }],
+    // the markets' forecourts, the lakes, and up Yankin Hill
+    [{ x: 104.2, z: -345 }, { x: 104.2, z: -252 }], [{ x: 104.2, z: -210 }, { x: 104.2, z: -138 }], [{ x: 98.4, z: -138 }, { x: 98.4, z: -210 }], [{ x: 98.4, z: -252 }, { x: 98.4, z: -345 }],
+    [{ x: 642, z: AXIS - 7 }, { x: 758, z: AXIS - 7 }], [{ x: 758, z: AXIS + 7 }, { x: 642, z: AXIS + 7 }],
+    [{ x: 932, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 10, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 6, z: AXIS - 1 }, { x: 1124, z: AXIS - 1 }], [{ x: 1124, z: AXIS + 1 }, { x: YANKIN_STAIR.x0 - 7, z: AXIS + 1 }],
     UBEIN, UBEIN.slice(0, 4), UBEIN.slice(2),
   ];
 })();
@@ -384,20 +412,25 @@ export const STALLS: Stall[] = [
   { id: 'ubein-tea', x: 197, z: 201, heading: 0, sells: 'tea', my: 'တံတားထိပ် လက်ဖက်ရည်', en: 'Bridge-end tea' },
   { id: 'ubein-souvenirs', x: 213, z: 201, heading: 0, sells: 'souvenirs', my: 'ဦးပိန် အမှတ်တရ', en: 'U Bein souvenirs' },
   { id: 'ubein-fruit', x: 487, z: 214, heading: Math.PI, sells: 'fruit', my: 'သစ်သီး', en: 'Fruit' },
+  ...MARKETS.flatMap((m): Stall[] => ([
+    ['fruit', 'သစ်သီးဆိုင်', 'Fruit'], ['snacks', 'မုန့်ဆိုင်', 'Snacks'], ['flowers', 'ပန်းဆိုင်', 'Flowers'], ['tea', 'လက်ဖက်ရည်', 'Tea'], ['souvenirs', 'အသုံးအဆောင်', 'Goods and gifts'],
+  ] as [Stall['sells'], string, string][]).slice(0, m.hz > 18 ? 5 : 3).map(([sells, my, en], i, all) => ({
+    id: `${m.id}-${sells}`, x: m.x + m.face * (m.hx + 5.2), z: m.z + (i - (all.length - 1) / 2) * (m.hz * 2 - 6) / all.length, heading: -m.face * Math.PI / 2, sells, my, en: `${en}, ${m.en}`,
+  }))),
 ];
 
 // ---------------------------------------------------------------------------
 // The ground
 
 /** The plain north of the town, level from the river bank to the eastern hills. */
-export const plain = (x: number, z: number) => smooth(56, 64, x) * smooth(548, 526, x) * smooth(-70, -96, z);
+export const plain = (x: number, z: number) => Math.max(smooth(56, 64, x) * smooth(548, 526, x) * smooth(-70, -96, z), eastPlain(x, z));
 
 /** Cuts the moat, the lake and the hill into the land. */
 export function shape(x: number, z: number, h: number) {
   if (x < 60) return h;
   if (z < -80) {
     if (inMoat(x, z)) return -2.6;
-    return h + hillHeight(x, z);
+    return x > 600 ? eastShape(x, z, h) : h + hillHeight(x, z);
   }
   if (z > 100) {
     // the shore round the lake is low and level, the bed falls away gently

@@ -11,6 +11,7 @@ import { RIVER as FARM_RIVER } from '../thazin/farm/layout';
 import { HomeField, pathGap } from '../open/homefield';
 import { GROUND } from '../open/thazin';
 import { kept, lakeDepth, MOAT, PALACE, plain, shape } from '../mandalay/places';
+import { EAST_STREETS } from '../mandalay/east';
 import { makeVillage, VILLAGE_SPECS, type Village } from '../open/villages';
 
 export interface P2 { x: number; z: number; }
@@ -78,8 +79,10 @@ export const SPOT = {
 export const MOUNTAINS: [number, number, number, number][] = [
   [-800, 270, 200, 175], [-720, 90, 150, 115], [-770, 490, 180, 150], [-660, 640, 130, 95], [-860, -80, 180, 120],
   [-440, 300, 88, 52], [-420, 380, 50, 22], [-610, 560, 70, 34], [-330, 680, 120, 60], [-170, 740, 130, 55],
-  [320, 470, 140, 75], [240, 680, 150, 60], [525, 380, 85, 45], [560, -110, 130, 60], [-420, -320, 160, 60],
+  [320, 470, 140, 75], [240, 680, 150, 60], [525, 380, 85, 45], [760, 130, 150, 62], [-420, -320, 160, 60],
   [-330, -700, 190, 80], [-560, -40, 70, 26], [570, -760, 110, 55],
+  // the first of the Shan hills, beyond Pathein Gyi
+  [900, -640, 170, 85], [1180, -620, 180, 120], [1090, 110, 170, 95], [900, 420, 190, 100], [1180, 480, 190, 130], [680, 620, 140, 60],
 ];
 export interface RoadPoint extends P3 {}
 const R = (x: number, z: number, y = BANK_Y): RoadPoint => ({ x, z, y });
@@ -121,6 +124,11 @@ export const PADDIES: [number, number, number, number, number][] = [];
   }
 }
 
+// the rice fields round Pathein Gyi and on to Yankin Hill
+for (const [x0, z0, cols, rows, w, d] of [[936, -322, 3, 5, 16, 15], [936, -224, 3, 5, 16, 15], [640, -372, 7, 2, 17, 15], [640, -130, 3, 2, 17, 14], [770, -384, 8, 4, 17, 15], [770, -152, 8, 3, 17, 15]] as const) {
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) PADDIES.push([x0 + i * (w + 1.2) + w / 2, z0 + j * (d + 1.2) + d / 2, w, d, 0]);
+}
+
 /** The hill-pass halt where the bus picks up a passenger. */
 export const FOREST_HALT = 7; // index into BUS_ROUTE (the bus pauses as it passes this point)
 export const BUS_STOP_INDEX = 1;
@@ -131,8 +139,8 @@ export const CART_TO_GHAT: P2[] = [SPOT.cart, F(-1.4, -35.8), F(-10, -35.8), F(-
 /** The village lane from the end of the farm path to the bus road. */
 export const VILLAGE_LANE: P2[] = [F(-6, -66), F(-6.2, -74), { x: -251.5, z: 44 }, { x: -251, z: 53 }];
 
-/** Town streets. */
-export const STREETS: { a: P2; b: P2; w: number }[] = [
+/** The old town's streets, between the river and the market quarter. */
+export const TOWN_STREETS: { a: P2; b: P2; w: number }[] = [
   { a: { x: 66, z: 4 }, b: { x: 238, z: 4 }, w: 9 }, // Merchant Street (ghat road)
   { a: { x: 118, z: 4 }, b: { x: 118, z: 54 }, w: 7 }, // bus station road
   { a: { x: 118, z: 54 }, b: { x: 160, z: 54 }, w: 7 },
@@ -152,6 +160,8 @@ export const STREETS: { a: P2; b: P2; w: number }[] = [
   { a: { x: 200, z: 54 }, b: { x: 200, z: 96 }, w: 6 },
   { a: { x: 200, z: 96 }, b: { x: 306, z: 96 }, w: 7 },
 ];
+/** Every town street, the new ones east of the moat included. */
+export const STREETS: { a: P2; b: P2; w: number }[] = [...TOWN_STREETS, ...EAST_STREETS];
 
 /** Trishaw lanes to the brokerage. */
 export const TRISHAW_FROM_STATION: P2[] = [{ x: 132, z: 50 }, { x: 119, z: 52 }, { x: 117, z: 30 }, { x: 116, z: 8 }, { x: 112, z: 5.5 }, { x: 109, z: 5.5 }];
@@ -309,4 +319,6 @@ export function groundHeight(x: number, z: number) {
 export const homeField = new HomeField(VILLAGES.flatMap((v) => v.homes), groundHeight);
 
 /** Map bounds of the walkable, drawn world. */
-export const WORLD = { x0: -980, x1: 560, z0: -880, z1: 860 };
+export const WORLD = { x0: -980, x1: 1290, z0: -880, z1: 860 };
+/** How far east the map went before the town grew past the moat. */
+export const OLD_EAST = 560;

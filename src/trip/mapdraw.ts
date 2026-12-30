@@ -1,5 +1,7 @@
 import { SHAPES, type Home } from '../open/homefield';
 import { PADDY, PAGODA, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
+import { EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_CLOCK, TOWN_PAGODA, YANKIN, YANKIN_STAIR, YANKIN_SUMMIT } from '../mandalay/east';
+import { EAST_TOWERS } from '../open/towers';
 import { AVENUE, HILL, LAKE, NEW_ROADS, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, SPOT, STREETS, VILLAGE_LANE, VILLAGES, type P2 } from './layout';
 
@@ -7,8 +9,10 @@ import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, 
 // Mandalay right, the South Bridge far below. Used for the route choice and
 // the corner map.
 
-/** The big map: everything, Mandalay Hill and Taungthaman Lake included. */
-const WHOLE = { x0: -900, x1: 700, z0: -880, z1: 720 };
+/** The big map: everything, from the hills behind Thazin to Yankin Hill. */
+const WHOLE = { x0: -900, x1: 1290, z0: -880, z1: 720 };
+/** The canvas that shows it without stretching it. */
+export const WHOLE_SIZE = { w: 904, h: 660 };
 const VIEW = { x0: -720, x1: 330, z0: -250, z1: 720 };
 /** Width in metres the corner map's zoom is measured against. */
 const ZOOM_BASE = 530;
@@ -69,6 +73,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   // town and village grounds
   c.fillStyle = '#7b6a4c';
   c.fillRect(X(62), Z(-250), X(316) - X(62), Z(104) - Z(-250));
+  for (const b of EAST_BLOCKS) c.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * sx, (b.z1 - b.z0) * sz);
   c.fillStyle = '#5d5a40';
   c.fillRect(X(FARM_RECT.x0), Z(FARM_RECT.z0), (F(-30, 0).x - FARM_RECT.x0) * sx, (FARM_RECT.z1 - FARM_RECT.z0) * sz);
   c.fillStyle = '#4c5a3a';
@@ -97,10 +102,11 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   c.beginPath();
   c.ellipse(X(LAKE.x), Z(LAKE.z), LAKE.rx * sx, LAKE.rz * sz, 0, 0, Math.PI * 2);
   c.fill();
-  {
+  for (const p of PONDS) { c.beginPath(); c.ellipse(X(p.x), Z(p.z), p.rx * sx, p.rz * sz, 0, 0, Math.PI * 2); c.fill(); }
+  for (const hill of [HILL, { x: YANKIN.x, z: YANKIN.z, rx: YANKIN.r, rz: YANKIN.r }]) {
     c.save();
-    c.translate(X(HILL.x), Z(HILL.z));
-    c.scale(HILL.rx * sx, HILL.rz * sz);
+    c.translate(X(hill.x), Z(hill.z));
+    c.scale(hill.rx * sx, hill.rz * sz);
     const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
     g.addColorStop(0, '#9a8b62');
     g.addColorStop(0.5, '#5f7040');
@@ -119,6 +125,13 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   }
   for (const r of NEW_ROADS) line(r.line, '#d8c48f', Math.max(1.5, r.w * sx * 0.7));
   line([AVENUE[0], { x: STAIR.x, z: STAIR.z1 }], '#e6d9b8', Math.max(1, 3 * sx), [5, 4]);
+  line([{ x: YANKIN_STAIR.x0, z: YANKIN_STAIR.z }, { x: YANKIN_STAIR.x1, z: YANKIN_STAIR.z }], '#e6d9b8', Math.max(1, 3 * sx), [5, 4]);
+  // markets, the big hotels and condominiums
+  for (const m of MARKETS) { c.fillStyle = m.trim; c.fillRect(X(m.x - m.hx), Z(m.z - m.hz), m.hx * 2 * sx, m.hz * 2 * sz); }
+  c.fillStyle = '#b9c6cc';
+  for (const t of EAST_TOWERS) c.fillRect(X(t.x - t.w / 2), Z(t.z - t.d / 2), t.w * sx, t.d * sz);
+  c.fillStyle = '#d1a640';
+  for (const p of [TOWN_PAGODA, YANKIN_SUMMIT]) { c.beginPath(); c.arc(X(p.x), Z(p.z), Math.max(2.5, 6 * sx), 0, Math.PI * 2); c.fill(); }
   line(UBEIN, '#a8794e', Math.max(2, 2.4 * sx));
   // river
   c.fillStyle = '#3d5d55';
@@ -189,6 +202,12 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   dot({ x: P.x, z: P.z + P.half }, '#d1a640', 'နန်းတော်', 'Palace', 'center', 16);
   dot(SUMMIT, '#d1a640', 'မန္တလေးတောင်', 'Mandalay Hill', 'center', -26);
   dot(UBEIN[4], '#c98a55', 'ဦးပိန်တံတား', 'U Bein Bridge', 'center', -30);
+  dot(YANKIN_SUMMIT, '#d1a640', 'ရန်ကင်းတောင်တော်', 'Yankin Hill', 'center', -26);
+  dot(TOWN_CLOCK, '#f4f1e6', 'ပုသိမ်ကြီး နာရီစင်', 'Pathein Gyi', 'center', 22);
+  if (o.whole || o.zoom) {
+    dot({ x: 700, z: YANKIN.z }, '#9fe0ea', 'ကန်လယ်လမ်း', 'Kan Lal Road', 'center', 44);
+    dot({ x: 82, z: -174 }, '#ff8a5a', 'ဈေးချိုတော်', 'Markets', 'right', 0);
+  }
   if (o.whole || o.zoom) dot({ x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z }, '#f4f1e6', 'ကုသိုလ်တော် · စန္ဒာမုနိ', 'Kuthodaw · Sandamuni', 'center', 16);
   dot({ x: RIVER.cx, z: BRIDGE.z }, '#d9dcd9', 'တောင်တံတား', 'South Bridge', 'center', 14);
   if (!o.zoom || o.zoom < 1.6) for (const v of VILLAGES) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
@@ -202,6 +221,26 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.font = "italic 15px Georgia, serif";
     c.fillStyle = '#d6eef5';
     c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(-150));
+  }
+  // the names of the streets, close to
+  if (o.zoom && sx > 0.6) {
+    c.textAlign = 'center';
+    c.lineWidth = 3;
+    c.strokeStyle = '#1b2219cc';
+    c.fillStyle = '#fff6dc';
+    c.font = "600 13px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
+    for (const s of EAST_STREETS) {
+      const along = Math.abs(s.b.x - s.a.x) > 1;
+      // beside the player, wherever along the street that is
+      const px = along ? Math.max(s.a.x + 20, Math.min(s.b.x - 20, (view.x0 + view.x1) / 2 + 34)) : s.a.x;
+      const pz = along ? s.a.z : Math.max(s.a.z + 20, Math.min(s.b.z - 20, (view.z0 + view.z1) / 2 - 34));
+      c.save();
+      c.translate(X(px), Z(pz));
+      if (!along) c.rotate(-Math.PI / 2);
+      c.strokeText(s.my, 0, 4);
+      c.fillText(s.my, 0, 4);
+      c.restore();
+    }
   }
   for (const d of o.dots ?? []) {
     c.fillStyle = d.color;

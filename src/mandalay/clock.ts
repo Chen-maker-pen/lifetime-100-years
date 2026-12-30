@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { floodlit, painted, Pile, pyatthat, type Mats } from './kit';
-import { CLOCK } from './places';
+import { CLOCK, type P2 } from './places';
 import type { Site } from './index';
 
 // The red-brick clock tower with its gilded roof, on a kerbed island beside
-// the moat at the top of Palace Boulevard. It tells the game's time.
+// the moat at the top of Palace Boulevard, and its white cousin on the square in Pathein
+// Gyi. They tell the game's time.
 
-export function buildClock(site: Site, m: Mats, minutes: { value: number }) {
+export function buildClock(site: Site, m: Mats, minutes: { value: number }, at: P2 = CLOCK, body: THREE.Material = m.clockBrick, trim: THREE.Material = m.white) {
   const p = new Pile(m);
   const y = site.level + 0.12;
-  const { x, z } = CLOCK;
+  const { x, z } = at;
   // the island, with a red and white kerb
   p.add(m.tile, new THREE.CylinderGeometry(3.6, 3.6, 0.3, 28), x, y + 0.15, z);
   for (let i = 0; i < 28; i++) {
@@ -23,7 +24,7 @@ export function buildClock(site: Site, m: Mats, minutes: { value: number }) {
   const faces = [0, 1, 2, 3].map((k) => ({ r: k * Math.PI / 2, dx: Math.sin(k * Math.PI / 2), dz: Math.cos(k * Math.PI / 2) }));
   let w = 3.7;
   for (const [tall, next] of [[5.2, 3.35], [4.6, 3.05], [4.3, 2.85]]) {
-    p.box(m.clockBrick, w, tall, w, x, h, z);
+    p.box(body, w, tall, w, x, h, z);
     // a tall arched window with a gilded frame on every side
     for (const f of faces) {
       const o = w / 2;
@@ -33,15 +34,15 @@ export function buildClock(site: Site, m: Mats, minutes: { value: number }) {
       p.add(m.gold, new THREE.CylinderGeometry(0.56, 0.56, 0.14, 14).rotateX(Math.PI / 2), x + f.dx * o, h + tall * 0.68, z + f.dz * o, f.r);
     }
     h += tall;
-    p.box(m.white, w + 0.5, 0.34, w + 0.5, x, h, z);
+    p.box(trim, w + 0.5, 0.34, w + 0.5, x, h, z);
     p.box(m.gold, w + 0.62, 0.1, w + 0.62, x, h + 0.34, z);
     h += 0.44;
     w = next;
   }
   // the clock room
   const room = 3.2;
-  p.box(m.clockBrick, w + 0.35, room, w + 0.35, x, h, z);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(m.white, 0.36, room, 0.36, x + sx * (w / 2 + 0.12), h, z + sz * (w / 2 + 0.12));
+  p.box(body, w + 0.35, room, w + 0.35, x, h, z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(trim, 0.36, room, 0.36, x + sx * (w / 2 + 0.12), h, z + sz * (w / 2 + 0.12));
   const mid = h + room / 2;
   h += room;
   p.box(m.gold, w + 1, 0.3, w + 1, x, h, z);
@@ -80,7 +81,7 @@ export function buildClock(site: Site, m: Mats, minutes: { value: number }) {
     site.scene.add(g);
   }
   let shown = -1;
-  site.tick(CLOCK, 260, () => {
+  site.tick(at, 260, () => {
     const now = Math.floor(minutes.value);
     if (now === shown) return;
     shown = now;

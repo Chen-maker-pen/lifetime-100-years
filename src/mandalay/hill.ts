@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { chinthe, MIRRORED, pagoda, pavilion, Pile, pyatthat, type Mats } from './kit';
-import { AVENUE, HILL, HILL_RECT, HILL_ROAD, HILL_ROAD_WIDTH, HILL_TOP, hillHeight, LOOKOUT, NEW_ROADS, STAIR, stairHeight, STALLS, SUMMIT, type Stall } from './places';
+import { AVENUE, HILL, HILL_RECT, HILL_ROAD, HILL_ROAD_WIDTH, HILL_TOP, hillHeight, LOOKOUT, NEW_ROADS, STAIR, stairHeight, STALLS, SUMMIT, type P2, type Rect, type Stall } from './places';
 import type { Site } from './index';
 
 // Mandalay Hill: the slopes, the winding road with its kerb stones, the
@@ -10,7 +10,8 @@ import type { Site } from './index';
 /** Metres between points of the hill's own ground sheet, finer than the map's. */
 const CELL = 2;
 
-function slopes(site: Site) {
+/** The slopes of a hill: the finer ground sheet over the rectangle it stands in. */
+export function slopes(site: Site, rect: Rect) {
   // greener and earthier than the far mountains; rock only where it is steepest
   const ground = site.terrain('hill', `
     float y = vGWorld.y;
@@ -18,13 +19,13 @@ function slopes(site: Site) {
     wRock = smoothstep(0.24, 0.36, slope + (patchy - 0.5) * 0.12);
     wEarth *= 1.0 - wRock;
     wLitter = smoothstep(3.0, 9.0, y + (patchy - 0.5) * 5.0) * 0.42;`);
-  const cols = Math.floor((HILL_RECT.x1 - HILL_RECT.x0) / CELL);
-  const rows = Math.floor((HILL_RECT.z1 - HILL_RECT.z0) / CELL);
+  const cols = Math.floor((rect.x1 - rect.x0) / CELL);
+  const rows = Math.floor((rect.z1 - rect.z0) / CELL);
   const pos = new Float32Array((cols + 1) * (rows + 1) * 3);
   const nor = new Float32Array(pos.length);
   const n = new THREE.Vector3();
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-    const x = HILL_RECT.x0 + i * CELL, z = HILL_RECT.z0 + j * CELL, k = (j * (cols + 1) + i) * 3;
+    const x = rect.x0 + i * CELL, z = rect.z0 + j * CELL, k = (j * (cols + 1) + i) * 3;
     pos.set([x, site.level + 0.02 + hillHeight(x, z), z], k);
     n.set(hillHeight(x - 1.5, z) - hillHeight(x + 1.5, z), 3, hillHeight(x, z - 1.5) - hillHeight(x, z + 1.5)).normalize();
     nor.set([n.x, n.y, n.z], k);
@@ -56,22 +57,16 @@ function slopes(site: Site) {
   }
 }
 
-function roads(site: Site, m: Mats) {
-  for (const r of NEW_ROADS) {
-    site.scene.add(site.ribbon(r.line, r.w, 'tarmac', 0.075));
-    if (r.country) site.scene.add(site.ribbon(r.line, r.w + 2.6, 'shoulder', 0.05));
-  }
-  // the boulevard carried on to the main causeway
-  site.scene.add(site.ribbon([{ x: 238, z: -97 }, { x: 238, z: -119 }], 10, 'tarmac', 0.07));
-  // painted kerb stones along the drop, and a low wall round the hairpins
-  const p = new Pile(m);
+/** Painted kerb stones along the drop beside a hill road, and lamps on its inner side. */
+export function kerbStones(site: Site, p: Pile, line: (P2 & { y: number })[], width: number) {
+  const { m } = p;
   let run = 0;
-  for (let i = 2; i < HILL_ROAD.length - 3; i++) {
-    const a = HILL_ROAD[i - 1], b = HILL_ROAD[i], c = HILL_ROAD[i + 1];
+  for (let i = 2; i < line.length - 3; i++) {
+    const a = line[i - 1], b = line[i], c = line[i + 1];
     run += Math.hypot(b.x - a.x, b.z - a.z);
     const L = Math.hypot(c.x - a.x, c.z - a.z) || 1;
     const nx = -(c.z - a.z) / L, nz = (c.x - a.x) / L;
-    const off = HILL_ROAD_WIDTH / 2 + 0.75;
+    const off = width / 2 + 0.75;
     // whichever side falls away
     const s = hillHeight(b.x + nx * 14, b.z + nz * 14) < hillHeight(b.x - nx * 14, b.z - nz * 14) ? 1 : -1;
     if (b.y < site.level + 1.5 || run < 3.8) continue;
@@ -82,6 +77,17 @@ function roads(site: Site, m: Mats) {
     p.box(m.road, 0.5, 0.77, 0.34, x, b.y - 0.15, z, turn);
     if (i % 9 < 2) site.lamp({ x: b.x - nx * (off + 0.2) * s, z: b.z - nz * (off + 0.2) * s, height: 4.4 });
   }
+}
+
+function roads(site: Site, m: Mats) {
+  for (const r of NEW_ROADS) {
+    site.scene.add(site.ribbon(r.line, r.w, 'tarmac', 0.075));
+    if (r.country) site.scene.add(site.ribbon(r.line, r.w + 2.6, 'shoulder', 0.05));
+  }
+  // the boulevard carried on to the main causeway
+  site.scene.add(site.ribbon([{ x: 238, z: -97 }, { x: 238, z: -119 }], 10, 'tarmac', 0.07));
+  const p = new Pile(m);
+  kerbStones(site, p, HILL_ROAD, HILL_ROAD_WIDTH);
   // the car park
   p.add(m.stone, new THREE.CylinderGeometry(9.5, 9.5, 0.3, 30), HILL_TOP.x, site.level + HILL.height - 0.06, HILL_TOP.z);
   p.build(site.scene, { name: 'hill-road' });
@@ -328,7 +334,7 @@ function stalls(site: Site, m: Mats) {
       else heap(new THREE.SphereGeometry(0.17, 8, 5, 0, 6.3, 0, 1.6), tint, gx, 0.9, gz);
     }
     const g = new THREE.Group();
-    p.build(g, { name: 'landmark-stall' });
+    p.build(g, { name: 'landmark-stall', reach: 220 });
     g.position.set(s.x, y, s.z);
     g.rotation.y = s.heading;
     site.scene.add(g);
@@ -341,7 +347,7 @@ function stalls(site: Site, m: Mats) {
 }
 
 export function buildHill(site: Site, m: Mats) {
-  slopes(site);
+  slopes(site, HILL_RECT);
   roads(site, m);
   stairway(site, m);
   summit(site, m);

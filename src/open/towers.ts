@@ -45,6 +45,27 @@ export const TOWERS: Tower[] = [
   T(289, -38, 16, 14, 9, 'flats', '#dfe4d2', 3, 'မြရည် အိမ်ရာ', 'Mya Yi Flats'),
 ];
 
+/**
+ * The big hotels and condominiums of the newer town: along 26th Street by the
+ * moat, up 19th Street to the lakes, and the resort at the foot of the hill.
+ */
+export const EAST_TOWERS: Tower[] = [
+  T(404, -88, 44, 17, 10, 'bands', '#f3ecdc', 2, 'ဟီလ်တန် မန္တလေး', 'Hilton Mandalay'),
+  T(548, -60, 26, 30, 15, 'glass', '#d2e6ee', 3, 'ရတနာမန်း စင်တာ', 'Yadanar Mann Centre'),
+  T(480, -125, 40, 15, 6, 'bands', '#ead7b4', 0, 'မန္တလေး ဆွမ်း ဟိုတယ်', 'Mandalay Swan Hotel'),
+  T(480, -256, 36, 18, 12, 'bands', '#f7f1e2', 0, 'ရွှေမြို့တော် ဟိုတယ်', 'Golden City Hotel'),
+  T(402, -214, 34, 18, 18, 'flats', '#ecd9bd', 2, 'နန်းရှေ့ ကွန်ဒို', 'Palace East Condo'),
+  T(566, -256, 38, 20, 24, 'glass', '#cfe4ea', 0, 'မန်းရွှေ တာဝါ', 'Mann Shwe Tower'),
+  T(464, -214, 22, 18, 22, 'flats', '#dfe6e0', 2, 'ကန်တော်မြင် ကွန်ဒို', 'Lakeview Condo'),
+  T(566, -212, 44, 20, 19, 'flats', '#e6d2c0', 2, 'ရန်ကင်းမြင် ကွန်ဒို', 'Yankin View Condo'),
+  T(140, -400, 38, 16, 9, 'bands', '#f1e3c8', 0, 'မန္တလေးဟေးလ် ရီဆော့', 'Mandalay Hill Resort'),
+  T(495, -214, 22, 18, 20, 'flats', '#dfe6e0', 2, 'ကန်တော်မြင် ကွန်ဒို', 'Lakeview Condo'),
+  T(462, -84, 20, 20, 16, 'flats', '#efe6d2', 3, 'မင်္ဂလာမန္တလေး', 'Mingalar Mandalay'),
+  T(497, -84, 20, 20, 18, 'flats', '#efe6d2', 1, 'မင်္ဂလာမန္တလေး', 'Mingalar Mandalay'),
+  T(462, -28, 20, 20, 20, 'flats', '#e4e8dc', 3, 'မင်္ဂလာမန္တလေး', 'Mingalar Mandalay'),
+  T(497, -28, 20, 20, 17, 'flats', '#e4e8dc', 1, 'မင်္ဂလာမန္တလေး', 'Mingalar Mandalay'),
+];
+
 export const FLOOR = 3.3;
 const PODIUM = 5;
 export const towerHeight = (t: Tower) => PODIUM + (t.floors - 1) * FLOOR;
@@ -162,6 +183,8 @@ function walls(w: number, h: number, d: number, x: number, y: number, z: number,
   return g;
 }
 
+let made: Record<string, THREE.MeshStandardMaterial> | null = null;
+
 /** Draws the towers. `sign` makes the name board over each lobby. */
 export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, sign: ((t: Tower) => THREE.Mesh) | null) {
   const by: Record<TowerStyle | 'trim' | 'shop', THREE.BufferGeometry[]> = { glass: [], flats: [], bands: [], trim: [], shop: [] };
@@ -236,6 +259,16 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
       trim(t.face % 2 ? 2.2 : 5, 0.2, t.face % 2 ? 5 : 2.2, t.x + Math.sin(a) * (out + 1.1), y0 + 3.1, t.z + Math.cos(a) * (out + 1.1), '#5a5f63');
     }
   });
+  const mats = made ??= materials();
+  for (const [k, parts] of Object.entries(by)) {
+    if (!parts.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!, mats[k]);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+  }
+}
+
+function materials() {
   const lobby = canvas(512, 128, (c) => {
     c.fillStyle = '#7d766a';
     c.fillRect(0, 0, 512, 128);
@@ -261,10 +294,5 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
   litWindows(mats.glass, [8, 4], 0.3, 'step(0.05, at.x) * step(0.22, at.y)');
   litWindows(mats.flats, [4, 4], 0.45, 'step(0.12, at.x) * step(at.x, 0.88) * step(0.3, at.y) * step(at.y, 0.8) * smoothstep(0.3, 0.05, texel.r)');
   litWindows(mats.bands, [8, 4], 0.34, 'step(0.08, at.x) * step(0.27, at.y) * step(at.y, 0.72)');
-  for (const [k, parts] of Object.entries(by)) {
-    if (!parts.length) continue;
-    const m = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!, mats[k]);
-    m.castShadow = m.receiveShadow = true;
-    parent.add(m);
-  }
+  return mats;
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MIRRORED } from './kit';
+import { PONDS } from './east';
 import { LAKE, MOAT, PALACE, WATER } from './places';
 
 // The still water of the moat and the lake. Both lie at one height, so one
@@ -30,6 +31,7 @@ export class Mirror {
     this.boxes = [
       box(x - o, z - o, x + o, z - i), box(x - o, z + i, x + o, z + o), box(x - o, z - i, x - i, z + i), box(x + i, z - i, x + o, z + i),
       box(LAKE.x - LAKE.rx, LAKE.z - LAKE.rz, LAKE.x + LAKE.rx, LAKE.z + LAKE.rz),
+      ...PONDS.map((p) => box(p.x - p.rx, p.z - p.rz, p.x + p.rx, p.z + p.rz)),
     ];
     this.material = new THREE.MeshStandardMaterial({ color: '#3f5550', roughness: 0.08, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.18, 0.18) });
     this.material.onBeforeCompile = (s) => {

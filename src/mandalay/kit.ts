@@ -195,13 +195,14 @@ export class Pile {
   }
 
   /** One mesh for each material. */
-  build(parent: THREE.Object3D, o: { cast?: boolean; mirror?: boolean; name?: string } = {}) {
+  build(parent: THREE.Object3D, o: { cast?: boolean; mirror?: boolean; name?: string; /** Not drawn from further than this. */ reach?: number } = {}) {
     const out: THREE.Mesh[] = [];
     for (const [material, list] of this.parts) {
       const m = new THREE.Mesh(mergeGeometries(list)!, material);
       m.castShadow = o.cast ?? true;
       m.receiveShadow = true;
       if (o.name) m.name = o.name;
+      if (o.reach) m.userData.reach = o.reach;
       if (o.mirror) m.layers.enable(MIRRORED);
       parent.add(m);
       out.push(m);

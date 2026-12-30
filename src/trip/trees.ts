@@ -116,6 +116,13 @@ export function plantTrees(scene: THREE.Object3D, kind: TreeKind, matrices: THRE
       leaves.setMatrixAt(i, mx);
       if (tint) leaves.setColorAt(i, tint[i]);
     });
-    for (const x of [wood, leaves]) { x.castShadow = true; x.receiveShadow = true; scene.add(...bySquare(x)); x.dispose(); }
+    for (const x of [wood, leaves]) { x.castShadow = true; x.receiveShadow = true; 
+      for (const part of bySquare(x)) {
+        // the newer town's trees are lost in the haze long before the old town's hills would miss them
+        if (part.instanceMatrix.array[12] > 360) part.userData.reach = 480;
+        scene.add(part);
+      }
+      x.dispose();
+    }
   });
 }

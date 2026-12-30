@@ -7,7 +7,7 @@ import * as THREE from 'three';
 /** Smallest angular radius worth drawing: about three pixels on a 720-line screen. */
 const LEAST = 0.0042;
 
-interface Entry { mesh: THREE.Mesh; centre: THREE.Vector3; /** Of the whole mesh. */ spread: number; /** Of one copy of it. */ size: number; }
+interface Entry { mesh: THREE.Mesh; centre: THREE.Vector3; /** Of the whole mesh. */ spread: number; /** Of one copy of it. */ size: number; /** Beyond this it never shows, whatever its size: many small things drawn as one. */ reach: number; }
 
 export class DetailCuller {
   private list: Entry[] = [];
@@ -26,7 +26,7 @@ export class DetailCuller {
       if (!mesh.isMesh || this.seen.has(mesh)) return;
       if ((mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) { // a person, wherever the pose has put them
         this.seen.add(mesh);
-        this.list.push({ mesh, centre: new THREE.Vector3(), spread: 0, size: 0.9 });
+        this.list.push({ mesh, centre: new THREE.Vector3(), spread: 0, size: 0.9, reach: Infinity });
         return;
       }
       if (!mesh.frustumCulled) return;
@@ -45,7 +45,7 @@ export class DetailCuller {
         size *= k;
       }
       const scale = mesh.matrixWorld.getMaxScaleOnAxis();
-      this.list.push({ mesh, centre: sphere.center.clone(), spread: inst.isInstancedMesh ? sphere.radius * scale : 0, size: size * scale });
+      this.list.push({ mesh, centre: sphere.center.clone(), spread: inst.isInstancedMesh ? sphere.radius * scale : 0, size: size * scale, reach: (mesh.userData.reach as number | undefined) ?? Infinity });
     });
   }
 
@@ -60,7 +60,7 @@ export class DetailCuller {
     for (const e of this.list) {
       const d = c.copy(e.centre).applyMatrix4(e.mesh.matrixWorld).distanceTo(eye) - e.spread;
       // its own layer, so it never fights with code that sets `visible`
-      if (d > 30 && e.size < d * LEAST) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
+      if (d > 30 && e.size < d * LEAST || d - e.size > e.reach) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
     }
   }
 }

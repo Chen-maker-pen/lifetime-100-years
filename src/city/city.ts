@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {
-  BANK_Y, BUS_ROUTE, dist, groundHeight, segDistance, SPOT, STREETS, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, WALK_GHAT_TO_SCALE, type P2,
+  BANK_Y, BUS_ROUTE, dist, groundHeight, segDistance, SPOT, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, WALK_GHAT_TO_SCALE, type P2,
 } from '../trip/layout';
-import { TOWERS } from '../open/towers';
+import type { Tower } from '../open/towers';
 import { BOARDS, BOXES, boxSignUv, createAtlas, glassFor, hasGlassFront, signUv, wallUv } from './atlas';
 import { kept, lakeDepth } from '../mandalay/places';
 import { buildHouse, type HouseStyle, type Lot, type SheetKind } from './house';
@@ -19,6 +19,20 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number; h?: numb
 /** Pavement: how wide, how high, and what each strip of it is for (metres from the kerb). */
 export const PAVE = { width: 3.2, height: 0.15, props: 1.5, walk: 2.05 };
 
+/** Several parts of the city, run as one. */
+export function joinCities(parts: City[]) {
+  return {
+    shops: parts.flatMap((c) => c.shops), lamps: parts.flatMap((c) => c.lamps), teaSeats: parts.flatMap((c) => c.teaSeats), trees: parts.flatMap((c) => c.trees),
+    kerb(x: number, z: number) {
+      for (const c of parts) { const y = c.kerb(x, z); if (y !== null) return y; }
+      return null;
+    },
+    setNight(k: number) { for (const c of parts) c.setNight(k); },
+    setWet(k: number) { for (const c of parts) c.setWet(k); },
+    update(dt: number, x: number, z: number) { for (const c of parts) c.update(dt, x, z); },
+  };
+}
+
 /** Somewhere to buy things: a shop on a street, a shop under a tower, or a cart at the kerb. */
 export interface Shopfront {
   id: string;
@@ -33,6 +47,23 @@ export interface Shopfront {
   keeper: P2 & { y: number };
   /** Where the customer stands. */
   front: P2;
+}
+
+/** One part of the city: its streets and how it fills up. */
+export interface CityPlan {
+  /** The same number always builds the same town. */
+  seed: number;
+  streets: { a: P2; b: P2; w: number }[];
+  /** Tall buildings that let their ground floors out as shops. */
+  towers: Tower[];
+  /** The old town by the river, where the story's shops and paths are; the rest has only streets and houses. */
+  old: boolean;
+  /** Blocks to fill with homes behind the shops, and to cover in trodden ground (not for the old town). */
+  blocks: Rect[];
+  /** Goes before the names of its shops. */
+  prefix: string;
+  /** Houses that would stand here are left out. */
+  cleared: Rect[];
 }
 
 export interface CityOptions {
@@ -79,8 +110,11 @@ export class Strip {
   take(t0: number, t1: number) { this.used.push([t0, t1]); }
 }
 
-export function buildCity(scene: THREE.Object3D, o: CityOptions) {
-  const r = rng(1859); // the year King Mindon's city was finished
+let painted: ReturnType<typeof createAtlas> | null = null;
+
+export function buildCity(scene: THREE.Object3D, o: CityOptions, plan: CityPlan) {
+  const { streets: STREETS, towers: TOWERS, old } = plan;
+  const r = rng(plan.seed);
   const pick = <T,>(list: readonly T[]) => list[Math.floor(r() * list.length)];
   const root = new THREE.Group();
   root.name = 'city';
@@ -101,12 +135,12 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     for (let i = 0; i <= n; i++) ways.push({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n, w });
   };
   for (const s of STREETS) way(s.a, s.b, s.w / 2 + PAVE.width - 0.15);
-  for (let i = 1; i < BUS_ROUTE.length; i++) if (BUS_ROUTE[i].z < 200 && BUS_ROUTE[i].x > 60) way(BUS_ROUTE[i - 1], BUS_ROUTE[i], 6.5);
-  const paths = [TRISHAW_FROM_STATION, TRISHAW_FROM_GHAT, WALK_GHAT_TO_SCALE];
+  if (old) for (let i = 1; i < BUS_ROUTE.length; i++) if (BUS_ROUTE[i].z < 200 && BUS_ROUTE[i].x > 60) way(BUS_ROUTE[i - 1], BUS_ROUTE[i], 6.5);
+  const paths = !old ? [] : [TRISHAW_FROM_STATION, TRISHAW_FROM_GHAT, WALK_GHAT_TO_SCALE];
   for (const path of paths) for (let i = 1; i < path.length; i++) way(path[i - 1], path[i], 1.8);
   const clearOfRoads = (rr: Rect) => ways.every((p) => Math.hypot(Math.max(rr.x0 - p.x, 0, p.x - rr.x1), Math.max(rr.z0 - p.z, 0, p.z - rr.z1)) > p.w);
   /** Where people and vehicles of the story stand. */
-  const keep: P2[] = [
+  const keep: P2[] = !old ? [] : [
     ...SPOT.ghatTrishaws, ...SPOT.stationTrishaws, SPOT.brokerFront, SPOT.dawmyint, SPOT.scale, SPOT.timberFront, SPOT.busBay, SPOT.stationDrop, SPOT.palaceGate, SPOT.cityGhatTop,
     { x: 170, z: -1.6 }, { x: 97, z: 9.8 }, { x: 247, z: 48.6 }, { x: 138.6, z: 50.4 }, { x: 71, z: 8.6 },
   ];
@@ -224,7 +258,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     x, y: BANK_Y, z, angle, w, d, k, style, color: pick(palettes[style]), boards, front: boards.length > 0, strip: null, t: 0, units: [],
   });
   // the shops the story names, where they always stood
-  for (const [x, z, a, board, k] of [[SPOT.teaShop.x, SPOT.teaShop.z - 3, Math.PI, 0, 2], [142, -3, 0, 1, 2], [132, -3, 0, 2, 3]] as const) {
+  if (old) for (const [x, z, a, board, k] of [[SPOT.teaShop.x, SPOT.teaShop.z - 3, Math.PI, 0, 2], [142, -3, 0, 1, 2], [132, -3, 0, 2, 3]] as const) {
     const l = lot(x, z, a, 8, 9, k, board === 0 ? 'colonial' : 'modern', [board]);
     l.strip = strips.find((s) => s.s === STREETS[0] && Math.abs(Math.cos(s.angle - a)) > 0.9 && Math.cos(s.angle - a) > 0) ?? null;
     l.t = x - STREETS[0].a.x;
@@ -240,7 +274,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
       const w = bays * 2.65 + 0.35;
       const d = 9.5 + r() * 4;
       const p = st.at(t + w / 2, PAVE.width);
-      const tall = p.z < -50 ? 0 : Math.max(0, Math.min(1, (p.x - 90) / 130));
+      const tall = !old ? (p.x < 650 ? 0.6 : 0) : p.z < -50 ? 0 : Math.max(0, Math.min(1, (p.x - 90) / 130));
       const q = lotRect(p.x, p.z, st.angle, w, d);
       if (vacant(q, 0.02)) {
         const v = r();
@@ -260,23 +294,26 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
   }
   const fronts = lots.length;
   // homes and workshops behind the shops, with lanes left between them
-  for (let i = 0; i < 1500; i++) {
-    const x = 66 + r() * 250;
-    const z = -256 + r() * 366;
-    if (z < -150 && r() < 0.4) continue;
+  const homes = (x: number, z: number, aged: boolean) => {
     const angle = Math.floor(r() * 4) * Math.PI / 2;
     const w = (2 + Math.floor(r() * 3)) * 2.65 + 0.35;
     const d = 6.5 + r() * 4.5;
     const q = lotRect(x, z, angle, w, d);
-    if (!vacant(q, 1.7)) continue;
-    const old = z < -60 || x < 130;
+    if (!vacant(q, 1.7)) return;
     const v = r();
-    const style: HouseStyle = v < (old ? 0.45 : 0.18) ? 'timber' : v < 0.85 ? 'modern' : 'raw';
-    const k = style === 'timber' ? 1 + Math.floor(r() * 2) : 1 + Math.floor(r() * (old ? 2.4 : 4));
+    const style: HouseStyle = v < (aged ? 0.45 : 0.18) ? 'timber' : v < 0.85 ? 'modern' : 'raw';
+    const k = style === 'timber' ? 1 + Math.floor(r() * 2) : 1 + Math.floor(r() * (aged ? 2.4 : 4));
     put(lot(x, z, angle, w, d, k, style, []), q);
+  };
+  for (const b of plan.blocks) for (let i = 0, n = (b.x1 - b.x0) * (b.z1 - b.z0) / 60; i < n; i++) homes(b.x0 + r() * (b.x1 - b.x0), b.z0 + r() * (b.z1 - b.z0), b.x0 > 650);
+  if (old) for (let i = 0; i < 1500; i++) {
+    const x = 66 + r() * 250;
+    const z = -256 + r() * 366;
+    if (z < -150 && r() < 0.4) continue;
+    homes(x, z, z < -60 || x < 130);
   }
   // the edge of town: low houses thinning out into the fields
-  for (let i = 0; i < 900 && lots.length < fronts + 260; i++) {
+  if (old) for (let i = 0; i < 900 && lots.length < fronts + 260; i++) {
     const south = r() < 0.55;
     const x = south ? 66 + r() * 280 : 318 + r() * 40;
     const z = south ? 108 + Math.pow(r(), 1.5) * 52 : -70 + r() * 200;
@@ -292,16 +329,21 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     put(l, q);
   }
 
-  const tops = lots.map((l) => buildHouse(l, sheets, prop, r));
+  // a house on ground wanted for something else is built out of sight, so that
+  // clearing it changes nothing about the rest of the town
+  const nowhere = new Sheets<SheetKind>();
+  const gone = built.map((q) => plan.cleared.some((s) => overlaps(q, s)));
+  const tops = lots.map((l, i) => (gone[i] ? buildHouse(l, nowhere, () => {}, r) : buildHouse(l, sheets, prop, r)));
   const shops: Shopfront[] = [];
   const shopAt = (f: ReturnType<typeof frame>, angle: number, u: Lot['units'][number]) => {
     const k = at(f, u.keeper.x, u.keeper.z), c = at(f, u.x, 0);
     // close to whoever serves, but out on the pavement
     const front = at(f, u.keeper.x + (u.open ? 0 : 0.35), 1.2);
-    shops.push({ id: `shop-${shops.length}`, kind: 'shop', board: u.board, x: c.x, y: f.y, z: c.z, angle, half: u.w / 2, keeper: { ...k, y: f.y + u.keeper.y }, front });
+    shops.push({ id: `${plan.prefix}shop-${shops.length}`, kind: 'shop', board: u.board, x: c.x, y: f.y, z: c.z, angle, half: u.w / 2, keeper: { ...k, y: f.y + u.keeper.y }, front });
   };
-  for (const l of lots) for (const u of l.units) shopAt(frame(l.x, l.y, l.z, l.angle), l.angle, u);
-  lots.forEach((l, i) => {
+  lots.forEach((l, i) => { if (!gone[i]) for (const u of l.units) shopAt(frame(l.x, l.y, l.z, l.angle), l.angle, u); });
+  lots.forEach((_, i) => {
+    if (gone[i]) return;
     const q = built[i];
     o.colliders.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2, h: tops[i] });
   });
@@ -451,7 +493,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     if (!single(st, kind, t, half, off, color, Math.PI, depth)) return false;
     const c = st.at(t, off), k = st.at(t + half + 0.22, off + 0.1), front = st.at(t, 2);
     const n = shops.length;
-    shops.push({ id: `cart-${n}`, kind: kind === 'foodCart' ? 'cart' : 'betel', board: n, x: c.x, y: TOP, z: c.z, angle: st.angle + Math.PI, half: 0.9, keeper: { ...k, y: TOP }, front });
+    shops.push({ id: `${plan.prefix}cart-${n}`, kind: kind === 'foodCart' ? 'cart' : 'betel', board: n, x: c.x, y: TOP, z: c.z, angle: st.angle + Math.PI, half: 0.9, keeper: { ...k, y: TOP }, front });
     return true;
   };
   const teaCorner = (st: Strip, t0: number, t1: number) => {
@@ -509,7 +551,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
   }
 
   // The rice brokerage and the timber shop are old sheds: panelled walls on the sides that had none
-  for (const [x, z, w, h, d, floors, open, tint] of [[SPOT.brokerage.x, SPOT.brokerage.z - 1, 16, 6, 10, 2, 0, '#d8c6a0'], [SPOT.timber.x, SPOT.timber.z + 2, 12, 4.5, 8, 1, 2, '#bfa27a']] as const) {
+  if (old) for (const [x, z, w, h, d, floors, open, tint] of [[SPOT.brokerage.x, SPOT.brokerage.z - 1, 16, 6, 10, 2, 0, '#d8c6a0'], [SPOT.timber.x, SPOT.timber.z + 2, 12, 4.5, 8, 1, 2, '#bfa27a']] as const) {
     for (let side = 0; side < 4; side++) {
       if (side === open) continue;
       const a = side * Math.PI / 2;
@@ -567,10 +609,10 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
 
   // -------------------------------------------------------------------
   // Trodden ground between the houses, fading out where the fields begin
-  const atlas = createAtlas();
+  const atlas = painted ??= createAtlas();
   const yard = new THREE.MeshStandardMaterial({ map: atlas.yard, vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
-  {
-    const x0 = 62, x1 = 322, z0 = -262, z1 = 118, step = 4;
+  for (const { x0, x1, z0, z1 } of old ? [{ x0: 62, x1: 322, z0: -262, z1: 118 }] : plan.blocks) {
+    const step = 4;
     const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
     const pos: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], idx: number[] = [];
     const P = SPOT.palace, out = P.outer;
@@ -583,7 +625,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
       const k = 0.88 + n * 0.12 + r() * 0.05;
       const edge = Math.min((x - x0) / 10, (x1 - x) / 14, (z - z0) / 24, (z1 - z) / 14);
       // greener and thinner away from the shops
-      const quiet = Math.max(0, Math.min(1, (-70 - z) / 60));
+      const quiet = old ? Math.max(0, Math.min(1, (-70 - z) / 60)) : 0;
       col.push(k, k * (0.98 + quiet * 0.03), k * (0.95 - quiet * 0.08), Math.max(0, Math.min(1, edge)) * (1 - quiet * (0.35 + n * 0.3)));
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -623,6 +665,9 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions) {
     lamp: std({ color: '#f3f1e6', emissive: '#ffe2ae', emissiveIntensity: 0, roughness: 0.4 }),
   };
   sheets.build(root, { ...mats, spill }, ['pave', 'lamp', 'shop', 'spill']);
+  // from the hills and across the river only walls and roofs still tell; the rest is finer than a pixel
+  const far: Partial<Record<SheetKind, number>> = { iron: 280, rail: 280, cloth: 300, sign: 340, lamp: 340, shop: 340, spill: 340, pave: 420, plain: 520 };
+  for (const m of root.children) { const k = far[m.name.slice(5) as SheetKind]; if (k) m.userData.reach = k; }
   const pools = root.children.filter((m) => m.name === 'city-spill');
   for (const m of pools) m.receiveShadow = m.visible = false;
   const props = std({ roughness: 0.42, metalness: 0.08 });

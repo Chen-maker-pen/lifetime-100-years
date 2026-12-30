@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import type { Bubbles } from '../living/journal';
 import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
-import { F, STREETS, inFarm, type P2 } from '../trip/layout';
+import { F, TOWN_STREETS, inFarm, type P2 } from '../trip/layout';
 import { at, ease, Jolt, pose, Puppet, Ragdoll, STAND, type Blow, type Key } from './body';
 import { FENCE_R, GAPS, FIGHT, menace, type CurseState } from './rules';
 import { MUTTER } from './story';
@@ -169,7 +169,7 @@ export function createPack(o: PackHost) {
   folk.puppet = (t) => night && (fallen.has(t) || taken(t)) || allies.has(t) || mates.has(t);
 
   const ok = (x: number, z: number, y: number) => world.walkable(x, z, y) && Math.abs(world.surface(x, z, y) - y) < 0.7;
-  const town: P2[] = STREETS.flatMap((s) => {
+  const town: P2[] = TOWN_STREETS.flatMap((s) => {
     const L = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z);
     return Array.from({ length: Math.floor(L / 6) }, (_, i) => ({ x: s.a.x + (s.b.x - s.a.x) * i * 6 / L, z: s.a.z + (s.b.z - s.a.z) * i * 6 / L }));
   });

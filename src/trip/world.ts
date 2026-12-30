@@ -12,8 +12,8 @@ import type { Lamp } from '../sky/lamps';
 import { drawPosts, greenLamps, porchBulbs, postLamp, postsAlong, type Post } from '../open/lampposts';
 import { HomeBuilder } from '../open/homes';
 import { Landmarks } from '../open/landmarks';
-import { buildCity } from '../city/city';
-import { buildTowers, towerHeight, TOWERS } from '../open/towers';
+import { buildCity, joinCities } from '../city/city';
+import { buildTowers, EAST_TOWERS, towerHeight, TOWERS, type Tower } from '../open/towers';
 import { ChapterScene } from '../thazin/farm/fieldscene';
 import { FarmScene } from '../thazin/farm/scene';
 import type { Surface } from '../thazin/terrain';
@@ -22,9 +22,11 @@ import { buildNightStreet, STREET, type NightStreet } from '../farmlife/street';
 import { STALL as TODDY } from '../farmlife/places';
 import { mood } from '../mood/slot';
 import { buildLandmarks } from '../mandalay';
-import { HILL_ROAD, hillHeight, kept, lineGap, PALACE, STAIR, SUMMIT } from '../mandalay/places';
+import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
+import { HILL_ROAD, hillHeight, kept, lineGap, NEW_ROADS, PALACE, STAIR, SUMMIT } from '../mandalay/places';
+import { floodlit } from '../mandalay/kit';
 import {
-  BANK_Y, BRIDGE, BUS_ROUTE, CART_TO_GHAT, dist, F, farmOutside, groundHeight, homeField, inFarm, PADDIES, RIVER, VILLAGES,
+  BANK_Y, BRIDGE, BUS_ROUTE, CART_TO_GHAT, dist, F, farmOutside, groundHeight, homeField, inFarm, OLD_EAST, PADDIES, RIVER, TOWN_STREETS, VILLAGES,
   segDistance, SPOT, STREETS, toFarm, TRISHAW_FROM_GHAT, TRISHAW_FROM_STATION, VILLAGE, WALK_GHAT_TO_SCALE, VILLAGE_LANE, WORLD, type P2,
 } from './layout';
 
@@ -68,9 +70,9 @@ export function signBoard(my: string, en: string, bg = '#7d2a1e', fg = '#ffe9b0'
     c.fillStyle = fg;
     c.textAlign = 'center';
     c.font = `600 50px ${FONT}`;
-    c.fillText(my, 256, 72);
+    c.fillText(my, 256, 72, 476);
     c.font = `600 28px ${FONT}`;
-    c.fillText(en, 256, 118);
+    c.fillText(en, 256, 118, 476);
   });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
   return m;
@@ -319,8 +321,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       const z = p.getZ(i);
       let h = groundHeight(x, z);
       if (farmOutside(x, z) < -1.5) h -= 0.3;
-      // Mandalay Hill has a finer sheet of its own; this one stays under it
-      const hill = x > 60 && z < -400 ? hillHeight(x, z) : 0;
+      // Mandalay Hill and Yankin Hill have finer sheets of their own; this one stays under them
+      const hill = x > 60 && z < -80 ? hillHeight(x, z) : 0;
       if (hill > 0) h -= Math.min(7, 0.2 + hill);
       p.setY(i, h);
     }
@@ -841,13 +843,45 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     special.push({ x0: STREET.x0 - 1, x1: STREET.x1 + 1, z0: STREET.front - 3, z1: STREET.back + 1.5 });
   }
   buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
-  const city = buildCity(scene, { taken: special, colliders, paving });
+  const old = buildCity(scene, { taken: special, colliders, paving }, {
+    seed: 1859, // the year King Mindon's city was finished
+    streets: TOWN_STREETS, towers: TOWERS, old: true, blocks: [], prefix: '',
+    cleared: MARKETS.map((m) => ({ x0: m.x - m.hx - 6, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 })),
+  });
+
+  // the newer town east of the moat, with its hotels and condominiums, and Pathein Gyi
+  const lotOf = (t: Tower, pad: number): Rect => ({ x0: t.x - t.w / 2 - pad, x1: t.x + t.w / 2 + pad, z0: t.z - t.d / 2 - pad, z1: t.z + t.d / 2 + pad });
+  for (const t of EAST_TOWERS) colliders.push({ ...lotOf(t, 0.3), h: towerHeight(t) });
+  for (const m of MARKETS) special.push({ x0: m.x - m.hx - 1, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 });
+  const fair = MARKETS.find((m) => m.id === 'patheingyi')!;
+  const east: Rect[] = [
+    ...EAST_TOWERS.map((t) => lotOf(t, 3)), CLOCK_SQUARE,
+    ...PONDS.map((p) => ({ x0: p.x - p.rx - 4, x1: p.x + p.rx + 4, z0: p.z - p.rz - 4, z1: p.z + p.rz + 4 })),
+    { x0: TOWN_PAGODA.x - TOWN_PAGODA.half - 1, x1: TOWN_PAGODA.x + TOWN_PAGODA.half + 1, z0: TOWN_PAGODA.z - TOWN_PAGODA.half - 1, z1: TOWN_PAGODA.z + TOWN_PAGODA.half + 1 },
+    { x0: fair.x - fair.hx - 9, x1: fair.x + fair.hx + 1, z0: fair.z - fair.hz - 1, z1: fair.z + fair.hz + 1 },
+  ];
+  special.push(...east);
+  buildTowers(scene, EAST_TOWERS, BANK_Y, (t) => {
+    const board = signBoard(t.my, t.en, '#22303a', '#f4e6c0', 9, 1.9);
+    floodlit(board.material as THREE.MeshStandardMaterial, '#ffffff', 0.7);
+    // the name again in lights along the roof
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(13, 3.55), board.material);
+    const a = t.face * Math.PI / 2, out = (t.face % 2 ? t.w : t.d) / 2 * (t.floors >= 10 ? 0.72 : 1) + 0.3;
+    roof.position.set(t.x + Math.sin(a) * out, BANK_Y + towerHeight(t) + 2.6, t.z + Math.cos(a) * out);
+    roof.rotation.y = a;
+    scene.add(roof);
+    return board;
+  });
+  const city = joinCities([old, buildCity(scene, {
+    // the road round the moat keeps its own verge
+    taken: [...east, { x0: 352, x1: 371.5, z0: -365, z1: -112.6 }], colliders, paving,
+  }, { seed: 1904, streets: EAST_STREETS, towers: EAST_TOWERS, old: false, blocks: EAST_BLOCKS, prefix: 'east-', cleared: [] })]);
 
   // -------------------------------------------------------------------
   // Trees: broadleaf and palms, thick on the hills, sparse in town
   const treeTrunks: P2[] = [];
   {
-    const max = 4600;
+    const max = 4600, more = 3400;
     const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
     // a clumpy crown: several lumpy blobs, so it reads as leaves, not a ball
     const blob = (r0: number, x: number, y: number, z: number, seed: number) => {
@@ -874,10 +908,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       }
       return mergeGeometries(parts)!;
     })();
-    const trunks = new THREE.InstancedMesh(trunkG, mat('#5a4531', 0.95), max);
-    const crowns = new THREE.InstancedMesh(crownG, mat('#ffffff', 0.9), max);
-    const palms = new THREE.InstancedMesh(frondG, mat('#5f8a3a', 0.85, { side: THREE.DoubleSide }), 900);
-    const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.18, 1, 6).translate(0, 0.5, 0), mat('#6d5a44', 0.95), 900);
+    const trunks = new THREE.InstancedMesh(trunkG, mat('#5a4531', 0.95), max + more);
+    const crowns = new THREE.InstancedMesh(crownG, mat('#ffffff', 0.9), max + more);
+    const palms = new THREE.InstancedMesh(frondG, mat('#5f8a3a', 0.85, { side: THREE.DoubleSide }), 1500);
+    const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.18, 1, 6).translate(0, 0.5, 0), mat('#6d5a44', 0.95), 1500);
     let n = 0;
     let np = 0;
     const m4 = new THREE.Matrix4();
@@ -889,9 +923,15 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     const rainTint: THREE.Color[] = [];
     const tamarindTint: THREE.Color[] = [];
     const leafTints = ['#ffffff', '#e8f2d8', '#f4ffe0', '#d8e6c4', '#fff6dc'];
+    const newRoads = NEW_ROADS.filter((s) => s.id === 'kanlal' || s.id === 'yankin' && s.line !== YANKIN_ROAD);
     /** Close enough to where the player goes to deserve a detailed tree. */
     const seen = (x: number, z: number) => {
       if (x > 40 && x < 330 && z > -105 && z < 120) return true; // town
+      if (x > 360 && z > -360) {
+        const reach = Math.hypot(x - YANKIN.x, z - YANKIN.z) < YANKIN.r + 6 ? 12 : 34;
+        return EAST_STREETS.some((s) => segDistance({ x, z }, s.a, s.b).d < reach) || newRoads.some((s) => lineGap(x, z, s.line) < reach) || lineGap(x, z, YANKIN_ROAD) < 12
+          || Math.abs(z - YANKIN_STAIR.z) < 13 && x > YANKIN_STAIR.x0 - 10 && x < YANKIN_STAIR.x1;
+      }
       if (x > 60 && z < -400) return Math.abs(x - STAIR.x) < 13 && z > STAIR.z1 - 12 || lineGap(x, z, HILL_ROAD) < 13;
       if (VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 40)) return true;
       if (farmOutside(x, z) < 70) return true;
@@ -919,6 +959,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       if (x > 60 && kept(x, z, 1)) return true;
       // the brow of the hill is open to the view
       if (x > 60 && z < -400) { const up = hillHeight(x, z); if (up > 74 || up > 50 && z > SUMMIT.z - 10) return true; }
+      if (x > 1095 && z > -400 && z < -80 && hillHeight(x, z) > 36) return true;
       for (const v of VILLAGES) {
         if (Math.hypot(x - v.x, z - v.z) > v.r + 30) continue;
         if (Math.hypot(x - v.x, z - v.z) < 16) return true;
@@ -930,8 +971,9 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       if (x > 60 && x < 318 && z > -100 && z < 108) return r() > 0.12; // town: a few street trees
       return false;
     };
-    for (let i = 0; i < 47000 && n < max; i++) {
-      const x = WORLD.x0 + 10 + r() * (WORLD.x1 - WORLD.x0 - 20);
+    /** Trees over the land from x0 to x1, until so many of either kind stand. */
+    const grow = (r: () => number, x0: number, x1: number, tries: number, max: number, maxPalms: number) => { for (let i = 0; i < tries && n < max; i++) {
+      const x = x0 + 10 + r() * (x1 - x0 - 20);
       const z = WORLD.z0 + 10 + r() * (WORLD.z1 - WORLD.z0 - 20);
       const h = groundHeight(x, z);
       const dense = h > BANK_Y + 4;
@@ -939,7 +981,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       const nearVillage = VILLAGES.some((v) => Math.hypot(x - v.x, z - v.z) < v.r + 14);
       if (!dense && !nearVillage && r() > 0.12) continue;
       if (bad(x, z)) continue;
-      const palm = !dense && r() < 0.55 && np < 900;
+      if (x > 360 && r() > 0.25 && EAST_BLOCKS.some((b) => inRect(x, z, b))) continue; // the new town: a few in the yards
+      const palm = !dense && r() < 0.55 && np < maxPalms;
       const s = 0.8 + r() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
       if (h < 40) treeTrunks.push({ x, z });
@@ -973,7 +1016,9 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
         crowns.setColorAt(n, new THREE.Color(greens[Math.floor(r() * greens.length)]));
         n++;
       }
-    }
+    } };
+    grow(r, WORLD.x0, OLD_EAST, 47000, max, 900);
+    grow(rng(64), OLD_EAST - 20, WORLD.x1, 24000, n + more, 1500);
     for (const t of [...city.trees, ...landmarks.trees]) {
       const wide = t.height * (0.8 + r() * 0.2);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
@@ -1115,7 +1160,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       const at = farmLawn(f.x, f.z);
       return at && { h: at.h + VILLAGE.y, d: at.d };
     }
-    const up = x > 60 && z < -400 ? hillHeight(x, z) : 0;
+    const up = x > 60 && z < -80 ? hillHeight(x, z) : 0;
     const h = up > 0.05 ? BANK_Y + 0.02 + up : sheetHeight(x, z);
     if (h < 0.75 || Math.abs(x - RIVER.cx) < RIVER.half + RIVER.bank + 1 || h > 70 && !up) return { h, d: 0 };
     const [bare, town, none] = cover.at(x, z);

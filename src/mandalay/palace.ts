@@ -89,7 +89,13 @@ export function buildPalace(site: Site, m: Mats, still: THREE.Material) {
     // banks, promenade and the road over the water
     const q = new Pile(m);
     const deep = -3;
-    for (const [r, face] of [[inner, 0.5], [outer, -0.5]]) q.box(m.stone, r * 2 + 1, 1.24 - deep, 0.5, 0, deep - 0.06 + (face > 0 ? 0 : 0.08), r + face * -0.5);
+    // the banks stand waist high along the water, and stop either side of the causeway to let traffic in
+    const gap = CAUSEWAY + 0.35;
+    for (const [r, face] of [[inner, 0.5], [outer, -0.5]]) {
+      const foot = deep - 0.06 + (face > 0 ? 0 : 0.08), L = r + 0.5 - gap;
+      for (const s of [-1, 1]) q.box(m.stone, L, 1.24 - deep, 0.5, s * (gap + L / 2), foot, r + face * -0.5);
+      q.box(m.stone, gap * 2, -foot, 0.5, 0, foot, r + face * -0.5);
+    }
     const berm = MOAT.inner - half;
     q.box(m.grass, inner * 2, 0.1, berm, 0, -0.04, half + berm / 2);
     const wide = 6.6;
@@ -210,7 +216,7 @@ export function buildPalace(site: Site, m: Mats, still: THREE.Material) {
     for (const [w, d, dx, dz] of [[9, half - 51, 0, (half + 51) / 2], [9, half - 50, 0, -(half + 50) / 2], [half - 35, 9, (half + 35) / 2, 0], [half - 35, 9, -(half + 35) / 2, 0]]) p.box(m.tile, w, 0.1, d, dx, -0.04, dz);
     const parts = p.build(group, { name: 'palace-halls' });
     for (const o of parts) o.layers.enable(MIRRORED);
-    for (let k = 56; k < half; k += 9) for (const s of [-1, 1]) site.lamp({ x: X + s * 6, z: Z + k, height: 3.6 });
+    for (const k of [56, 74, 81]) for (const s of [-1, 1]) site.lamp({ x: X + s * 6, z: Z + k, height: 3.6 });
     for (const [dx, dz] of [[-14, 47], [14, 47], [-30, 20], [30, 20], [0, 5]]) site.glow({ x: X + dx, z: Z + dz, y: y + 3, power: 0.9, color: '#ffb050' });
   }
   site.sign('မန္တလေး နန်းတော်', 'Mandalay Royal Palace', X + 8.6, Z + outer + 2, 0, 3.4);
