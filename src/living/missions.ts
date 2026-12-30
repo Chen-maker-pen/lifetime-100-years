@@ -15,7 +15,8 @@ export interface Ctx {
   money(): number;
   /** Takes the money if there is enough. */
   pay(n: number, what: T2): boolean;
-  earn(n: number, what: T2): void;
+  /** `from` is whoever hands it over: the notes fly from there into the purse. */
+  earn(n: number, what: T2, from?: { x: number; y: number; z: number }): void;
   goodwill(n: number): void;
   toast(text: T2, good?: boolean): void;
   start(id: string, step: string): void;
@@ -357,8 +358,9 @@ export const PASSING: Record<'keeper' | 'market' | 'trader' | 'town' | 'village'
   field: [['ရေမြုပ်နေတုန်း စိုက်ရမှာ။ ခါးတော့ ကျိုးပြီ။', 'We plant while the water’s up. My back is broken.'], ['ခြေထောက်က ဗွက်တွေ ဂရုစိုက်။', 'Mind the mud.']],
   donor: [['ကိုယ်တော်တွေ ကြွလာပြီ။ ဖိနပ်ချွတ်ထားနော်။', 'The monks are coming. Slip your sandals off.'], ['ဆွမ်းပူပူလေး မနက်လေးနာရီကတည်းက ချက်ထားတာ။', 'Hot rice, on the fire since four.']],
 };
-export const BARKS: Record<'dodge' | 'bump' | 'horn', T2[]> = {
+export const BARKS: Record<'dodge' | 'bump' | 'horn' | 'hurt', T2[]> = {
   dodge: [['ဟေ့ ဖြည်းဖြည်း!', 'Hey, slow down!'], ['အမလေး! ကြည့်မောင်းပါဟ။', 'Oh! Look where you’re going!'], ['ဘာအလောကြီးနေတာလဲ။', 'What’s the hurry?']],
   bump: [['အာ့! တွန်းသွားပြီ။', 'Ow! You pushed me!'], ['မျက်စိမပါဘူးလား။', 'Have you no eyes?'], ['တောင်းပန်စကားလေးတော့ ပြောဦး။', 'You might at least say sorry.']],
+  hurt: [['အမလေး! ခါးကျိုးတော့မလို့။', 'Ow! My poor back!'], ['ဘယ်လို မောင်းနေတာလဲဟ!', 'What sort of driving is that!'], ['လူကို မမြင်ဘူးလား။', 'Didn’t you see me standing here?'], ['တော်ပါသေးရဲ့၊ ဘာမှ မဖြစ်ဘူး။', 'Lucky for you, nothing’s broken.']],
   horn: [['ကြားပါတယ်ဟ။', 'I heard you!'], ['ဟွန်းတီးတာ ဆူလိုက်တာ။', 'All this honking!']],
 };

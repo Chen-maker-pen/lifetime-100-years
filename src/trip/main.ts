@@ -371,6 +371,19 @@ function setFov(want: number, dt: number) {
   camera.updateProjectionMatrix();
 }
 
+/** How fast the player is being driven along, 0..1: the view widens and trembles with it. */
+function rush() {
+  const st = chapter.drive.state;
+  return st && st.kind !== 'trishaw' ? Math.min(1, Math.max(0, Math.abs(st.speed) - 7) / 24 + st.boost * 0.3) : 0;
+}
+function shudder(share: number) {
+  const k = (rush() ** 2 * 0.022 + chapter.drive.jolt * 0.16) * share;
+  if (k < 1e-4) return;
+  camera.position.x += Math.sin(elapsed * 47) * k;
+  camera.position.y += Math.sin(elapsed * 61 + 1.3) * k * 0.8;
+  camera.rotateZ(Math.sin(elapsed * 39 + 0.4) * k * 0.25);
+}
+
 function updateCamera(dt: number) {
   const mode = chapter.camera();
   const aim = aiming();
@@ -385,7 +398,7 @@ function updateCamera(dt: number) {
     look.set(-Math.sin(y) * Math.cos(pch), Math.sin(pch), -Math.cos(y) * Math.cos(pch));
     camera.lookAt(look.add(camera.position));
     me.root.visible = false;
-    setFov(70, 1);
+    if (chapter.drive.riding) { setFov(68 + rush() * 11, dt); shudder(0.4); } else setFov(70, 1);
     return;
   }
   if (mode.kind === 'still') {
@@ -399,7 +412,7 @@ function updateCamera(dt: number) {
   lookYaw *= 0.9;
   lookPitch *= 0.9;
   me.root.visible = true;
-  setFov(eyes ? (aim ? 56 : 74) : aim ? 50 : 60, dt);
+  setFov(eyes ? (aim ? 56 : 74) : aim ? 50 : 60 + rush() * 15, dt);
   if (eyes) {
     const ahead = aim ? 0.18 : 0.08;
     camera.position.set(player.x - Math.sin(yaw) * ahead, shownY + 1.58 + me.bob * 0.5, player.z - Math.cos(yaw) * ahead);
@@ -412,13 +425,16 @@ function updateCamera(dt: number) {
   // while riding or auto-walking, the camera swings slowly behind the character
   if (chapter.rideKind || chapter.auto || chapter.phase === 'lead') {
     const dh = Math.atan2(Math.sin(player.heading - lastFollowHeading), Math.cos(player.heading - lastFollowHeading));
-    yaw += dh * 0.6;
+    yaw += dh * (0.6 - 0.4 * (chapter.drive.riding?.body.drift ?? 0));
   }
   // behind the wheel it settles straight behind the vehicle, unless you are looking about
   const driven = chapter.drive.riding;
   if (driven) {
     if (down) lookedAt = elapsed;
-    if (elapsed - lookedAt > 0.8) yaw += Math.atan2(Math.sin(player.heading - yaw), Math.cos(player.heading - yaw)) * (1 - Math.exp(-dt * Math.min(3, Math.abs(driven.body.v) * 0.5)));
+    // in a drift it looks where the vehicle is going, so that its flank comes into view
+    const b = driven.body;
+    const behind = player.heading - (b.drift > 0.05 ? Math.atan2(b.slide, Math.max(4, b.v)) * 0.75 * b.drift : 0);
+    if (elapsed - lookedAt > 0.8) yaw += Math.atan2(Math.sin(behind - yaw), Math.cos(behind - yaw)) * (1 - Math.exp(-dt * Math.min(3, Math.abs(driven.body.v) * 0.5)));
   }
   lastFollowHeading = player.heading;
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
@@ -444,6 +460,7 @@ function updateCamera(dt: number) {
   const floor = world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.4;
   if (camera.position.y < Math.max(floor, 0.5)) camera.position.y = Math.max(floor, 0.5);
   if (aim) camera.lookAt(look.copy(camera.position).add(eye)); else camera.lookAt(pivot);
+  if (driven) shudder(1);
 }
 
 const detail = new DetailCuller(scene);

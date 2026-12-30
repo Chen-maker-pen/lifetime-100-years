@@ -4,6 +4,7 @@ import { WALKS } from '../mandalay/places';
 import { STREETS } from '../trip/layout';
 import { ALMS, laneLife, marketShoppers, marketTraders, streetLife } from './routines';
 import { Crowd, dress, REACH, type Extra } from './crowd';
+import { fling, struck, tumble, type Striker } from './tumble';
 
 // The unnamed people: traders and shoppers in the riverside market, folk on
 // the pavements and village lanes, planters in the fields, and the monks on
@@ -28,9 +29,13 @@ export interface Passer extends Extra {
   gone: boolean;
   quiet: number;
   see: number;
+  /** How far a knock has left them from where they should be; they walk it off. */
+  slip: P2;
+  /** Where a still figure belongs. */
+  home?: P2 & { heading: number; sit: boolean };
 }
 
-export interface Danger { x: number; z: number; vx: number; vz: number; speed: number; }
+export interface Danger { x: number; z: number; vx: number; vz: number; speed: number; /** Driven by the player: too fast, and not everyone gets out of the way. */ driven?: boolean; }
 
 const SEE = 85;
 const MOST_WALKERS = 30;
@@ -117,7 +122,7 @@ export class StreetPeople {
   empty = false;
   /** A passer-by the player is talking with. */
   talking: Passer | null = null;
-  onBark = (_who: Passer, _why: 'dodge' | 'bump' | 'horn') => {};
+  onBark = (_who: Passer, _why: 'dodge' | 'bump' | 'horn' | 'hurt') => {};
 
   constructor(scene: THREE.Object3D, private ground: Ground, stills: Still[], lanes: P2[][], rounds: P2[][]) {
     this.crowd = new Crowd(scene);
@@ -155,7 +160,7 @@ export class StreetPeople {
     const id = this.next++;
     return {
       ...dress(id), id, where: 'town', path: null, s: 0, dir: 1, speed: 1, pause: 0, off: 0, dodge: 0, dodgeT: 0, face: null,
-      rank: 0, level: null, gone: false, quiet: 0, see: SEE, ...o,
+      rank: 0, level: null, gone: false, quiet: 0, see: SEE, slip: { x: 0, z: 0 }, ...o,
     };
   }
 
@@ -214,6 +219,12 @@ export class StreetPeople {
       const ahead = dx * ux + dz * uz;
       const side = dx * uz - dz * ux;
       if (ahead < -0.3 || Math.abs(side) > 1.3) continue;
+      // too fast to read: they freeze, or call out and stay where they are
+      if (d.driven && d.speed > 8 && w.id % 5 > 1) {
+        w.pause = Math.max(w.pause, 1);
+        if (w.quiet <= 0) { w.quiet = 7; this.onBark(w, 'dodge'); }
+        continue;
+      }
       if (gap < 0.65 && d.speed > 3 && w.quiet <= 0) { w.quiet = 6; this.onBark(w, 'bump'); }
       this.stepAside(w, uz * Math.sign(side || 1), -ux * Math.sign(side || 1), d.speed > 3.4 ? 2 : 1);
       if (d.speed > 4.5 && w.quiet <= 0) { w.quiet = 7; this.onBark(w, 'dodge'); }
@@ -234,6 +245,53 @@ export class StreetPeople {
     w.pause = Math.max(w.pause, 1.2);
   }
 
+  /** Everyone the vehicle has run into is thrown clear of it; returns how many. Monks are always missed. */
+  knock(c: Striker): number {
+    let n = 0;
+    const hit = (e: Extra) => {
+      if (e.fall || e.monk || Math.abs(e.y - c.y) > 1.2) return false;
+      const to = struck(c, e);
+      if (!to) return false;
+      e.fall = fling(e, c.vx, c.vz, to.nx, to.nz);
+      n++;
+      return true;
+    };
+    for (const w of this.near) {
+      if (w.gone) continue;
+      const was = { x: w.x, z: w.z, heading: w.heading, sit: w.sit };
+      if (hit(w)) { if (!w.path) w.home ??= was; w.sit = false; w.quiet = 0; }
+    }
+    for (const e of this.extras) hit(e);
+    return n;
+  }
+
+  /** Carries a fall on; true while it lasts. */
+  private falling(e: Extra, dt: number) {
+    if (!e.fall) return false;
+    const on = tumble(e.fall, dt, this.ground, e.y);
+    e.x = e.fall.x;
+    e.z = e.fall.z;
+    e.y = this.ground.surface(e.x, e.z, e.y);
+    e.stride = 0;
+    if (!on) e.fall = null;
+    return true;
+  }
+
+  /** A still figure knocked away gets up and goes back to where they were. */
+  private back(w: Passer, dt: number) {
+    if (this.falling(w, dt)) { if (!w.fall) this.onBark(w, 'hurt'); return; }
+    const to = w.home!;
+    const left = Math.hypot(to.x - w.x, to.z - w.z);
+    const go = Math.min(left, dt * 1.2);
+    if (left < 0.06) { Object.assign(w, to, { y: w.y }); w.home = undefined; w.stride = 0; return; }
+    w.x += (to.x - w.x) / left * go;
+    w.z += (to.z - w.z) / left * go;
+    w.y = this.ground.surface(w.x, w.z, w.y);
+    w.heading = Math.atan2(-(to.x - w.x), -(to.z - w.z));
+    w.stride = 1;
+    w.phase += go * Math.PI / (2 * REACH);
+  }
+
   /** A horn: heads turn, and whoever is in the way moves. */
   startle(x: number, z: number) {
     let said = false;
@@ -247,6 +305,16 @@ export class StreetPeople {
 
   private walk(w: Passer, dt: number, px: number, pz: number) {
     w.quiet -= dt;
+    if (w.fall) {
+      this.falling(w, dt);
+      if (!w.fall) {
+        const a = pointOn(w.path!, w.s);
+        w.slip = { x: w.x - (a.x + a.dz * -w.off), z: w.z - (a.z + a.dx * w.off) };
+        w.pause = 0.8;
+        this.onBark(w, 'hurt');
+      }
+      return;
+    }
     w.dodgeT -= dt;
     if (w.dodgeT <= 0) w.dodge = 0;
     const path = w.path!;
@@ -271,8 +339,12 @@ export class StreetPeople {
     const a = pointOn(path, w.s);
     w.off += Math.max(-dt * 2.6, Math.min(dt * 2.6, w.dodge + (w.where === 'market' || w.dodge ? 0 : w.dir * 0.35) - w.off));
     const h = Math.atan2(-a.dx * w.dir, -a.dz * w.dir);
-    w.x = a.x + a.dz * -w.off;
-    w.z = a.z + a.dx * w.off;
+    const far = Math.hypot(w.slip.x, w.slip.z);
+    const keep = far > 0 && w.pause <= 0 ? Math.max(0, 1 - dt * 1.3 / far) : 1;
+    w.slip.x *= keep;
+    w.slip.z *= keep;
+    w.x = a.x + a.dz * -w.off + w.slip.x;
+    w.z = a.z + a.dx * w.off + w.slip.z;
     w.y = this.ground.surface(w.x, w.z, w.y);
     const moved = Math.hypot(w.x - old.x, w.z - old.z);
     const v = moved > 0.5 ? 0 : moved / Math.max(dt, 1e-3);
@@ -359,7 +431,7 @@ export class StreetPeople {
     const list: Passer[] = [];
     for (const s of this.stills) {
       if (Math.hypot(s.x - px, s.z - pz) > s.see || s.gone) continue;
-      s.stride = 0;
+      if (s.home) this.back(s, dt); else s.stride = 0;
       list.push(s);
     }
     const market = Math.hypot(82 - px, -2 - pz) < SEE + 12;
@@ -369,6 +441,7 @@ export class StreetPeople {
       list.push(w);
     }
     this.alms(dt, px, pz, minutes, list);
+    for (const e of this.extras) this.falling(e, dt);
     this.near = list;
     this.crowd.draw(this.extras.length ? [...list, ...this.extras] : list, px, pz);
   }
@@ -378,7 +451,7 @@ export class StreetPeople {
     let best: Passer | null = null;
     let d = reach;
     for (const p of this.near) {
-      if (p.monk || p.where === 'keeper') continue;
+      if (p.monk || p.where === 'keeper' || p.fall) continue;
       const k = Math.hypot(p.x - x, p.z - z);
       if (k < d) { d = k; best = p; }
     }

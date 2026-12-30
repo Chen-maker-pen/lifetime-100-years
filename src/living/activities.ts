@@ -3,7 +3,7 @@ import type { TalkChoice, TalkLine } from '../open/people';
 import { BRIDGE, F, RIVER, SPOT, VILLAGES, type P2 } from '../trip/layout';
 import { TAXI_PLACES } from '../drive/places';
 import type { Way } from '../drive/route';
-import { dress, type Extra } from './crowd';
+import { dress, REACH, type Extra } from './crowd';
 import type { RingGame } from './games';
 import type { JournalRow } from './journal';
 import { ks, opt, type Ctx, type Say, type T2 } from './missions';
@@ -31,7 +31,7 @@ export interface ActivityHost {
   way(from: P2 & { h?: number }, to: P2): Way | null;
   /** Opens a conversation. */
   say(line: TalkLine): void;
-  sound(name: 'gold' | 'kick' | 'splash' | 'bell', at?: { x: number; y: number; z: number }): void;
+  sound(name: 'gold' | 'kick' | 'splash' | 'bell' | 'door', at?: { x: number; y: number; z: number }): void;
   shout(at: () => { x: number; y: number; z: number } | null, text: T2): void;
 }
 
@@ -209,6 +209,64 @@ export function createActivities(host: ActivityHost) {
     is: 'waiting' | 'asking' | 'aboard';
     pay: number; far: number; t: number; quick: number; still: number; lost: number;
     way: Way | null; look: number;
+    /** Seconds since they were told to get in, until they are in; then null. */
+    boarding: number | null;
+  }
+  /** Someone set down: they stand at the door, pay, and walk off to where they were going. */
+  interface Leaver { who: Extra; t: number; paid: boolean; pay: number; tip: number; steps: P2[]; }
+  let leaver: Leaver | null = null;
+  /** Outside the rear door on this side (-1 left, 1 right). */
+  const doorAt = (v: Vehicle, side: number): P2 => {
+    const lx = side * (v.kind === 'car' ? 1.3 : 0.95);
+    const lz = 0.45;
+    return { x: p.x + lx * Math.cos(v.h) + lz * Math.sin(v.h), z: p.z - lx * Math.sin(v.h) + lz * Math.cos(v.h) };
+  };
+  /** The side a place is on, unless there is no room to stand there. */
+  function sideOf(v: Vehicle, at: P2) {
+    const side = (at.x - p.x) * Math.cos(v.h) - (at.z - p.z) * Math.sin(v.h) >= 0 ? 1 : -1;
+    const room = (k: number) => { const q = doorAt(v, k); return ground.walkable(q.x, q.z, p.y); };
+    return !room(side) && room(-side) ? -side : side;
+  }
+  /** On foot towards a point; true once there or if something is in the way. */
+  function tread(who: Extra, to: P2, pace: number, dt: number, always = false) {
+    const left = dist(to, who);
+    if (left < 0.08) { who.stride = 0; return true; }
+    const go = Math.min(left, pace * dt);
+    const x = who.x + (to.x - who.x) / left * go;
+    const z = who.z + (to.z - who.z) / left * go;
+    if (!always && !ground.walkable(x, z, who.y)) { who.stride = 0; return true; }
+    const want = Math.atan2(-(to.x - who.x), -(to.z - who.z));
+    who.heading += Math.atan2(Math.sin(want - who.heading), Math.cos(want - who.heading)) * Math.min(1, dt * 9);
+    who.x = x;
+    who.z = z;
+    who.y = ground.surface(x, z, who.y);
+    who.stride = Math.min(1, pace / 1.2);
+    who.phase += go * Math.PI / (2 * REACH);
+    return false;
+  }
+  function settleUp(x: Leaver) {
+    if (x.paid) return;
+    x.paid = true;
+    f().fares = (f().fares ?? 0) + 1;
+    f().fareSum = (f().fareSum ?? 0) + x.pay + x.tip;
+    ctx.earn(x.pay + x.tip, x.tip ? ['ခရီးသည်ခ၊ မြန်လို့ မုန့်ဖိုးပါ', 'Fare, with a tip for a quick ride'] : ['ခရီးသည်ခ', 'Fare'], { x: x.who.x, y: x.who.y + 1.2, z: x.who.z });
+    if (f().fares % 5 === 0) ctx.goodwill(1);
+    ctx.keep();
+  }
+  function alight(dt: number) {
+    const x = leaver;
+    if (!x) return;
+    x.t += dt;
+    const w = x.who;
+    if (w.fall) return;
+    if (x.t < 0.6) return;
+    if (!x.paid) {
+      host.shout(() => ({ x: w.x, y: w.y + 1.9, z: w.z }), x.tip ? [`ကျေးဇူးပဲ! ${ks(x.pay + x.tip)}၊ မုန့်ဖိုးပါတယ်။`, `Thank you! ${ks(x.pay + x.tip)}, with a tip.`] : [`ကျေးဇူးပါ။ ${ks(x.pay)} ပါ။`, `Thank you. Here’s ${ks(x.pay)}.`]);
+      settleUp(x);
+    }
+    if (x.t < 2) return;
+    if (x.steps.length) { if (tread(w, x.steps[0], 1.3, dt)) x.steps.shift(); } else w.stride = 0;
+    if (dist(w, p) > 40 || (x.t > 14 && dist(w, p) > 18)) leaver = null;
   }
   let fare: Fare | null = null;
   let nextFare = 2;
@@ -226,7 +284,7 @@ export function createActivities(host: ActivityHost) {
     if (!trip) return;
     const { to, far } = trip;
     const who = dress(Math.floor(Math.random() * 9999), { x: from.at.x, z: from.at.z, y: ground.surface(from.at.x, from.at.z) });
-    fare = { who, from, to, is: 'waiting', far, pay: Math.round((900 + far * rate[v.kind]) / 100) * 100, t: 0, quick: 14 + far / pace[v.kind], still: 0, lost: 0, way: null, look: 0 };
+    fare = { who, from, to, is: 'waiting', far, pay: Math.round((900 + far * rate[v.kind]) / 100) * 100, t: 0, quick: 14 + far / pace[v.kind], still: 0, lost: 0, way: null, look: 0, boarding: null };
   }
   function ask(x: Fare) {
     x.is = 'asking';
@@ -239,6 +297,7 @@ export function createActivities(host: ActivityHost) {
         opt('လက်ခံမယ်။ တက်ပါ။', 'Yes, get in.', () => {
           if (fare !== x) return null;
           x.is = 'aboard';
+          x.boarding = 0;
           x.look = 0;
           ctx.toast([`မြေပုံမှာ လမ်းညွှန်မျဉ်းအတိုင်း ${x.to.name[0]}ကို မောင်းပါ (M မြေပုံကြီး)`, `Follow the line on the map to ${x.to.name[1]} (M: big map)`]);
           return null;
@@ -252,6 +311,7 @@ export function createActivities(host: ActivityHost) {
   }
   function fares(dt: number) {
     const v = host.vehicle();
+    alight(dt);
     if (!fare) {
       nextFare -= dt;
       if (v && nextFare <= 0 && host.free() && !run) { nextFare = 6; hailFare(v); }
@@ -260,7 +320,12 @@ export function createActivities(host: ActivityHost) {
     const x = fare;
     if (!v || !host.free()) {
       x.lost += dt;
-      if (x.is === 'aboard' && x.lost > 14) { host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.']); fare = null; nextFare = 12; }
+      if (x.is === 'aboard') { x.boarding = null; if (x.who.y < p.y - 20) x.who.y = p.y - 50; }
+      if (x.is === 'aboard' && x.lost > 14) {
+        const at = host.clear({ x: x.who.x, z: x.who.z });
+        Object.assign(x.who, { ...at, y: ground.surface(at.x, at.z), sit: false });
+        leaver = { who: x.who, t: 0.6, paid: true, pay: 0, tip: 0, steps: [x.to.at] };
+        host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.']); fare = null; nextFare = 12; }
       else if (x.is !== 'aboard' && x.lost > 4) { fare = null; nextFare = 3; }
       return;
     }
@@ -273,12 +338,24 @@ export function createActivities(host: ActivityHost) {
     if (x.look <= 0) { x.look = 0.5; x.way = host.way({ x: p.x, z: p.z, h: v.h }, goal); }
     if (aboard) {
       x.t += dt;
+      if (x.boarding !== null && !x.who.fall) {
+        // round to the door and in; whoever drives off at once has them aboard already
+        x.boarding += dt;
+        const door = doorAt(v, sideOf(v, x.who));
+        if (tread(x.who, door, 2.1, dt, true) || Math.abs(v.speed) > 1.2 || x.boarding > 6) {
+          x.boarding = null;
+          x.who.stride = 0;
+          x.who.fall = null;
+          host.sound('door', { x: door.x, y: p.y + 0.8, z: door.z });
+        }
+        return;
+      }
       // on the pillion, in the sidecar, or out of sight in the car
       const [ox, oy, oz] = v.kind === 'trishaw' ? [0.95, 0.2, 0.1] : v.kind === 'moto' ? [0, 0.42, 0.62] : [0, -50, 0];
       const c = Math.cos(v.h);
       const n = Math.sin(v.h);
       Object.assign(x.who, { x: p.x + ox * c + oz * n, z: p.z - ox * n + oz * c, y: p.y + oy, heading: v.h, sit: true });
-    } else x.who.heading = Math.atan2(-(p.x - x.who.x), -(p.z - x.who.z));
+    } else if (!x.who.fall) x.who.heading = Math.atan2(-(p.x - x.who.x), -(p.z - x.who.z));
     if (x.is === 'asking') return;
     // at the door, or on the road as near to it as a road goes
     const d = Math.min(dist(goal, p), x.way ? dist(x.way.stop, p) : Infinity);
@@ -287,11 +364,14 @@ export function createActivities(host: ActivityHost) {
     x.still = 0;
     if (!aboard) { ask(x); return; }
     const tip = x.t < x.quick ? Math.round(x.pay * 0.3 / 100) * 100 : 0;
-    f().fares = (f().fares ?? 0) + 1;
-    f().fareSum = (f().fareSum ?? 0) + x.pay + tip;
-    ctx.earn(x.pay + tip, tip ? ['ခရီးသည်ခ၊ မြန်လို့ မုန့်ဖိုးပါ', 'Fare, with a tip for a quick ride'] : ['ခရီးသည်ခ', 'Fare']);
-    if (f().fares % 5 === 0) ctx.goodwill(1);
-    ctx.keep();
+    // out at the kerb, on the side they are going to
+    const side = sideOf(v, x.to.at);
+    const door = doorAt(v, side);
+    const out = { x: door.x + (door.x - p.x) * 0.9, z: door.z + (door.z - p.z) * 0.9 };
+    Object.assign(x.who, { ...door, y: ground.surface(door.x, door.z, p.y), sit: false, stride: 0, heading: v.h + side * Math.PI / 2 });
+    if (leaver) settleUp(leaver);
+    leaver = { who: x.who, t: 0, paid: false, pay: x.pay, tip, steps: [out, x.to.at] };
+    host.sound('door', { x: door.x, y: p.y + 0.8, z: door.z });
     fare = null;
     nextFare = 5;
   }
@@ -406,7 +486,10 @@ export function createActivities(host: ActivityHost) {
       return null;
     },
     /** People this file draws besides the crowd. */
-    extras: (): Extra[] => (fare ? [fare.who] : []),
+    extras: (): Extra[] => [...(fare ? [fare.who] : []), ...(leaver ? [leaver.who] : [])],
+    /** A passenger is aboard; and one has just got out and is paying. */
+    get hired() { return fare?.is === 'aboard'; },
+    get alighting() { return !!leaver && leaver.t < 3.2 && Math.abs(host.vehicle()?.speed ?? 9) < 1; },
     dots: () => (fare && fare.is !== 'aboard' ? [{ x: fare.from.at.x, z: fare.from.at.z, color: '#ff9a4a' }] : []),
     /** The line to draw on the map: to who is waiting, or on to where they want to go. */
     get route() { return fare?.way && host.vehicle() ? { line: fare.way.line, aboard: fare.is === 'aboard', to: fare.is === 'aboard' ? fare.to : fare.from } : null; },
@@ -415,7 +498,7 @@ export function createActivities(host: ActivityHost) {
       const l = label(id);
       return { title: INFO[id].title, text: [`${g.my.split(' · ').slice(1).join(' · ')}${l ? ` · ${l}` : ''}`, g.en.slice(INFO[id].title[1].length + 2)], track: track(`do:${id}`), tracked: tracked === `do:${id}` };
     }),
-    cancel() { run = null; fare = null; },
+    cancel() { run = null; fare = null; if (leaver) settleUp(leaver); leaver = null; },
     update(dt: number, time: number, hand: THREE.Object3D | null) {
       if (stand && game.on) { p.x += (stand.x - p.x) * Math.min(1, dt * 6); p.z += (stand.z - p.z) * Math.min(1, dt * 6); }
       fares(dt);

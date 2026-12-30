@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tipped, type Tumble } from './tumble';
 import { loadBaked, LONGYIS, SHIRTS, SKINS, type Slot } from '../trip/people';
 
 // People on the move, cheaply. The Blender-made still figures are instanced,
@@ -19,6 +20,8 @@ export interface Extra {
   /** Where in the step they are, and how far they stride (0 stands still). */
   phase: number;
   stride: number;
+  /** Knocked off their feet. */
+  fall?: Tumble | null;
 }
 
 const BODIES: Body[] = ['man', 'farmer', 'woman', 'auntie'];
@@ -179,7 +182,10 @@ export class Crowd {
     for (const l of all) l.n = l.lit = 0;
     for (const { e, d } of order) {
       const near = d < SHADE * SHADE;
-      this.m4.compose(this.at.set(e.x, e.y, e.z), this.q.setFromAxisAngle(this.up, e.heading), this.size.setScalar(e.scale));
+      this.at.set(e.x, e.y, e.z);
+      this.q.setFromAxisAngle(this.up, e.heading);
+      if (e.fall) tipped(e.fall, e.scale, this.at, this.q);
+      this.m4.compose(this.at, this.q, this.size.setScalar(e.scale));
       for (const l of this.kinds.get(`${e.sit ? 'sit' : 'stand'}-${e.body}`) ?? []) {
         if (e.monk ? l.slot !== 'bare' && l.slot !== 'eyes' : l.slot === 'bare' || (l.slot === 'hat' && !e.hat)) continue;
         this.put(l, e, near);

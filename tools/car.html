@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The player's car</title>
+<style>body{margin:0;background:#8fa3ad}</style>
+<script type="module">
+// The player's own car, outside and from the driver's seat: ?view=back|front|side|eye&night&steer=0.3 (dev server only)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Ride } from '/src/drive/ride.ts';
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(innerWidth, innerHeight);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true;
+document.body.append(r.domElement);
+const s = new THREE.Scene();
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
+const hemi = new THREE.HemisphereLight('#cfe0f0', '#8a8070', 1);
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+sun.position.set(-4, 8, -5);
+sun.castShadow = true;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -5; sun.shadow.camera.right = sun.shadow.camera.top = 5;
+sun.shadow.mapSize.set(1024, 1024);
+s.add(sun, hemi);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7d7a74' }));
+ground.receiveShadow = true;
+const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 200).rotateX(-Math.PI / 2).translate(-1.8, 0.01, -90), new THREE.MeshStandardMaterial({ color: '#eee' }));
+s.add(ground, line);
+const c = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 300);
+const VIEWS = { back: [2.6, 2, 5.2], front: [-2.8, 1.5, -4.6], side: [-5.4, 1.1, 0.2], chase: [0, 2.6, 6.8] };
+window.shoot = (view, night = false, steer = 0, color = '#eceae4', wet = 0) => {
+  s.background = new THREE.Color(night ? '#141c2c' : '#b9cbd6');
+  s.environmentIntensity = night ? 0.12 : 0.55;
+  sun.intensity = night ? 0.05 : 2.6; hemi.intensity = night ? 0.15 : 0.8;
+  if (window.ride) s.remove(window.ride.root);
+  const ride = window.ride = new Ride('a', 'car', color, ['', ''], true, 0, 0, 0);
+  s.add(ride.root);
+  Object.assign(ride.body, { steer, v: 14, rpm: 0.6, gear: 3 });
+  const eye = view === 'eye';
+  ride.inside(eye);
+  for (let i = 0; i < 30; i++) { ride.lamps(night ? 1 : 0, true, false); ride.pose(0.1); ride.live?.(0.05, { wet, light: night ? 0 : 1, driven: true }); }
+  c.fov = eye ? 70 : 45; c.updateProjectionMatrix();
+  if (eye) { ride.root.updateMatrixWorld(); ride.root.localToWorld(c.position.copy(ride.eye())); c.lookAt(c.position.x, c.position.y - 0.07, c.position.z - 1); }
+  else { c.position.set(...VIEWS[view]); c.lookAt(0, 0.7, 0); }
+  r.render(s, c);
+  return r.info.render.triangles;
+};
+window.ready = true;
+</script>

@@ -1,6 +1,7 @@
 // How the player's own vehicles drive. Plain numbers in, plain numbers out:
-// a bicycle model that turns about its back axle, tyres that let go a little
-// on wet ground or with the handbrake on, gears, and hills. No three.js.
+// a bicycle model that turns about its back axle, tyres that let go when it is
+// thrown into a corner at speed (or with the handbrake on, or in the wet), a
+// burst of speed out of a good drift, gears, and hills. No three.js.
 
 export type RideKind = 'moto' | 'trishaw' | 'car';
 
@@ -20,12 +21,14 @@ export interface Spec {
   hl: number; hw: number;
   /** Leans into corners. */
   leans: boolean;
+  /** The speed at which a hard turn breaks the back loose, m/s; 0 never does. */
+  loose: number;
 }
 
 export const SPECS: Record<RideKind, Spec> = {
-  moto: { top: 21, back: 1.6, pull: 5.2, brake: 8.5, base: 1.22, lock: 0.62, corner: 6.8, grip: 7, gears: 4, rough: 0.62, hl: 0.92, hw: 0.3, leans: true },
-  trishaw: { top: 5.6, back: 1, pull: 1.7, brake: 4.5, base: 1.1, lock: 0.7, corner: 2.6, grip: 14, gears: 1, rough: 0.7, hl: 0.95, hw: 0.55, leans: false },
-  car: { top: 25, back: 6, pull: 4.4, brake: 9, base: 2.55, lock: 0.6, corner: 7.2, grip: 6, gears: 5, rough: 0.5, hl: 2.1, hw: 0.85, leans: false },
+  moto: { top: 26, back: 1.6, pull: 6.6, brake: 10, base: 1.22, lock: 0.62, corner: 6.8, grip: 7, gears: 4, rough: 0.62, hl: 0.92, hw: 0.3, leans: true, loose: 12 },
+  trishaw: { top: 5.6, back: 1, pull: 1.7, brake: 4.5, base: 1.1, lock: 0.7, corner: 2.6, grip: 14, gears: 1, rough: 0.7, hl: 0.95, hw: 0.55, leans: false, loose: 0 },
+  car: { top: 33, back: 7, pull: 6.6, brake: 11.5, base: 2.55, lock: 0.6, corner: 8.4, grip: 6.5, gears: 5, rough: 0.5, hl: 2.1, hw: 0.85, leans: false, loose: 10 },
 };
 
 export interface Body {
@@ -35,6 +38,8 @@ export interface Body {
   /** Front wheel angle, left positive. */
   steer: number;
   gear: number; rpm: number;
+  /** How far the back has let go, 0..1; how long this drift has lasted; and the burst of speed it earned, 0..1. */
+  drift: number; held: number; boost: number;
 }
 
 export interface Controls {
@@ -43,7 +48,7 @@ export interface Controls {
   /** -1..1, left positive. */
   turn: number;
   handbrake: boolean;
-  /** Pedal harder (trishaw). */
+  /** Pedal harder, or put the foot right down. */
   push: boolean;
 }
 
@@ -55,21 +60,34 @@ export function drive(b: Body, s: Spec, c: Controls, g: Ground, dt: number) {
   // steering eases in, and less of it is allowed the faster you go
   const v0 = Math.abs(b.v);
   const lock = Math.min(s.lock, Math.atan(s.corner * (1 - 0.3 * g.wet) * s.base / Math.max(1, v0 * v0)));
+  // held into a corner at speed, the back steps out; a tap of the wheel does not do it, the handbrake does it at once
+  const turned = Math.min(1, Math.abs(b.steer) / Math.max(1e-3, lock));
+  const from = s.loose * (c.handbrake ? 0.55 : 1) * (1 - 0.2 * g.wet);
+  const fling = s.loose && b.v > 0 ? Math.min(1, Math.max(0, (v0 - from) / (s.loose * 0.45))) * (c.turn * b.steer > 0 ? turned ** 3 : 0) * (c.go > 0 || c.handbrake ? 1 : 0.35) : 0;
+  b.drift += (fling - b.drift) * (1 - Math.exp(-dt * (fling > b.drift ? (c.handbrake ? 7 : 2.6) : 3.2)));
+  if (b.drift > 0.45) b.held += dt;
+  else if (b.drift < 0.25) {
+    // caught cleanly, a long drift throws the vehicle forward
+    if (b.held > 0.6 && c.go > 0) b.boost = Math.min(1, 0.45 + b.held * 0.3);
+    b.held = 0;
+  }
+  b.boost = Math.max(0, b.boost - dt * 0.8);
   const want = c.turn * lock;
   const quick = (Math.abs(want) < Math.abs(b.steer) || want * b.steer < 0 ? 9 : 5.5) * dt;
   b.steer += Math.max(-quick * s.lock, Math.min(quick * s.lock, want - b.steer));
 
-  const top = (s.gears === 1 && !c.push ? s.top * 0.72 : s.top) * (g.onRoad ? 1 : s.rough);
+  const push = s.gears > 1 && c.push && c.go > 0;
+  const top = (s.gears === 1 && !c.push ? s.top * 0.72 : s.top * (push ? 1.18 : 1)) * (g.onRoad ? 1 : s.rough);
   let a = 0;
   if (c.go > 0) {
     if (b.v < -0.2) a = s.brake;
-    else if (b.v < top) a = c.go * s.pull * Math.max(0.12, 1 - Math.pow(Math.max(0, b.v) / top, 1.7));
+    else if (b.v < top) a = c.go * s.pull * (push ? 1.4 : 1) * Math.max(0.12, 1 - Math.pow(Math.max(0, b.v) / top, 1.7)) + b.boost * 5;
   } else if (c.go < 0) {
     if (b.v > 0.3) a = c.go * s.brake * (1 - 0.35 * g.wet);
     else if (b.v > -s.back) a = c.go * s.pull * 0.5;
   }
   // rolling, air and rough ground slow it; hills pull
-  const drag = 0.25 + 0.012 * v0 + (v0 > top ? 3.5 * (v0 - top) / top + 1.2 : 0) + (c.go === 0 ? 0.9 : 0) + (c.handbrake ? 6.5 * (1 - 0.35 * g.wet) : 0);
+  const drag = 0.25 + 0.012 * v0 + (v0 > top ? 3.5 * (v0 - top) / top + 1.2 : 0) + (c.go === 0 ? 0.9 : 0) + (c.handbrake ? (6.5 - 4 * b.drift) * (1 - 0.35 * g.wet) : 0) + Math.abs(b.slide) * 0.22 * b.drift;
   const hill = -9.8 * Math.sin(g.slope) * 0.45;
   const parked = c.go === 0 && v0 < 0.4 && Math.abs(hill) < 3;
   b.v += (a + (parked ? 0 : hill)) * dt;
@@ -77,12 +95,12 @@ export function drive(b: Body, s: Spec, c: Controls, g: Ground, dt: number) {
   b.v = Math.abs(b.v) <= slow ? 0 : b.v - Math.sign(b.v) * slow;
 
   // turn about the back axle
-  const yaw = b.v / s.base * Math.tan(b.steer) * (c.handbrake && v0 > 5 ? 1.45 : 1);
+  const yaw = b.v / s.base * Math.tan(b.steer) * (1 + 0.6 * b.drift + (c.handbrake && v0 > 5 ? 0.3 : 0));
   const h0 = b.h;
   b.h += yaw * dt;
   // what was forward motion is partly sideways now; the tyres scrub it off
-  const loose = (c.handbrake ? 0.28 : 1) * (1 - 0.45 * g.wet);
-  b.slide += b.v * Math.sin(b.h - h0) * 0.55;
+  const loose = (c.handbrake ? 0.5 : 1) * (1 - 0.74 * b.drift) * (1 - 0.4 * g.wet);
+  b.slide += b.v * Math.sin(b.h - h0) * (0.55 + 0.35 * b.drift);
   b.slide *= Math.exp(-dt * s.grip * loose);
   const half = s.base / 2;
   const x = b.x + Math.sin(h0) * half - Math.sin(b.h) * (b.v * dt + half) + Math.cos(b.h) * b.slide * dt;

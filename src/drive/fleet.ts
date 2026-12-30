@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadBaked, LONGYIS, parts, SHIRTS, SKINS } from '../trip/people';
-import { KINDS, MOTO, modelOf, PAINT, trafficGeometry, TRIM, type Kind } from './models';
+import { lensGeometry, KINDS, MOTO, modelOf, PAINT, trafficGeometry, TRIM, type Kind } from './models';
 import { MOST, type Driver } from './traffic';
 
 // Draws all the traffic with instancing: two draw calls for each kind of
@@ -70,7 +70,7 @@ export class Fleet {
       const g = trafficGeometry(k);
       this.bodies.set(k, [inst(g.paint, PAINT, ROOM, true), inst(g.trim, TRIM, ROOM, true)]);
     }
-    const lens = new THREE.SphereGeometry(0.5, 10, 6).scale(1, 1, 0.35);
+    const lens = lensGeometry(false);
     this.heads = inst(lens, new THREE.MeshBasicMaterial({ color: '#ffffff' }), ROOM * 2, false);
     this.tails = inst(lens, new THREE.MeshBasicMaterial({ color: '#ffffff' }), ROOM * 2, false);
     this.pools = inst(poolGeometry(), poolMaterial(), ROOM, false);
@@ -135,12 +135,12 @@ export class Fleet {
       this.put(paint, this.m, this.c.set(d.color));
       this.put(trim, this.m);
       const model = modelOf(d.kind);
-      const lens = (mesh: THREE.InstancedMesh, at: { x: number; y: number; z: number }, color: THREE.Color) => {
-        this.n.makeScale(model.lens[0], model.lens[1], 0.16).setPosition(at.x, at.y, at.z).premultiply(this.m);
+      const lens = (mesh: THREE.InstancedMesh, at: { x: number; y: number; z: number }, size: [number, number], color: THREE.Color) => {
+        this.n.makeScale(size[0], size[1], d.kind === 'moto' ? 0.06 : 0.12).setPosition(at.x, at.y, at.z).premultiply(this.m);
         this.put(mesh, this.n, color);
       };
-      for (const at of model.head) lens(this.heads, at, this.c.copy(HEAD).multiplyScalar(0.75 + lamps * 3));
-      for (const at of model.tail) lens(this.tails, at, this.c.copy(TAIL).multiplyScalar(d.braking ? 2.6 : 0.45 + lamps * 0.8));
+      for (const at of model.head) lens(this.heads, at, model.lens, this.c.copy(HEAD).multiplyScalar(0.75 + lamps * 3));
+      for (const at of model.tail) lens(this.tails, at, model.tailLens ?? model.lens, this.c.copy(TAIL).multiplyScalar(d.braking ? 2.6 : 0.45 + lamps * 0.8));
       if (lamps > 0.05 && d.kind !== 'trishaw') {
         this.n.makeTranslation(0, 0, -d.half).premultiply(this.m);
         this.put(this.pools, this.n);
