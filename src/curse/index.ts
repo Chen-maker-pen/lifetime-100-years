@@ -4,10 +4,13 @@ import type { Game } from '../game';
 import { Bubbles } from '../living/journal';
 import type { T2 } from '../living/missions';
 import { ubeinAt } from '../mandalay/places';
+import type { Blow } from './body';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
 import { sky } from '../sky/state';
 import { Avatar } from '../thazin/avatar';
 import { F, type P2 } from '../trip/layout';
+import { createFighter, type Landed } from './fighter';
+import { createFx } from './fx';
 import { createHud } from './hud';
 import { TOWN_AT, TOWNSPEOPLE, VILLAGERS } from './crew';
 import { createDuel } from './duel';
@@ -69,8 +72,11 @@ export function createCurse(host: MoodHost): MoodRun {
   let held: Turned | null = null;
   let struggle: Struggle | null = null;
   let grace = 0;
-  let swing = 0;
-  let landed = true;
+  /** The instant of a blow, when everything hangs; and the drawn-out moment after a blow slipped at the last second. */
+  let stop = 0;
+  let slow = 0;
+  /** Seconds left in which a blow is worth more, after such a slip. */
+  let counter = 0;
   let unseen = 0;
   let heart = 0;
   let calm = 0;
@@ -89,7 +95,7 @@ export function createCurse(host: MoodHost): MoodRun {
   let voiceT = 0;
 
   /** What the hands are at, over whatever else the body would show. */
-  const pose = () => (struggle ? 'held' : swing > FIGHT.rest - 0.42 ? 'swing' : work ? 'hand' : null);
+  const pose = () => (work ? 'hand' : null);
   let posed = false;
 
   const keep = () => host.keep(s);
@@ -147,7 +153,7 @@ export function createCurse(host: MoodHost): MoodRun {
 
   const inRing = () => place.rings(s).some((r) => Math.hypot(p.x - r.x, p.z - r.z) < r.r);
   /** Out of their reach: held already, just free, in a bus, or going too fast to be caught. */
-  const safe = () => !!struggle || out || grace > 0 || !host.free() || (!host.afoot() && speed > 3.2);
+  const safe = () => !!struggle || out || grace > 0 || fighter.clear || !host.free() || (!host.afoot() && speed > 3.2);
   const pack = createPack({
     host, bubbles, safe, s: () => s,
     rings: () => place.rings(s),
@@ -166,12 +172,34 @@ export function createCurse(host: MoodHost): MoodRun {
       if (freed('thazin') && freed('mandalay')) c.go('muster'); else if (a === b) host.toast([`${where[0]} တစ်ခုလုံး လွတ်ပြီ`, `The whole ${where[1].toLowerCase()} is free`], true);
       host.persist();
     },
+    onClaw(z) {
+      work = null;
+      const d = far(z.t) || 1;
+      const x = (p.x - z.t.x) / d, y = (p.z - z.t.z) / d;
+      const winded = breath.v <= 0.02;
+      breath.v = Math.max(0, breath.v - FIGHT.claw);
+      fighter.hurt(x, y, z.kind === 'heavy' ? 3.4 : 2.2);
+      fx.jar(z.kind === 'heavy' ? 0.75 : 0.5, x, y);
+      fx.strike(p.x - x * 0.2, p.y + 1.3, p.z - y * 0.2, { x, z: y, power: 1.6, y: 1.3 }, false);
+      hud.struck();
+      audio.play('curse.claw', null);
+      audio.play('curse.hurt', null);
+      // no breath left to stay on your feet with
+      if (winded) { z.mode = 'hold'; z.c = 0; this.onHold(z); }
+    },
+    onLand(x, y, z, hard) {
+      fx.land(x, y, z, hard);
+      audio.play('curse.fall', { x, y, z }, { level: Math.min(1.3, 0.4 + hard * 0.16), rate: 0.9 + Math.random() * 0.2 });
+      if (Math.hypot(x - p.x, z - p.z) < 4) fx.jar(0.14);
+    },
     onHold(z) {
       work = null;
+      fighter.stop();
       if (s.finds.armour && guarded) {
         guarded = false;
         grace = FIGHT.grace;
-        pack.knock(z, kit(s).down);
+        z.mode = 'still';
+        fighter.kick();
         audio.play('curse.hit', null);
         host.toast(['ဝါးချပ်ဝတ်က ကာပေးလိုက်တယ် · ဒီညအတွက် ကုန်ပြီ', 'The bamboo turned it aside. It will not do so again tonight'], true);
         return;
@@ -183,13 +211,22 @@ export function createCurse(host: MoodHost): MoodRun {
     },
   });
 
+  /** Seconds before the curse can burn again. */
+  let scorched = 0;
   const duel = createDuel({
     host, pack, place, voice,
     crowd: () => host.folk.all.filter((t) => t.village === 'thazin' && healed.has(t.r.id)).slice(0, 13),
+    // held fast there is no way out of the circle, so that one is forgiven
+    clear: () => fighter.clear || !!struggle || scorched > 0,
     onBurn(over) {
+      scorched = 2.5;
       breath.v = 0;
       breath.update(0, 0);
       work = null;
+      fighter.hurt(Math.sin(p.heading), Math.cos(p.heading), 3.5);
+      fx.jar(0.9);
+      hud.struck();
+      audio.play('curse.hurt', null);
       host.sound.thud(1);
       if (over) lose(); else host.toast(['ကျိန်စာ ထိသွားတယ်! အနီကွင်းထဲက ထွက်ပါ', 'The curse struck you! Get out of the red circles'], false);
     },
@@ -203,48 +240,87 @@ export function createCurse(host: MoodHost): MoodRun {
   // -------------------------------------------------------------------------
   // Fighting
 
+  const fx = createFx(host.scene, (x, z, y) => world.surface(x, z, y));
+  let panting = 0;
+  /** How much of the fighting has been shown since the game was opened. */
+  let taught = s.step === 'dusk' || s.step === 'lamps' || s.step === 'wake' ? 0 : 2;
+  const fighter = createFighter({
+    host,
+    reach: () => kit(s).reach,
+    marks: () => [
+      ...(duel.open ? [{ at: duel.at, id: duel as unknown }] : []),
+      ...pack.list.filter((z) => !z.t.indoors && z.mode !== 'down' && z.mode !== 'healing' && z.mode !== 'turning' && Math.abs(z.t.y - p.y) < 1.2).map((z) => ({ at: z.t, id: z as unknown })),
+    ].sort((a, b) => far(a.at) - far(b.at)),
+    breathe(n) {
+      if (breath.use(n)) return true;
+      host.toast(['အသက်ရှူမဝဘူး၊ ခဏရပ်', 'Out of breath. Stand still a moment'], false);
+      return false;
+    },
+    hit: (m, l) => { if (m.id === duel) meetWitch(l); else meet(m.id as Turned, l); },
+    dodged() {
+      const close = pack.list.some((z) => !z.t.indoors && far(z.t) < 2.6 && (z.mode === 'lunge' || (z.mode === 'windup' && z.c > z.last - 0.22) || (z.mode === 'claw' && z.c > 0.26 && z.c < 0.62)))
+        || duel.bolts.some((b) => b.g.visible && b.t < 0.4 && far(b.g.position) < 1.9);
+      if (!close) return;
+      slow = 0.75;
+      counter = 1.8;
+      hud.cry(['ရှောင်လွတ်ပြီ! ပြန်ရိုက်!', 'Slipped it! Hit back!']);
+    },
+    held: () => (struggle && held ? { v: struggle.v, ahead: far(held.t) } : null),
+  });
+
+  function impact(x: number, z: number, y: number, b: Blow, heavy: boolean) {
+    fx.strike(x - b.x * 0.18, y + b.y, z - b.z * 0.18, b, heavy);
+    fx.jar(heavy ? 0.6 : 0.3, b.x, b.z);
+    stop = heavy ? 0.12 : 0.06;
+    audio.play(heavy ? 'curse.crack' : 'curse.hit', { x, y: y + 1.2, z }, { rate: 0.92 + Math.random() * 0.16 });
+  }
+  /** The stick meets one of them. */
+  function meet(z: Turned, l: Landed) {
+    const extra = counter > 0 && l.move !== 'kick' ? 2 : 0;
+    const b: Blow = { x: l.x, z: l.z, power: l.power + extra * 0.8, y: l.y, up: l.up };
+    const { x, y, z: w } = { x: z.t.x, y: z.t.y, z: z.t.z };
+    const felled = pack.strike(z, l.dmg * kit(s).force + extra, b);
+    impact(x, w, y, b, felled || l.move === 'sweep');
+    if (!felled) return;
+    counter = 0;
+    if (l.move !== 'kick' && bless(z, b)) return;
+    const elder = z.t.r.id === 'phoe' && s.step === 'rescue' && !s.items.beads;
+    pack.knock(z, elder ? FIGHT.downElder : kit(s).down, b);
+    if (elder) host.toast(['ဦးဖိုးသာ လဲသွားပြီ။ အနားသွားပြီး ပုတီးကို ယူပါ (E)', 'U Phoe Thar is down. Go to him and take the beads (E)'], true);
+  }
+  function meetWitch(l: Landed) {
+    if (!duel.strike({ x: l.x, z: l.z, power: l.power, y: l.y })) return;
+    impact(duel.at.x, duel.at.z, p.y, { x: l.x, z: l.z, power: l.power, y: l.y }, true);
+  }
+  const canFight = () => night() && host.afoot() && !host.reading() && !out;
+  /** The key goes down, and comes up again: tapped it strikes, held it winds up. */
   function strike() {
     if (struggle) { struggle.press(); return; }
-    if (!night() || !host.afoot() || host.reading() || out || swing > 0) return;
-    if (!breath.use(FIGHT.cost)) { host.toast(['အသက်ရှူမဝဘူး၊ ခဏရပ်', 'Out of breath. Stand still a moment'], false); return; }
+    if (!canFight()) return;
     work = null;
     unseen = 0;
-    swing = FIGHT.rest;
-    landed = false;
-    // a strike finds whoever is closest, unless they are behind
-    const near = inReach(2)[0];
-    const to = duel.open && far(duel.at) < 3.4 ? duel.at : near?.t;
-    if (to) p.heading = Math.atan2(-(to.x - p.x), -(to.z - p.z));
+    fighter.press();
   }
-  /** Those within reach of the stick and this far either side of straight ahead, nearest first. */
-  function inReach(arc: number, reach = kit(s).reach) {
+  function letFly() { if (canFight() && !struggle) fighter.release(); else fighter.drop(); }
+  const tap = () => { strike(); letFly(); };
+  function slip() { if (canFight() && !struggle) { work = null; fighter.slip(); } }
+  /** Those this far either side of straight ahead, nearest first. */
+  function inReach(arc: number, reach: number) {
     return pack.list.filter((z) => {
       if (z.t.indoors || z.mode === 'down' || z.mode === 'healing' || far(z.t) > reach || Math.abs(z.t.y - p.y) > 1.2) return false;
       const a = Math.atan2(-(z.t.x - p.x), -(z.t.z - p.z)) - p.heading;
       return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < arc;
     }).sort((a, b) => far(a.t) - far(b.t));
   }
-  function land() {
-    landed = true;
-    if (duel.strike()) return;
-    const k = kit(s);
-    inReach(FIGHT.arc).slice(0, k.hits).forEach((z, i) => {
-      const elder = z.t.r.id === 'phoe' && s.step === 'rescue' && !s.items.beads;
-      if (i === 0 && bless(z)) return;
-      pack.knock(z, elder ? FIGHT.downElder : k.down);
-      audio.play('curse.hit', { x: z.t.x, y: z.t.y + 1.2, z: z.t.z });
-      if (elder) host.toast(['ဦးဖိုးသာ လဲသွားပြီ။ အနားသွားပြီး ပုတီးကို ယူပါ (E)', 'U Phoe Thar is down. Go to him and take the beads (E)'], true);
-    });
-  }
   /** The Sayadaw's light in the blow: whoever it lands on is given back. */
-  function bless(z: Turned) {
+  function bless(z: Turned, b: Blow) {
     if (chapterOf(s.step) < 4 || light < 1) return false;
     if (z.t.village === 'mandalay' && !all(s.jars, JARS)) {
       host.toast(['ရေအိုးတွေ မခွဲသေးသမျှ သူတို့ ပြန်မကောင်းနိုင်ဘူး', 'The jars still hold them. Break those first'], false);
       return false;
     }
     light -= 1;
-    pack.heal(z);
+    pack.heal(z, { ...b, power: b.power * 0.6 });
     place.burst(z.t, 3.2, '#ffd45e');
     audio.play('bell.small', { x: z.t.x, y: z.t.y + 1.4, z: z.t.z });
     return true;
@@ -258,9 +334,11 @@ export function createCurse(host: MoodHost): MoodRun {
     if (!z) { host.toast(['ချိန်စရာ မရှိဘူး', 'Nobody ahead to aim at'], false); return; }
     wait.sling = TOOLS.sling.wait;
     p.heading = Math.atan2(-(z.t.x - p.x), -(z.t.z - p.z));
-    host.sound.thud(0.5);
-    pack.knock(z, TOOLS.sling.down);
-    audio.play('curse.hit', { x: z.t.x, y: z.t.y + 1.2, z: z.t.z });
+    audio.play('curse.whoosh', null, { rate: 1.5 });
+    const d = far(z.t) || 1;
+    const b: Blow = { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power: 4, y: 1.6, up: 0.05 };
+    impact(z.t.x, z.t.z, z.t.y, b, false);
+    pack.knock(z, TOOLS.sling.down, b);
   }
   function net() {
     if (!ready('net')) return;
@@ -276,7 +354,11 @@ export function createCurse(host: MoodHost): MoodRun {
     wait.flare = TOOLS.flare.wait;
     place.burst(p, TOOLS.flare.reach, '#ff8a2a');
     audio.play('curse.fire', null);
-    for (const z of awake(TOOLS.flare.reach, 4)) pack.knock(z, TOOLS.flare.down);
+    fx.jar(0.8);
+    for (const z of awake(TOOLS.flare.reach, 4)) {
+      const d = far(z.t) || 1;
+      pack.knock(z, TOOLS.flare.down, { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power: 7 - d * 0.4, y: 1.1, up: 0.45 });
+    }
   }
 
   function drink() {
@@ -480,7 +562,7 @@ export function createCurse(host: MoodHost): MoodRun {
       }))])),
   ];
 
-  const hud = createHud({ strike, drink, sling, net, flare, press: () => struggle?.press() });
+  const hud = createHud({ strike: tap, slip, drink, sling, net, flare, press: () => struggle?.press() });
 
   /** Where the gold ring points for this step. */
   function target(): P2 | null {
@@ -559,20 +641,44 @@ export function createCurse(host: MoodHost): MoodRun {
     if (!dark && wasNight) { work = null; unseen = 0; if (struggle) letGo(); }
     wasNight = dark;
 
+    if (reading || !dark) fighter.drop();
     const frozen = reading || out || !host.free();
     if (!frozen) bringElder(dt);
-    pack.update(dt, dark, frozen, speed);
+    // time hangs for an instant on a blow, and runs slow after a close escape
+    stop = Math.max(0, stop - dt);
+    slow = Math.max(0, slow - dt);
+    counter = Math.max(0, counter - dt);
+    const pulse = dt * (stop > 0 ? 0.06 : slow > 0 ? 0.32 : 1);
+    if (held) {
+      // chest to chest
+      const d = far(held.t) || 1, k = (0.6 - d) * Math.min(1, dt * 10);
+      held.t.x += (held.t.x - p.x) / d * k;
+      held.t.z += (held.t.z - p.z) / d * k;
+    }
+    pack.update(pulse, dark, frozen, speed);
+    if (!frozen) {
+      const near = pack.nearest() ?? (duel.on ? duel.at : null);
+      // the first of them teaches the keys, and time waits for the first dodge
+      if (dark && near && !out && taught < 2) {
+        if (taught === 0 && far(near) < 9) { taught = 1; host.toast(['Space ရိုက် · Space ဖိထားပြီး လွှတ်ရင် အားစုရိုက် · F ရှောင်', 'Space strikes. Hold it and let go for a heavy blow. F dodges'], true); }
+        if (pack.list.some((z) => !z.t.indoors && z.mode === 'windup' && z.c > z.last * 0.45 && far(z.t) < 2.8)) { taught = 2; slow = 1.1; hud.cry(['အခု F နှိပ်ပြီး ရှောင်!', 'Press F now to dodge!']); }
+      }
+      fighter.update(slow > 0 && stop <= 0 ? dt * 0.7 : pulse, dark && host.afoot() && !work, near, speed);
+      if (fighter.swinging) fx.trail(place.stick.a(), place.stick.b(), chapterOf(s.step) >= 4 && light >= 1 ? 1 : 0);
+    }
+    fx.update(stop > 0 ? dt * 0.2 : dt);
 
     if (!reading) {
       grace = Math.max(0, grace - dt);
+      scorched = Math.max(0, scorched - dt);
       unseen = Math.max(0, unseen - dt);
       for (const k of ['sling', 'net', 'flare'] as const) wait[k] = Math.max(0, wait[k] - dt);
       light = Math.min(GRACE.most, light + dt / GRACE.wait * (inRing() || duel.on ? 2.2 : 1));
-      if (dark && host.afoot()) breath.update(dt, speed, kit(s).rest, kit(s).tire); else if (!dark) breath.v = 1;
-      if (swing > 0) {
-        swing -= dt;
-        if (!landed && swing < FIGHT.rest - 0.16) land();
-      }
+      if (dark && host.afoot()) {
+        // nobody catches their breath in the middle of a fight
+        panting = fighter.busy ? 1.1 : Math.max(0, panting - dt);
+        breath.update(dt, speed, kit(s).rest * (panting > 0 ? 0.2 : 1), kit(s).tire);
+      } else if (!dark) breath.v = 1;
       if (struggle && held) {
         p.heading = Math.atan2(-(held.t.x - p.x), -(held.t.z - p.z));
         const r = struggle.update(dt);
@@ -580,9 +686,9 @@ export function createCurse(host: MoodHost): MoodRun {
         if (r === 'free') {
           const z = held;
           letGo();
-          pack.knock(z, FIGHT.down);
+          z.mode = 'still';
           grace = FIGHT.grace;
-          audio.play('curse.hit', null);
+          fighter.kick();
         } else if (r === 'lost') lose();
       }
       if (work) {
@@ -598,7 +704,7 @@ export function createCurse(host: MoodHost): MoodRun {
     if (met && !out && haunting(hour())) duel.gather(); else if (!duel.on && !judged && pack.allies.size && !met) duel.scatter();
     if (duel.on && (far(place.hut) > 34 || !haunting(hour()))) { duel.stop(); host.toast(['သူမ ပျောက်သွားတယ်။ ပြန်လာခဲ့', 'She is gone. Come back and face her again'], false); }
     place.haunt(met && (haunting(hour()) || judged) && !out ? (duel.on || judged ? duel.at : { x: place.hut.x, z: place.hut.z + 0.3 }) : null, judged ? 0 : 0.3);
-    duel.update(dt, time, frozen || judged);
+    duel.update(pulse, time, frozen || judged);
     // walking away from her last words does not end it
     if (judged && !reading && !out && !s.end) host.say(judgement(c));
     const d = duel.state;
@@ -662,14 +768,23 @@ export function createCurse(host: MoodHost): MoodRun {
       if (struggle) { if (code === 'Space' || code === 'KeyE') struggle.press(); return code !== 'Escape'; }
       if (code === 'Space' && night() && host.afoot()) { strike(); return true; }
       const tool = ({ KeyC: drink, KeyR: sling, KeyQ: net, KeyX: flare } as Record<string, (() => void) | undefined>)[code];
+      if (code === 'KeyF' && canFight()) { slip(); return true; }
       if (tool && night() && host.afoot()) { tool(); return true; }
       return false;
     },
+    keyUp(code) { if (code === 'Space') letFly(); },
+    click() {
+      if (struggle) { struggle.press(); return true; }
+      if (!canFight()) return false;
+      tap();
+      return true;
+    },
+    view: (c) => fx.view(c),
     get locked() { return !!struggle || out || hud.paged; },
     get pose() { return pose(); },
-    get pace() { return (breath.spent && night() ? 0.62 : 1) * kit(s).pace; },
+    get pace() { return (night() ? fighter.pace : 1) * (breath.spent && night() ? 0.62 : 1) * kit(s).pace; },
     get sway() { return unseen > 0 ? Math.sin(unseen * 1.3) * 0.035 : 0; },
     get alarm() { return night() && (!freed(here()) || duel.on || s.step === 'final' && far(place.hut) < 70); },
-    debug: { s, pack, place, breath, get held() { return held; }, get work() { return work; }, duel, healed, tally, wait, sling, net, flare, get light() { return light; }, get struggle() { return struggle; }, lose, strike, drink, target, hud },
+    debug: { s, pack, place, breath, get held() { return held; }, get work() { return work; }, duel, healed, tally, wait, sling, net, flare, get light() { return light; }, get struggle() { return struggle; }, lose, strike: tap, fighter, fx, slip, drink, target, hud },
   };
 }

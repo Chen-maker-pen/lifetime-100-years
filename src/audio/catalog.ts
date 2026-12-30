@@ -40,7 +40,12 @@ export const ONCE = info({
   'curse.shriek': { level: 0.7, range: 90, near: 5, takes: 2 },
   'curse.laugh': { level: 0.7, range: 200, near: 20 },
   'curse.heart': { level: 0.8, range: 20 },
-  'curse.hit': { level: 0.6, range: 40, takes: 2 },
+  'curse.hit': { level: 0.75, range: 40, takes: 4 },
+  'curse.crack': { level: 0.9, range: 60, takes: 3 },
+  'curse.whoosh': { level: 0.32, range: 25, takes: 3 },
+  'curse.fall': { level: 0.6, range: 35, takes: 3 },
+  'curse.hurt': { level: 0.55, range: 30, takes: 3 },
+  'curse.claw': { level: 0.5, range: 30, takes: 2 },
   'curse.fire': { level: 0.5, range: 40 },
   tuning: { level: 0.25, range: 20 },
 });

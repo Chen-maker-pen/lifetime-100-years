@@ -1,9 +1,10 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { audio } from '../audio';
 import type { Bubbles } from '../living/journal';
 import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
 import { F, STREETS, inFarm, type P2 } from '../trip/layout';
+import { at, ease, Jolt, pose, Puppet, Ragdoll, STAND, type Blow, type Key } from './body';
 import { FIGHT, menace, type CurseState } from './rules';
 import { MUTTER } from './story';
 
@@ -11,9 +12,25 @@ import { MUTTER } from './story';
 // the curse takes them the day's routine lets go (Townsfolk.puppet) and this
 // moves them instead, until first light gives them back.
 
-type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still' | 'healing';
+type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still' | 'healing' | 'claw' | 'stagger' | 'rise';
 
-const HUNTING = new Set<Mode>(['chase', 'windup', 'lunge', 'hold', 'still']);
+const HUNTING = new Set<Mode>(['chase', 'windup', 'lunge', 'hold', 'still', 'claw', 'stagger']);
+
+/** What each of them is like to fight. Decided by who they are, so the same neighbour is always the same trouble. */
+export type Kind = 'plain' | 'quick' | 'heavy' | 'old';
+const KIND: Record<Kind, { hp: number; speed: number; /** Seconds of warning, against 1. */ warn: number; claw: number; }> = {
+  plain: { hp: 3, speed: 1, warn: 1, claw: 0.5 },
+  quick: { hp: 2, speed: 1.2, warn: 0.82, claw: 0.75 },
+  // the first two blows do not stop it
+  heavy: { hp: 5, speed: 0.86, warn: 1.25, claw: 0.6 },
+  old: { hp: 2, speed: 0.78, warn: 1.15, claw: 0.25 },
+};
+function kindOf(t: Townsman): Kind {
+  if (t.r.look.old) return 'old';
+  let h = 5;
+  for (const c of t.r.id) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+  return h % 10 < 3 ? 'quick' : h % 10 < 5 && t.r.look.model !== 'woman' && t.r.look.model !== 'auntie' ? 'heavy' : 'plain';
+}
 
 export interface Turned {
   t: Townsman;
@@ -26,8 +43,26 @@ export interface Turned {
   side: number;
   sideT: number;
   groan: number;
-  /** How far over it has fallen, 0 to 1. */
+  /** 1 while it lies on the ground. */
   over: number;
+  kind: Kind;
+  hp: number;
+  /** Seconds since it was last struck, and until it may attack again. */
+  hurt: number;
+  cool: number;
+  /** It has the word to attack; the rest keep their distance. */
+  bold: boolean;
+  /** Sliding from a blow, metres a second. */
+  vx: number;
+  vz: number;
+  jolt: Jolt;
+  doll: Ragdoll | null;
+  /** The blow that threw it down, until the body has begun to fall. */
+  thrown: Blow | null;
+  /** How it lay when it began to get up. */
+  lay: ReturnType<Puppet['snap']> | null;
+  puppet: Puppet | null;
+  clawed: boolean;
 }
 
 export interface Ring extends P2 { r: number; }
@@ -55,9 +90,29 @@ export interface PackHost {
   healed: (t: Townsman) => boolean;
   /** One of them has just come back. */
   onHealed(t: Townsman): void;
+  /** Nails across the player, who is over there. */
+  onClaw(z: Turned): void;
+  /** A body meets the ground this hard. */
+  onLand(x: number, y: number, z: number, hard: number): void;
   /** Hands off: already held, or only just free. */
   safe: () => boolean;
 }
+
+// Getting up: from the back it sits first; then hands and knees, one foot under, and up.
+const SIT = pose(STAND, { hip: [0, -0.76, 0.1], lean: 0.3, side: 0.15, r: [0.34, 0.12, 0.34], l: [-0.3, 0.5, -0.2], rd: [0.4, -0.6, 0.6], ld: [0, -0.4, -1], fl: [-0.16, 0, -0.62], fr: [0.18, 0, -0.4], look: [-0.2, 0.35] });
+const CROUCH = pose(STAND, { hip: [0, -0.5, 0.12], lean: 1.05, r: [0.24, 0.3, -0.5], l: [-0.26, 0.26, -0.46], rd: [0.3, 0, -1], ld: [-0.3, 0, -1], fl: [-0.14, 0, -0.08], fr: [0.16, 0.06, 0.42], look: [-0.5, 0.2] });
+const HALF = pose(STAND, { hip: [0.03, -0.26, 0], lean: 0.75, side: 0.12, r: [0.3, 0.62, -0.34], l: [-0.2, 0.68, -0.34], rd: [0.3, -0.6, -1], ld: [-0.3, -0.6, -1], fl: [-0.15, 0, -0.16], fr: [0.14, 0, 0.22], look: [-0.4, 0.25] });
+const SLACK = pose(STAND, { lean: 0.26, side: 0.06, r: [0.28, 0.9, -0.22], l: [-0.24, 0.98, -0.34], rd: [0, -1, -0.4], ld: [0, -1, -0.6], look: [-0.1, 0.3] });
+const RISE = 2.1;
+const rising: Key[] = [{ t: 0, p: CROUCH }, { t: 1, p: CROUCH }, { t: 1.5, p: HALF }, { t: RISE, p: SLACK }];
+const sitting: Key[] = [{ t: 0, p: SIT }, { t: 0.62, p: SIT }, { t: 1.12, p: CROUCH }, { t: 1.55, p: HALF }, { t: RISE, p: SLACK }];
+/** One arm drawn back and dragged across, the weight thrown after it. */
+const REAR = pose(STAND, { hip: [0.06, -0.06, 0.1], yaw: -0.4, twist: -0.6, lean: -0.05, r: [0.55, 1.58, 0.1], rd: [0.4, 0.6, 0.3], l: [-0.2, 1.2, -0.45], ld: [0, -0.3, -1], fl: [-0.13, 0, -0.24], fr: [0.16, 0, 0.26], look: [-0.15, 0.15] });
+const RAKE = pose(STAND, { hip: [0, -0.14, -0.22], yaw: 0.35, twist: 0.55, lean: 0.48, r: [-0.12, 1.22, -0.62], rd: [-0.6, -0.5, -0.8], l: [-0.42, 1.05, 0], ld: [0, -1, -0.3], fl: [-0.14, 0, -0.1], fr: [0.14, 0, -0.38], look: [-0.25, 0] });
+const SPENT = pose(RAKE, { hip: [-0.02, -0.18, -0.24], twist: 0.8, lean: 0.62, r: [-0.4, 0.95, -0.38], rd: [-0.8, -0.8, 0] });
+/** Seconds into the swipe that the nails arrive. */
+const NAILS = 0.56;
+const clawing: Key[] = [{ t: 0, p: SLACK }, { t: 0.34, p: REAR }, { t: 0.46, p: REAR }, { t: NAILS, hard: true, p: RAKE }, { t: 0.68, hard: true, p: SPENT }, { t: 1.15, p: SLACK }];
 
 export function createPack(o: PackHost) {
   const { host, bubbles } = o;
@@ -68,6 +123,8 @@ export function createPack(o: PackHost) {
   let shift = 0;
   /** How many are after the player now. */
   let hunting = 0;
+  /** How many have the word to attack. */
+  let bold = 0;
   let mutter = 4;
   /** Nobody moves: the last talk at the ruins. */
   let spell = false;
@@ -115,19 +172,24 @@ export function createPack(o: PackHost) {
 
   function set(z: Turned, mode: Mode, last = Infinity) { z.mode = mode; z.c = 0; z.last = last; }
 
+  /** Nothing left of the last fight on it. */
+  function whole(z: Turned) { z.hp = KIND[z.kind].hp; z.hurt = 9; z.vx = z.vz = 0; z.doll = null; z.thrown = null; z.lay = null; z.bold = false; z.over = 0; }
+
   function place(z: Turned, q: P2) {
     const { t } = z;
     t.x = q.x;
     t.z = q.z;
     t.y = world.surface(q.x, q.z);
     t.indoors = false;
+    whole(z);
     set(z, 'roam');
     z.goal = null;
   }
 
   function turn(t: Townsman) {
     let z = byT.get(t);
-    if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0 }; byT.set(t, z); }
+    if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0, kind: kindOf(t), hp: 1, hurt: 9, cool: 0, bold: false, vx: 0, vz: 0, jolt: new Jolt(), doll: null, thrown: null, lay: null, puppet: null, clawed: false }; byT.set(t, z); }
+    whole(z);
     t.route = null;
     t.look = null;
     set(z, 'roam');
@@ -149,8 +211,9 @@ export function createPack(o: PackHost) {
 
   function letGo(z: Turned) {
     const { t } = z;
-    z.over = 0;
+    whole(z);
     if (t.avatar) {
+      t.avatar.act = null;
       t.avatar.haunted = 0;
       t.avatar.work = 'none';
       t.avatar.root.rotation.set(0, t.heading, 0);
@@ -189,6 +252,9 @@ export function createPack(o: PackHost) {
     return 0;
   }
 
+  /** Lets another have a turn. */
+  function rest(z: Turned, s: number) { z.cool = s; if (z.bold) { z.bold = false; bold--; } }
+
   function face(t: Townsman, at: P2, dt: number) {
     const h = Math.atan2(-(at.x - t.x), -(at.z - t.z));
     t.heading += Math.atan2(Math.sin(h - t.heading), Math.cos(h - t.heading)) * Math.min(1, dt * 9);
@@ -200,9 +266,20 @@ export function createPack(o: PackHost) {
     const d = Math.hypot(t.x - p.x, t.z - p.z);
     const level = Math.abs(t.y - p.y) < 1.1;
     z.c += dt;
+    z.hurt += dt;
+    z.cool = Math.max(0, z.cool - dt);
+    if (z.hurt > 7 && z.mode !== 'down' && z.mode !== 'rise') z.hp = KIND[z.kind].hp;
     let moved = 0;
+    if (Math.abs(z.vx) + Math.abs(z.vz) > 0.05) {
+      // carried back by the blow, feet scrabbling
+      const x = t.x + z.vx * dt, y = t.z + z.vz * dt;
+      if (ok(x, y, t.y)) { t.x = x; t.z = y; t.y = world.surface(x, y, t.y); moved = Math.hypot(z.vx, z.vz) * dt * 0.7; } else z.vx = z.vz = 0;
+      const k = Math.exp(-dt * 6);
+      z.vx *= k;
+      z.vz *= k;
+    }
     const sees = !o.hidden() && d < m.sense * noise && !inRing(p.x, p.z);
-    if (spell && z.mode !== 'down' && z.mode !== 'healing') set(z, 'still');
+    if (spell && z.mode !== 'down' && z.mode !== 'healing' && z.mode !== 'rise') set(z, 'still');
     switch (z.mode) {
       case 'turning':
         if (z.c > z.last) { set(z, 'roam'); audio.play('curse.shriek', t, { level: 0.6 }); }
@@ -213,16 +290,36 @@ export function createPack(o: PackHost) {
         if (z.goal) moved = step(z, z.goal, 0.75, dt);
         break;
       }
-      case 'chase':
+      case 'chase': {
         if (o.hidden() || inRing(p.x, p.z) || d > m.sense * 2.2) {
           // they stand moaning at the edge of the light for a while
+          z.bold = false;
           if (z.c > 3 || o.hidden()) { set(z, 'roam'); z.goal = null; } else if (d > 2.5) moved = step(z, p, m.speed * 0.6, dt);
           break;
         }
         z.c = 0;
-        if (d < FIGHT.lunge && level && !o.safe()) { set(z, 'windup', FIGHT.windup); audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.4, rate: 1.25 }); break; }
-        if (d > 0.9) moved = step(z, p, m.speed * (d < 6 ? 1.06 : 1), dt); else face(t, p, dt);
+        const v = m.speed * KIND[z.kind].speed;
+        // a few come on at once; the others close round and wait for an opening
+        if (!z.bold && d < 4.5 && z.cool <= 0 && !o.safe() && bold < m.bold) { z.bold = true; bold++; }
+        if (!z.bold) {
+          if (d > 3.3) moved = step(z, p, v * (d < 6 ? 0.8 : 1), dt);
+          else {
+            const a = Math.atan2(t.x - p.x, t.z - p.z) + (z.side || 1) * 0.5;
+            const w = 2.7 + Math.sin(z.groan) * 0.4;
+            moved = step(z, { x: p.x + Math.sin(a) * w, z: p.z + Math.cos(a) * w }, d < 2 ? 1.5 : 0.8, dt);
+            face(t, p, dt * 2);
+          }
+          break;
+        }
+        if (d < FIGHT.lunge && level && !o.safe()) {
+          const warn = KIND[z.kind].warn;
+          if (Math.random() < KIND[z.kind].claw) { z.clawed = false; set(z, 'claw', 1.15); } else set(z, 'windup', FIGHT.windup * warn);
+          audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.4, rate: z.kind === 'heavy' ? 0.9 : 1.25 });
+          break;
+        }
+        if (d > 0.9) moved = step(z, p, v * (d < 6 ? 1.06 : 1), dt); else face(t, p, dt);
         break;
+      }
       case 'windup':
         face(t, p, dt);
         if (z.c > z.last) set(z, 'lunge', 0.34);
@@ -231,7 +328,20 @@ export function createPack(o: PackHost) {
         if (d > 0.6) moved = step(z, p, 4.6, dt);
         if (Math.hypot(t.x - p.x, t.z - p.z) < FIGHT.grab && level && !o.safe()) { set(z, 'hold'); o.onHold(z); break; }
         // missed: it stumbles, and there is time to strike or run
-        if (z.c > z.last) set(z, 'still', 0.9);
+        if (z.c > z.last) { set(z, 'still', 0.9); rest(z, 1.5); z.jolt.push(4, 0, 0.8); }
+        break;
+      case 'claw':
+        if (z.c < 0.42) face(t, p, dt);
+        else if (z.c < NAILS + 0.05 && d > 0.75) moved = step(z, { x: t.x - Math.sin(t.heading), z: t.z - Math.cos(t.heading) }, 3.4, dt);
+        if (!z.clawed && z.c >= NAILS) {
+          z.clawed = true;
+          const a = Math.atan2(-(p.x - t.x), -(p.z - t.z)) - t.heading;
+          if (d < 1.45 && Math.cos(a) > 0.4 && level && !o.safe()) o.onClaw(z);
+        }
+        if (z.c > z.last) { set(z, 'chase'); rest(z, 1.2 + Math.random()); }
+        break;
+      case 'stagger':
+        if (z.c > z.last) { set(z, 'chase'); z.cool = Math.max(z.cool, 0.35); }
         break;
       case 'hold':
         face(t, p, dt);
@@ -242,22 +352,100 @@ export function createPack(o: PackHost) {
         if (!spell && z.c > z.last) set(z, 'chase');
         break;
       case 'down':
-        if (z.c > z.last && !spell) set(z, 'roam');
+        if (z.c > z.last - RISE && !spell) set(z, 'rise', RISE);
+        break;
+      case 'rise':
+        if (z.c > z.last) { whole(z); set(z, 'chase'); z.cool = 0.6; }
         break;
     }
     return moved;
   }
 
+  const hand = new THREE.Vector3();
+  const points = new THREE.Vector3();
+  /** The body of one of them, over the walk. */
+  function act(z: Turned, dt: number) {
+    const { t } = z;
+    const a = t.avatar!;
+    return (rig: Parameters<NonNullable<typeof a.act>>[0]) => {
+      const q = z.puppet?.rig.root === rig.root ? z.puppet : (z.puppet = new Puppet(rig));
+      if (z.thrown && !z.doll) { z.jolt.x = [0, 0, 0]; z.doll = new Ragdoll(rig, world, z.vx * 0.5, z.vz * 0.5, z.thrown); z.vx = z.vz = 0; }
+      if (z.doll && z.mode === 'down' || z.doll && z.mode === 'healing' && z.c < z.last - RISE) {
+        const doll = z.doll;
+        if (!doll.lies) doll.update(dt);
+        if (doll.thud) { o.onLand(doll.middle.x, t.y, doll.middle.z, doll.thud); doll.thud = 0; }
+        // the one that lies there is where the body is
+        const m = doll.middle;
+        if (ok(m.x, m.z, t.y)) { t.x = m.x; t.z = m.z; }
+        a.root.position.set(t.x, t.y, t.z);
+        doll.to(rig);
+        z.lay = null;
+        return;
+      }
+      const base = q.snap();
+      if (z.mode === 'rise' || (z.mode === 'healing' && z.doll)) {
+        const c = z.mode === 'rise' ? z.c : z.c - (z.last - RISE);
+        if (!z.doll) { q.set(at(rising, c)); q.blend(base, ease((c - 1.7) / (RISE - 1.7))); return; }
+        if (!z.lay) { a.root.updateMatrixWorld(true); z.doll.to(rig); z.lay = q.snap(); }
+        q.set(at(z.doll.faceUp ? sitting : rising, c));
+        q.blend(z.lay, 1 - ease(c / 0.6));
+        q.blend(base, ease((c - 1.7) / (RISE - 1.7)));
+        return;
+      }
+      const sway = Math.sin(z.groan * 2 + z.c * 1.7);
+      if (z.mode === 'claw') {
+        q.set(at(clawing, z.c));
+        q.blend(base, 1 - ease(Math.min(z.c / 0.15, (z.last - z.c) / 0.3)));
+      } else if (z.mode === 'windup' || z.mode === 'lunge' || z.mode === 'hold' || z.mode === 'chase') {
+        // hands go to the throat they are after
+        const d = Math.hypot(t.x - p.x, t.z - p.z);
+        const k = z.mode === 'chase' ? ease((5.5 - d) / 3) * (z.bold ? 1 : 0.55) : 1;
+        if (z.mode === 'windup') {
+          const w = ease(z.c / z.last);
+          q.trunk(0, -0.04 - 0.1 * w, 0.1 * w, sway * 0.05, 0.12 - 0.34 * w, 0, 0);
+          q.foot(0, -0.13, 0, -0.2);
+          q.foot(1, 0.14, 0, 0.24);
+          rig.head.rotation.set(-0.35 * w, 0, Math.sin(z.c * 37) * 0.1 * w);
+        } else if (z.mode === 'lunge') {
+          q.trunk(0, -0.12, -0.2, 0, 0.62, 0, 0);
+          q.foot(0, -0.12, 0, -0.42);
+          q.foot(1, 0.13, 0.1, 0.42);
+          rig.head.rotation.set(0.35, 0, 0);
+        } else if (z.mode === 'hold') {
+          const s = Math.sin(z.c * 9) * 0.05;
+          const bite = Math.max(0, Math.sin(z.c * 3.4));
+          q.trunk(s, -0.1, -0.05 - bite * 0.06, s, 0.34 + bite * 0.2, s * 2, s * 2);
+          q.foot(0, -0.15, 0, -0.26);
+          q.foot(1, 0.16, 0, 0.36);
+          rig.head.rotation.set(0.1 - bite * 0.45, s * 4, s * 3 + 0.2);
+        } else q.settle();
+        const reach = z.mode === 'windup' ? 0.3 + 0.12 * Math.sin(z.c * 8) : Math.min(0.62, d * 0.8);
+        for (const i of [0, 1] as const) {
+          const side = i ? 1 : -1;
+          const wave = z.mode === 'hold' ? 0 : Math.sin(z.c * (5 + i) + z.groan + i * 2) * 0.07;
+          hand.set(side * (z.mode === 'hold' ? 0.17 : 0.14 + 0.05 * z.side), (z.mode === 'windup' ? 1.5 : 1.38) + wave - i * 0.05, -reach - (z.mode === 'lunge' ? 0.15 : 0));
+          points.set(side * 0.2, z.mode === 'hold' ? -0.5 : 0.5, -1);
+          q.hand(i, hand, points, 0.8);
+        }
+        q.blend(base, 1 - k, z.mode === 'chase' ? 1 : 1 - ease(z.c / 0.12));
+      }
+      if (!z.jolt.still) z.jolt.apply(rig);
+    };
+  }
+
   function show(z: Turned, dt: number, moved: number) {
     const { t } = z;
     const a = t.avatar!;
-    const lying = z.mode === 'down' && (z.c < z.last - 0.9 || spell);
-    z.over += ((lying ? 1 : 0) - z.over) * Math.min(1, dt * (lying ? 9 : 3.5));
-    a.haunted = z.mode === 'turning' ? z.c / z.last : z.mode === 'healing' ? Math.max(0, 1 - z.c / z.last) : 1;
-    a.work = z.mode === 'turning' || z.mode === 'healing' ? 'bend' : z.mode === 'hold' || z.mode === 'windup' || z.mode === 'lunge' || z.mode === 'chase' ? 'reach' : 'lurch';
-    a.root.position.set(t.x, t.y + z.over * 0.12, t.z);
-    const shake = z.mode === 'turning' ? Math.sin(z.c * 41) * 0.05 * (z.c / z.last) : 0;
-    a.root.rotation.set(z.over * 1.5 - (z.mode === 'windup' ? -0.14 : 0), t.heading + shake, shake + Math.sin(z.c * 2.6 + z.groan) * 0.05 * (moved ? 1 : 0.3), 'YXZ');
+    const { mode } = z;
+    z.over = mode === 'down' ? 1 : 0;
+    z.jolt.update(dt);
+    a.haunted = mode === 'turning' ? z.c / z.last : mode === 'healing' ? Math.max(0, 1 - z.c / (z.last - 0.6)) : 1;
+    a.work = mode === 'turning' || (mode === 'healing' && !z.doll) ? 'bend' : mode === 'hold' || mode === 'windup' || mode === 'lunge' || mode === 'claw' ? 'reach' : 'lurch';
+    a.root.position.set(t.x, t.y, t.z);
+    const shake = mode === 'turning' ? Math.sin(z.c * 41) * 0.05 * (z.c / z.last) : 0;
+    const loose = z.doll ? 0 : 1;
+    a.root.rotation.set(0, t.heading + shake * loose, (shake + Math.sin(z.c * 2.6 + z.groan) * 0.05 * (moved ? 1 : 0.3)) * loose, 'YXZ');
+    a.act = act(z, dt);
     a.update(dt, moved, dt > 0 ? moved / dt : 0, false);
   }
 
@@ -268,7 +456,7 @@ export function createPack(o: PackHost) {
     const mine = list.filter((z) => z.t.village === here);
     const d = (z: Turned) => (z.t.indoors ? 1e4 : Math.hypot(z.t.x - p.x, z.t.z - p.z));
     if (mine.filter((z) => d(z) < 48).length >= menace(o.s()).pack) return;
-    const far = mine.filter((z) => d(z) > 55 && z.mode !== 'turning' && z.mode !== 'healing' && z.mode !== 'down').sort((a, b) => d(b) - d(a))[0];
+    const far = mine.filter((z) => d(z) > 55 && z.mode !== 'turning' && z.mode !== 'healing' && z.mode !== 'down' && z.mode !== 'rise').sort((a, b) => d(b) - d(a))[0];
     if (!far) return;
     const q = somewhere(here, 27, 44);
     if (!q) return;
@@ -279,6 +467,14 @@ export function createPack(o: PackHost) {
     place(far, q);
   }
 
+  const away = (z: Turned, power: number): Blow => { const d = Math.hypot(z.t.x - p.x, z.t.z - p.z) || 1; return { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power, y: 1.2 }; };
+  function throwDown(z: Turned, b: Blow) {
+    if (z.doll && (z.mode === 'down' || z.mode === 'healing')) { z.doll.kick(b); return; }
+    z.doll = null;
+    z.lay = null;
+    z.thrown = b;
+  }
+
   return {
     list,
     get night() { return night; },
@@ -287,7 +483,13 @@ export function createPack(o: PackHost) {
     /** The nearest one that is after the player, for the heartbeat. */
     danger() {
       let best = Infinity;
-      for (const z of list) if (!z.t.indoors && (z.mode === 'chase' || z.mode === 'windup' || z.mode === 'lunge')) best = Math.min(best, Math.hypot(z.t.x - p.x, z.t.z - p.z));
+      for (const z of list) if (!z.t.indoors && HUNTING.has(z.mode)) best = Math.min(best, Math.hypot(z.t.x - p.x, z.t.z - p.z));
+      return best;
+    },
+    /** Whoever is after the player and closest. */
+    nearest(): P2 | null {
+      let best: P2 | null = null, k = 9;
+      for (const z of list) if (!z.t.indoors && (HUNTING.has(z.mode) || z.mode === 'rise')) { const d = Math.hypot(z.t.x - p.x, z.t.z - p.z); if (d < k) { k = d; best = z.t; } }
       return best;
     },
     /** Every one this near hears it and comes. */
@@ -305,8 +507,8 @@ export function createPack(o: PackHost) {
       }
     },
     allies,
-    /** Back to themselves: it takes a moment, on their knees. */
-    heal(z: Turned) { set(z, 'healing', 1.8); face(z.t, p, 1); },
+    /** Back to themselves: it takes a moment, on the ground and then on their knees. */
+    heal(z: Turned, b?: Blow) { throwDown(z, b ?? away(z, 1.5)); rest(z, 0); set(z, 'healing', 3.4); },
     /** Someone already healed is taken again, where they stand. */
     retake(t: Townsman) { fallen.add(t); set(turn(t), 'turning', 1.6); },
     /** How many walk in this place tonight. */
@@ -314,14 +516,27 @@ export function createPack(o: PackHost) {
     /** Has one of them come round to within this many metres. */
     bring(z: Turned, from: number, to: number) { const q = somewhere(z.t.village, from, to); if (q) place(z, q); },
     find: (id: string) => list.find((z) => z.t.r.id === id) ?? null,
-    /** Knocked off its feet, away from the player. */
-    knock(z: Turned, seconds: number) {
-      set(z, 'down', seconds);
-      face(z.t, p, 1);
-      const a = Math.atan2(z.t.x - p.x, z.t.z - p.z);
-      const x = z.t.x + Math.sin(a) * 0.5;
-      const y = z.t.z + Math.cos(a) * 0.5;
-      if (ok(x, y, z.t.y)) { z.t.x = x; z.t.z = y; }
+    /** Knocked off its feet, away from the player unless the blow says otherwise. */
+    knock(z: Turned, seconds: number, b?: Blow) { throwDown(z, b ?? away(z, 4)); rest(z, 0); set(z, 'down', Math.max(seconds, RISE + 1)); },
+    /** Struck. True when it was enough to bring it down: the caller says for how long. */
+    strike(z: Turned, dmg: number, b: Blow) {
+      const was = z.hp;
+      z.hp -= dmg;
+      z.hurt = 0;
+      if (z.hp <= 0 || z.mode === 'rise') { z.hp = 0; return true; }
+      // in its own terms: which way it is bent, and turned
+      const s = Math.sin(z.t.heading), c = Math.cos(z.t.heading);
+      const ahead = -(b.x * s + b.z * c), right = b.x * c - b.z * s;
+      const k = b.power * (z.kind === 'heavy' ? 1.5 : 2.6);
+      z.jolt.push(ahead * k, right * k * 1.1, -right * k * 1.3);
+      const give = z.kind === 'heavy' ? 0.45 : 1;
+      z.vx = b.x * b.power * give;
+      z.vz = b.z * b.power * give;
+      // the big ones come on through a light blow, until they have had enough
+      if (z.kind === 'heavy' && was > 3 && dmg < 2) return false;
+      rest(z, 0.2);
+      if (z.mode !== 'hold' && z.mode !== 'turning') set(z, 'stagger', 0.5 + dmg * 0.12);
+      return false;
     },
     /** `on` is whether the curse has them now; `frozen` while someone is speaking. */
     update(dt: number, on: boolean, frozen: boolean, speed: number) {
@@ -332,6 +547,7 @@ export function createPack(o: PackHost) {
       shift -= dt;
       if (shift <= 0 && !frozen && !spell) { shift = 1.5; gather(host.camera); }
       const back: Turned[] = [];
+      bold = list.filter((z) => z.bold && !z.t.indoors).length;
       hunting = list.filter((z) => !z.t.indoors && HUNTING.has(z.mode)).length;
       for (const z of list) {
         const { t } = z;

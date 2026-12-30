@@ -2217,6 +2217,7 @@ export function createChapter(env: ChapterEnv) {
       if (paused || run.locked || beats.length || ui.routeOpen || ui.slipOpen || living.busy) return false;
       if (menuChoices) closeMenu();
       const t = look(x, y);
+      if (!t && run.click?.()) return true;
       t?.open();
       return !!t;
     },
@@ -2265,7 +2266,7 @@ export function createChapter(env: ChapterEnv) {
       return false;
     },
 
-    keyUp(code: string) { farm.keyUp(code); },
+    keyUp(code: string) { farm.keyUp(code); run.keyUp?.(code); },
 
     /** The farm walks or drives the body itself this frame: to a job, on the ox cart, behind the plough. */
     move(dt: number, input: { forward: number; strafe: number; run: boolean }) {
@@ -2312,6 +2313,7 @@ export function createChapter(env: ChapterEnv) {
     persist,
     get farm() { return farm; },
     get sway() { return run.sway ?? 0; },
+    view: (c: THREE.PerspectiveCamera) => run.view?.(c),
     /** Holds the clock, the mood and the player still. */
     pause(on: boolean) { paused = on; },
     devJump,

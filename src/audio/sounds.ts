@@ -587,10 +587,59 @@ function heart() {
   mix(out, struck(0.3, [{ f: 46, a: 0.8, d: 0.08 }, { f: 80, a: 0.25, d: 0.04 }], r, 0.4, 0.02), 0.2);
   return toPeak(out);
 }
+/** Wood on a clothed body: the knock of the stick over the thud of the flesh, and the cloth slapped. */
 function blow(v: number) {
   const r = rng(750 + v);
-  const a = struck(0.35, [{ f: 120 + v * 18, a: 1, d: 0.05 }, { f: 410, a: 0.35, d: 0.02 }], r, 0.6);
-  return toPeak(mix(a, hit(0.12, 0.02, 'low', 1500, 0.8, r), 0, 1.4));
+  const a = struck(0.4, [{ f: 78 + v * 9, a: 1, d: 0.06 }, { f: 143 + v * 14, a: 0.5, d: 0.035 }, { f: 520 + v * 70, a: 0.3, d: 0.014 }, { f: 1180 + v * 90, a: 0.12, d: 0.008 }], r, 0.8, 0.02);
+  mix(a, hit(0.14, 0.022, 'low', 1300, 0.8, r), 0, 1.5);
+  mix(a, hit(0.05, 0.006, 'band', 2600, 0.7, r), 0.001, 0.7);
+  return toPeak(shape(toPeak(a, 1), 2));
+}
+/** A blow with the whole body behind it. */
+function crack(v: number) {
+  const r = rng(770 + v);
+  const a = struck(0.7, [{ f: 54 + v * 6, a: 1.2, d: 0.11 }, { f: 118, a: 0.6, d: 0.05 }, { f: 410 + v * 60, a: 0.4, d: 0.02 }], r, 1, 0.03);
+  mix(a, hit(0.22, 0.035, 'low', 1000, 0.8, r), 0, 1.6);
+  for (let i = 0; i < 4; i++) mix(a, hit(0.03, 0.004, 'band', 1900 + r() * 1800, 1.2, r), 0.004 + i * 0.009 + r() * 0.005, 1 - i * 0.18);
+  return toPeak(reverb(shape(toPeak(a, 1), 2.4), 0.12));
+}
+/** A stick through the air. */
+function whoosh(v: number) {
+  const r = rng(780 + v);
+  const s = 0.3 + v * 0.05;
+  const a = noise(s, r);
+  const f = new Filter('band', 400, 1.4);
+  for (let i = 0; i < a.length; i++) {
+    const k = Math.sin(Math.PI * Math.min(1, i / a.length));
+    if (i % 32 === 0) f.set(300 + (900 + v * 160) * k * k, 1.4);
+    a[i] = f.run(a[i]) * k ** 3;
+  }
+  return toPeak(a);
+}
+/** A body meeting the ground: hips, then shoulder, then an arm. */
+function fallen(v: number) {
+  const r = rng(790 + v);
+  const a = seconds(0.75);
+  [0, 0.09 + r() * 0.05, 0.22 + r() * 0.08].forEach((at, i) => {
+    mix(a, struck(0.3, [{ f: 62 + i * 17, a: 1, d: 0.07 }, { f: 130 + i * 20, a: 0.3, d: 0.03 }], r, 0.6), at, 1 - i * 0.3);
+    mix(a, hit(0.2, 0.04, 'low', 700, 0.7, r), at, 1 - i * 0.25);
+  });
+  mix(a, hit(0.5, 0.12, 'band', 1500, 0.5, r), 0.02, 0.25);
+  return toPeak(a);
+}
+/** The wind knocked out of someone. */
+function hurt(v: number) {
+  const r = rng(800 + v);
+  const f = 150 + v * 14;
+  return toPeak(hoarse(0.34, (t) => f * (1.25 - 0.5 * t), (t) => Math.min(1, t * 16) * (1 - t) ** 1.6, [[560, 3, 1], [1080, 4, 0.5], [2400, 3, 0.2]], 0.45, r));
+}
+/** Nails through cloth. */
+function claw(v: number) {
+  const r = rng(810 + v);
+  const a = seconds(0.4);
+  for (let i = 0; i < 4; i++) mix(a, hit(0.16, 0.03, 'band', 1700 + i * 420, 1.6, r), i * 0.018, 0.8);
+  mix(a, struck(0.2, [{ f: 90, a: 1, d: 0.05 }], r, 0.5), 0.01, 0.9);
+  return toPeak(a);
 }
 /** Straw or a wick catching. */
 function flare() {
@@ -604,7 +653,7 @@ function flare() {
 const eng = (k: EngineKind): Record<string, Render> => ({ [`engine.${k}.slow`]: () => engine(k, false), [`engine.${k}.fast`]: () => engine(k, true) });
 
 export const RENDER: Record<string, Render> = {
-  'curse.groan': groan, 'curse.shriek': shriek, 'curse.laugh': laugh, 'curse.heart': heart, 'curse.hit': blow, 'curse.fire': flare,
+  'curse.groan': groan, 'curse.shriek': shriek, 'curse.laugh': laugh, 'curse.heart': heart, 'curse.hit': blow, 'curse.crack': crack, 'curse.whoosh': whoosh, 'curse.fall': fallen, 'curse.hurt': hurt, 'curse.claw': claw, 'curse.fire': flare,
   'bell.temple': (v) => toPeak(bronze([220, 185, 247][v % 3], 9, 1 + v)),
   'bell.small': (v) => toPeak(bronze([523, 587, 659][v % 3], 3.4, 9 + v, 0.2)),
   'bell.gong': kyeezee,

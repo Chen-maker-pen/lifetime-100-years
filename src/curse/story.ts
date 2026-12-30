@@ -59,7 +59,7 @@ export const CHAPTERS: T2[] = [
 ];
 
 export const FIND: Record<Find, { name: T2; use: T2; how: T2 }> = {
-  staff: { name: ['သစ်မာတုတ်', 'Ironwood staff'], use: ['ပိုရှည်၊ တစ်ချက်တည်း ၃ ယောက် လဲစေ', 'Longer reach, and knocks down three at a blow'], how: ['အနောက်ဘက်ကမ်းစပ် လမ်းဆုံးမှာ လှေသမားတွေ ထားခဲ့တယ်။ နေ့ခင်း ရှာပါ', 'Boatmen left one at the end of the west lane, by the river. Search by day'] },
+  staff: { name: ['သစ်မာတုတ်', 'Ironwood staff'], use: ['ပိုရှည်၊ ပိုပြင်း၊ လဲသွားရင် ပိုကြာကြာ လဲနေမယ်', 'Longer, harder, and they stay down longer'], how: ['အနောက်ဘက်ကမ်းစပ် လမ်းဆုံးမှာ လှေသမားတွေ ထားခဲ့တယ်။ နေ့ခင်း ရှာပါ', 'Boatmen left one at the end of the west lane, by the river. Search by day'] },
   sling: { name: ['လေးခွ', 'Slingshot'], use: ['R · အဝေးက ပစ်လှဲ', 'R: knocks one down from afar'], how: ['ကိုကျော်ဆီ သွားသင်ပါ (နေ့ခင်း)', 'Have Ko Kyaw teach you, by day'] },
   net: { name: ['ပိုက်ကွန်', 'Fishing net'], use: ['Q · အရှေ့က အုပ်လိုက် ဖမ်း', 'Q: pins everyone in front of you'], how: ['ရွာဟောင်းနား မြစ်ကမ်းမှာ လှန်းထားတယ်။ နေ့ခင်း ရှာပါ', 'Hung out to dry on the bank by the old village. Search by day'] },
   armour: { name: ['ဝါးချပ်ဝတ်', 'Bamboo armour'], use: ['ညတိုင်း ပထမဆုံး အဖမ်းခံရတာကို ကာပေး', 'Turns aside the first grab of every night'], how: ['ဝါး ၃ စည်း ခုတ်ပြီး ကိုထွန်းလင်းဆီ ယူသွားပါ', 'Cut three bundles of bamboo and take them to Ko Tun Lin'] },

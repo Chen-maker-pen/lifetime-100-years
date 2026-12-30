@@ -80,6 +80,9 @@ function pickModel(look: Look): ModelName {
   return identity(look) % 5 < 3 ? 'farmer' : 'man';
 }
 
+/** The joints a body is posed by, for whoever poses it from outside (src/curse/body.ts). Left is first. */
+export interface Rig { root: THREE.Group; body: THREE.Group; upper: THREE.Group; head: THREE.Group; arms: Arm[]; legs: Leg[]; }
+
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; phase: number; }
 interface Arm { shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group; side: number; }
 
@@ -255,6 +258,9 @@ export class Avatar {
   work: Work = 'none';
   /** Sitting at pedals: how far round they are, rad; null when there are none. */
   pedal: number | null = null;
+  /** Poses the joints after the walk and the work have, every frame it is set. */
+  act: ((rig: Rig, dt: number) => void) | null = null;
+  private acted = false;
   private workTime = 0;
   private bend = 0;
   private sit = 0;
@@ -490,7 +496,7 @@ export class Avatar {
         const e = new THREE.Sprite(EMBER);
         e.position.set(side * 0.031, 0.052, -0.135);
         e.scale.setScalar(0.12);
-        this.head.add(e);
+        this.joints.head.add(e);
         return e;
       });
     }
@@ -622,6 +628,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
    * Returns the indexes of feet that were planted.
    */
   update(dt: number, distance: number, speed: number, stairs: boolean) {
+    if (this.acted) this.straighten();
     const moving = speed > 0.15 && this.work !== 'sit';
     this.blend += ((moving ? 1 : 0) - this.blend) * Math.min(1, dt * 9);
     const stride = speed > 2.8 ? 0.92 : speed < 1.1 ? 0.55 : 0.68; // step length in metres
@@ -668,11 +675,22 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     this.body.rotation.x = -0.04 * this.blend * Math.min(1, speed / 2);
     this.pose(dt);
     this.alive(dt);
+    if (this.act) {
+      this.acted = true;
+      this.act({ root: this.root, body: this.body, upper: this.upper, head: this.head, arms: this.arms, legs: this.legs }, dt);
+    }
     if (this.retarget) {
       this.root.updateMatrixWorld(true);
       this.retarget.sync();
     }
     return planted;
+  }
+
+  /** Joints back to rest where the walk and the work do not set them themselves. */
+  private straighten() {
+    this.acted = false;
+    this.body.position.set(0, 0, 0);
+    for (const o of [this.body, this.upper, this.head, ...this.legs.flatMap((l) => [l.hip, l.knee, l.ankle]), ...this.arms.flatMap((a) => [a.shoulder, a.elbow, a.wrist])]) o.rotation.set(0, 0, 0);
   }
 
   /**
