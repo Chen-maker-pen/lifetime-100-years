@@ -1,6 +1,6 @@
 import type { TalkChoice, TalkLine } from '../open/people';
 import type { T2 } from '../living/missions';
-import { ARMED, BAMBOO, chapterOf, count, DOLLS, have, JARS, type CurseState, type Ending, type Find, type Item, type Step } from './rules';
+import { ARMED, BAMBOO, BLADE, chapterOf, count, DOLLS, have, JARS, type CurseState, type Ending, type Find, type Item, type Omen, type Role, type Step } from './rules';
 
 // The words of "The Cursed Village" (ကျိန်စာသင့်ရွာ), Burmese first, then English.
 //
@@ -32,6 +32,8 @@ export interface Talker {
   lesson(): void;
   /** How many of a place are themselves again, and how many live there. */
   tally(place: 'thazin' | 'mandalay'): [number, number];
+  /** The smith works on the player's weapon. False when there is not iron enough. */
+  forge(): boolean;
   /** The curse is broken, this way. */
   finish(e: Ending): void;
 }
@@ -74,6 +76,28 @@ export const ITEM: Record<Item, { name: T2; how: T2 }> = {
   lotus: { name: ['ကြာဖြူ', 'White lotus'], how: ['မန္တလေး ဦးပိန်တံတားက မသက်ထားဆီမှာ (နေ့ခင်း)', 'With Ma Thet Htar at U Bein Bridge in Mandalay, by day'] },
   beads: { name: ['ဆရာတော်ရဲ့ ပုတီး', 'The Sayadaw’s prayer beads'], how: ['ညဘက် ဦးဖိုးသာ ဆုပ်ကိုင်ထားတယ်။ ရိုက်လှဲပြီး ယူပါ', 'U Phoe Thar clutches them at night. Knock him down and take them'] },
 };
+
+/** What tonight will bring, said by day so it can be prepared for. */
+export const OMEN: Record<Omen['id'], { name: T2; how: T2 }> = {
+  first: { name: ['ပထမဆုံး တိုက်ပွဲ', 'The first assault'], how: ['လူနည်းနည်းပဲ တစ်ဖက်တည်းက လာမယ်', 'Only a few, and all from one side'] },
+  runners: { name: ['အမြန်ပြေးတဲ့ည', 'The night of runners'], how: ['အပေါက်တွေကို အရင်ဝင်မယ် · ထောင်ချောက်တွေ ဆင်ထားပါ', 'Fast ones make for the ways in. Lay snares there'] },
+  wind: { name: ['လေပြင်းတဲ့ည', 'The night of wind'], how: ['မီးတိုင်တွေ ခဏပဲ လောင်မယ် · ခြံစည်းရိုးကို အားကိုးပါ', 'Fires will not burn long. Trust to your fences'] },
+  giants: { name: ['ကိုယ်လုံးကြီးတွေရဲ့ည', 'The night of giants'], how: ['ခြံစည်းရိုးကို နှစ်ဆ ဖျက်မယ် · မီးတိုင်နဲ့ သံစည်းခြံ သုံးပါ', 'They break fences twice as fast. Use fire, and bind the fences with iron'] },
+  mist: { name: ['မြူဆိုင်းတဲ့ည', 'The night of mist'], how: ['ဝေးဝေးက မမြင်ရဘူး · ဘက်ပေါင်းစုံကို ကာထားပါ', 'You will not see them coming. Guard every side'] },
+  around: { name: ['ဝိုင်းရံတဲ့ည', 'The night they come from everywhere'], how: ['လေးဘက်လုံးက တစ်ပြိုင်နက် လာမယ်', 'All four sides at once'] },
+};
+
+/** What each of those who stand with the player can do. */
+export const HELP: Record<Role, T2> = {
+  fighter: ['ညဘက် ဘေးကနေ အတူတိုက်မယ်', 'fights beside you at night'],
+  smith: ['ညဘက် တူကြီးနဲ့ တိုက်မယ် · နေ့ဘက် သံနဲ့ လက်နက် မြှင့်ပေးမယ်', 'fights with a hammer at night, and by day makes your weapon stronger with iron'],
+  sling: ['လေးခွနဲ့ အဝေးက ပစ်ပေးမယ်', 'shoots from a distance with a slingshot'],
+  healer: ['မီးဝိုင်းနားမှာ အမောဖြေပေးမယ် · တစ်ညတစ်ခါ မင်းကို ကယ်မယ်', 'gives your breath back near the lamps, and once a night pulls you free'],
+  builder: ['ခြံစည်းရိုး ပျက်ရင် ညတွင်းချင်း ပြင်ပေးမယ်', 'mends the fences while the fight goes on'],
+};
+export const JOINED: T2[] = [
+  ['ငါ မှတ်မိပြီ။ မင်း တစ်ညလုံး ဒီမီးကို ကာထားခဲ့တာ။ ငါလည်း ကူမယ်။', 'I remember now. You kept this light all night. Let me help.'],
+];
 
 /** What the turned mutter: they are living that night over again. */
 export const MUTTER: T2[] = [
@@ -150,7 +174,8 @@ function phoeMorning(c: Talker): TalkLine {
     [PHOE, '“ဖျားနာရောဂါနဲ့ ဆယ့်တစ်ယောက် သေတဲ့နှစ်က လူတွေက သူ့ကို စုန်းမလို့ စွပ်စွဲကြတယ်။ သူ ရွာက ထွက်သွားတယ်။ ဒါပဲ။”', '“The year the fever took eleven of us, people called her a witch. She left the village. That is all.”'],
     [YOU, 'သူ မင်းမျက်လုံးကို မကြည့်ဘူး။', 'He does not look you in the eye.'],
     [PHOE, '“ဒီည ပြန်ဖြစ်ဦးမှာပဲ။ မီးတုတ်တစ်ချောင်းနဲ့ မလောက်ဘူး။ နေ့ခင်းမှာ ငါတို့ လူကောင်းတွေ။ လက်နက်ရှာ၊ အကာအကွယ်ရှာ။ ရွာထဲကလူတွေ ကူပေးလိမ့်မယ်။”', '“It will happen again tonight, and a torch is not enough. By day we are ourselves. Find weapons, find something to protect you. People here will help.”'],
-  ], () => c.go('arms'));
+    [PHOE, '“စေတီပတ်လည်မှာ ခြံစည်းရိုး ကာထား။ ဝါးက အရှေ့တန်း လမ်းဆုံးတွေမှာ ရှိတယ်။ ညကျရင် မောင်းကို ထုလိုက်၊ သူတို့ မီးဆီ လာလိမ့်မယ်။ မိုးလင်းအထိ မီးကို ကာနိုင်ရင် တစ်ယောက်ယောက် နိုးလာလိမ့်မယ်။”', '“And put a stockade round the pagoda. There is bamboo where the lanes end, on the east side. At night strike the gong and they will come to the light. Keep it burning to the end, and one of us will wake.”'],
+  ], () => { c.toast(['နေ့ဘက် စေတီနားမှာ E နဲ့ ဆောက်ပါ · ဝါး ၆ စည်း ရှိပြီ', 'By day, press E near the pagoda to build. You have 6 bundles of bamboo'], true); c.go('arms'); });
 }
 
 /** Once armed: where the Sayadaw went. */
@@ -257,6 +282,14 @@ export function talk(c: Talker, id: string): TalkChoice[] {
       return tell([[who, '“ငါ့ယောက်ျား တောင်တက်တုန်းက စီးတာ။ ခြေချော်မှာ မပူနဲ့တော့။”', '“My husband wore these on the mountain. You won’t slip in them.”']], () => c.gain('sandals'));
     });
   }
+  if (id === 'tz9' && s.healed.includes('tz9') && !s.end) {
+    const who = 'ဦးဘိုသက် · U Bo Thet';
+    const need = BLADE[s.blade];
+    if (need === undefined) add('“လက်နက်က ဘယ်လိုလဲ။”', '“How is my weapon?”', () => tell([[who, '“ဒီထက် မကောင်းတော့ဘူး။ ငါ့လက်ရာထဲမှာ အကောင်းဆုံးပဲ။”', '“It won’t get any better. That’s the best work I’ve ever done.”']], () => {}));
+    else add(`လက်နက်ကို မြှင့်မယ် · သံ ${s.stock.iron}/${need}`, `Strengthen my weapon · iron ${s.stock.iron}/${need}`, () => (c.forge()
+      ? tell([[who, 'မီးပွားတွေ လွင့်နေတယ်။ “သံကွင်းစွပ်ပေးလိုက်ပြီ။ ရိုက်ချက် ပိုပြင်းသွားလိမ့်မယ်။”', 'Sparks fly. “I’ve shod it with iron. It will hit harder now.”']], () => {})
+      : tell([[who, `“သံ ${need} ပိဿာ လိုတယ်။ စေတီကို ညဘက် ကာနိုင်ရင် သူတို့ ချန်ထားခဲ့တာတွေ ရလိမ့်မယ်။”`, `“I need ${need} of iron. Hold the pagoda through a night and you’ll find what they leave behind.”`]], () => {})));
+  }
   if (id === 'kyaw' && after && !s.finds.sling) add('“လေးခွ ပစ်နည်း သင်ပေးပါ။”', '“Teach me to shoot a slingshot.”', () => tell([['ကိုကျော် · Ko Kyaw', '“ရတယ်။ သရက်သီး သုံးလုံး ထိအောင်ပစ်ပြ။ ထိရင် လေးခွက မင်းအတွက်။”', '“All right. Hit three mangoes for me, and the slingshot is yours.”']], () => c.lesson()));
   if (id === 'tun' && after && !s.finds.armour) add('“ဝါးချပ်ဝတ် လုပ်ပေးနိုင်မလား။”', '“Could you make me bamboo armour?”', () => (count(s.bamboo) < BAMBOO
     ? tell([['ကိုထွန်းလင်း · Ko Tun Lin', `“လုပ်တတ်တာပေါ့။ ဝါး ${BAMBOO} စည်း လိုတယ်။ အရှေ့တန်း လမ်းဆုံးတွေမှာ ပေါက်တယ်။” (${count(s.bamboo)}/${BAMBOO})`, `“I know how. I need ${BAMBOO} bundles of bamboo. It grows where the lanes end, on the east side.” (${count(s.bamboo)}/${BAMBOO})`]], () => { s.follow = 'armour'; c.keep(); })
@@ -361,6 +394,10 @@ export function goal(c: Pick<Talker, 's' | 'tally'>, night: boolean): T2 {
     case 'arms': case 'rescue': {
       const f = look();
       const n: T2 = s.step === 'arms' ? [`လက်နက် ${have(s.finds)}/${ARMED}`, `Armed ${have(s.finds)}/${ARMED}`] : [`ပစ္စည်း ${have(s.items)}/4`, `Gathered ${have(s.items)}/4`];
+      // the first held night is part of getting ready
+      if (s.step === 'arms' && !s.heldNights && (night || have(s.finds) >= ARMED)) return night
+        ? ['စေတီက မောင်းကို ထုပြီး မီးဝိုင်းကို ကာကွယ်ပါ', 'Strike the gong at the pagoda and defend the lamps']
+        : [`စေတီပတ်လည်မှာ ခံတပ်ဆောက်ပါ · ဝါး ${s.stock.bamboo} စည်း · ညကျရင် မောင်းထုပါ`, `Build defences round the pagoda · ${s.stock.bamboo} bamboo · Strike the gong after dark`];
       if (!f && s.step === 'rescue' && have(s.items) === 4) return ['မီးလောင်အိမ်က ဆရာတော်ကို သွားကယ်ပါ', 'Go and free the Sayadaw at the burnt house'];
       if (!f) return night ? [`${n[0]} · မိုးလင်းအောင် နားပါ`, `${n[1]} · Rest until daylight`] : [`${n[0]} · ညကျမှ ဆက်လုပ်ရမယ်`, `${n[1]} · The rest must wait for night`];
       return [`${n[0]} · ${about(f).name[0]} — ${about(f).how[0]}`, `${n[1]} · ${about(f).name[1]}: ${about(f).how[1]}`];

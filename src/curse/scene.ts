@@ -315,6 +315,7 @@ export function createScene(host: MoodHost) {
   witch.root.add(mist);
 
   let hover = 0.22;
+  let snuffed = false;
   const near = <T extends { at: THREE.Vector3 }>(list: T[], open: (q: T, i: number) => boolean) => {
     let best: T | null = null;
     let d = Infinity;
@@ -329,9 +330,9 @@ export function createScene(host: MoodHost) {
   return {
     /** Two points along what the player swings. */
     stick: { a: () => stickAt(0.3), b: () => stickAt(staff.visible ? 1 : 0.72) },
-    halo, tongues, lick, hut: hut.position, witch, dolls, jars, town, bamboo, monk,
+    halo, tongues, lick, map, hut: hut.position, witch, dolls, jars, town, bamboo, monk,
     staffAt: staffLies.at, netAt: netHangs.at,
-    bambooAt: (s: CurseState) => spots(bamboo, (i) => !(s.bamboo & 1 << i)),
+    bambooAt: (s: CurseState) => spots(bamboo, (i) => !(s.cuts & 1 << i)),
     /** Where the Sayadaw is, once he has been found. */
     monkAt: (s: CurseState) => (s.step === 'hut' || s.step === 'rescue' ? bound : s.step === 'final' ? null : chapterOf(s.step) >= 4 ? seat : null),
     /** A ring of light running out over the ground. */
@@ -348,13 +349,15 @@ export function createScene(host: MoodHost) {
     dollAt: (s: CurseState) => spots(dolls, (i) => !(s.dolls & 1 << i)),
     jarAt: (s: CurseState) => spots(jars, (i) => !(s.jars & 1 << i)),
     /** The lamp-lit places that hold now: Thazin's only once every lamp there burns. */
-    rings: (s: CurseState): Ring[] => (all(s.lamps, LAMPS) ? [{ ...GREEN, r: THAZIN_R }, ...others] : others),
+    rings: (s: CurseState): Ring[] => (all(s.lamps, LAMPS) && !snuffed ? [{ ...GREEN, r: THAZIN_R }, ...others] : others),
+    /** The lamps round the pagoda are out until morning. */
+    snuff(v: boolean) { snuffed = v; },
     burn(i: number) { dolls[i].burn = 3; },
     /** Where the witch stands and how far off the ground, or nowhere. */
     haunt(at: P2 | null, up = 0.22) { witch.root.visible = !!at; if (at) { witch.root.position.set(at.x, surface(at), at.z); hover = up; } },
     update(dt: number, time: number, s: CurseState, night: boolean, torchLit: boolean, light3: number) {
       const flicker = 1 + Math.sin(time * 11) * 0.06 + Math.sin(time * 27.3) * 0.05;
-      quarters.forEach((q, i) => { for (const o of q.ring?.lit ?? []) o.visible = !!(s.lamps & 1 << i) && (night || s.step === 'lamps'); });
+      quarters.forEach((q, i) => { for (const o of q.ring?.lit ?? []) o.visible = !!(s.lamps & 1 << i) && !snuffed && (night || s.step === 'lamps'); });
       for (const r of otherRings) {
         const close = Math.hypot(r.r.x - p.x, r.r.z - p.z) < 140;
         if (close && night && !r.made) r.made = lampRing(r.r, r.r.r);
@@ -378,7 +381,7 @@ export function createScene(host: MoodHost) {
       const seeking = chapterOf(s.step) >= 2 && !s.end;
       staffLies.g.visible = seeking && !s.finds.staff;
       netHangs.g.visible = seeking && !s.finds.net;
-      bamboo.forEach((b, i) => { b.g.visible = i < BAMBOO && seeking && !s.finds.armour && !(s.bamboo & 1 << i); });
+      bamboo.forEach((b, i) => { b.g.visible = i < BAMBOO && seeking && !(s.cuts & 1 << i); });
       for (const c of [staffLies, netHangs, ...bamboo]) { c.spark.visible = !night; c.spark.scale.setScalar(0.8 + Math.sin(time * 3) * 0.25); }
       staff.visible = night && !!s.finds.staff && torchLit;
       club.visible = night && !s.finds.staff && torchLit;
