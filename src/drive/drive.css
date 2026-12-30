@@ -3,6 +3,9 @@
   display: flex; align-items: stretch; gap: 8px; pointer-events: auto; user-select: none;
 }
 #drive[hidden] { display: none; }
+/* behind the wheel the car has dials of its own: keep clear of them */
+#drive.aside { left: auto; right: 16px; transform: none; }
+#drive.aside .speed { display: none; }
 #drive .speed {
   min-width: 92px; padding: 6px 14px; border-radius: 12px; text-align: center;
   background: #14211acc; border: 1px solid #ffffff2e; color: #fff6dc;

@@ -38,8 +38,10 @@ export class DriveHud {
     if (bar) new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
   }
 
-  show(speed: number | null, radio = false) {
+  /** `aside` from behind the wheel, clear of the dials. */
+  show(speed: number | null, radio = false, aside = false) {
     this.el.hidden = speed === null;
+    this.el.classList.toggle('aside', aside);
     if (speed === null) return;
     if (this.radio) this.radio.hidden = !radio;
     const k = Math.round(Math.abs(speed) * 3.6);

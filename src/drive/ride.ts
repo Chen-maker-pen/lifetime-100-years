@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Trishaw } from '../trip/vehicles';
 import { poolGeometry, poolMaterial } from './fleet';
 import type { Body, RideKind } from './handling';
-import { MOTO, modelOf, PAINT, TRIM, wheelGeometry } from './models';
+import { Cabin, GLASS, LINING } from './cabin';
+import { lensGeometry, MOTO, modelOf, PAINT, TRIM, wheelGeometry } from './models';
 
 // A vehicle the player can take: the same model as the traffic's, with
 // wheels that turn and steer, working lamps, and a cabin to look out from.
@@ -16,26 +17,28 @@ export class Ride {
   pitch = 0;
   roll = 0;
   lean = 0;
+  /** Nose down under braking, up under power. */
+  dive = 0;
   /** How far the pedals have gone round. */
   crank = 0;
   private rolled = 0;
   private wheels: { o: THREE.Object3D; r: number; steers: boolean }[] = [];
   private trishaw: Trishaw | null = null;
-  private heads: THREE.MeshBasicMaterial;
-  private tails: THREE.MeshBasicMaterial;
+  private heads: THREE.MeshBasicMaterial | THREE.MeshPhysicalMaterial;
+  private tails: THREE.MeshBasicMaterial | THREE.MeshPhysicalMaterial;
   private pool: THREE.Mesh;
-  private ring: THREE.Object3D | null = null;
-  private cabin = new THREE.Group();
+  private cabin: Cabin | null = null;
 
   constructor(readonly id: string, readonly kind: RideKind, readonly color: string, readonly name: [string, string], public owned: boolean, x: number, z: number, h: number) {
-    this.body = { x, z, h, v: 0, slide: 0, steer: 0, gear: 1, rpm: 0 };
+    this.body = { x, z, h, v: 0, slide: 0, steer: 0, gear: 1, rpm: 0, drift: 0, held: 0, boost: 0 };
     this.root.rotation.order = 'YXZ';
     const m = modelOf(kind);
     if (kind === 'trishaw') {
       this.trishaw = new Trishaw(color);
       this.root.add(this.trishaw.root);
     } else {
-      const paint = PAINT.clone();
+      // lacquer over the colour, so that the sky lies along the car's flanks
+      const paint = kind === 'car' ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06 }) : PAINT.clone();
       paint.color.set(color);
       for (const [g, mat] of [[m.paint, paint], [m.trim, TRIM]] as const) {
         const o = new THREE.Mesh(g, mat);
@@ -54,11 +57,11 @@ export class Ride {
         this.wheels.push({ o, r: w.r, steers: w.steers });
       }
     }
-    const lens = new THREE.SphereGeometry(0.5, 12, 8).scale(m.lens[0], m.lens[1], 0.06);
-    this.heads = new THREE.MeshBasicMaterial();
-    this.tails = new THREE.MeshBasicMaterial();
-    for (const [list, mat] of [[m.head, this.heads], [m.tail, this.tails]] as const) for (const at of list) {
-      const o = new THREE.Mesh(lens, mat);
+    const lamp = (color: string, emissive: string) => (kind === 'car' ? new THREE.MeshPhysicalMaterial({ color, emissive, roughness: 0.25, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshBasicMaterial());
+    this.heads = lamp('#76828a', '#fff0cc');
+    this.tails = lamp('#9a120c', '#ff2414');
+    for (const [list, size, mat] of [[m.head, m.lens, this.heads], [m.tail, m.tailLens ?? m.lens, this.tails]] as const) for (const at of list) {
+      const o = new THREE.Mesh(lensGeometry(kind !== 'car').scale(size[0], size[1], kind === 'car' ? 0.12 : 0.06), mat);
       o.position.set(at.x, at.y, at.z);
       this.root.add(o);
     }
@@ -68,49 +71,30 @@ export class Ride {
     this.pool.renderOrder = 3;
     this.pool.visible = false;
     this.root.add(this.pool);
-    if (kind === 'car') this.furnish();
+    if (kind === 'car') {
+      const glass = new THREE.Mesh(m.glass!, GLASS);
+      glass.renderOrder = 2;
+      this.root.add(glass, new THREE.Mesh(m.lining!, LINING));
+      this.cabin = new Cabin();
+      this.root.add(this.cabin.root);
+    }
     this.lamps(0, false, false);
   }
 
-  /** Dashboard, wheel, pillars and roof lining, seen only from the driver's seat (right-hand drive, as most cars in Myanmar are). */
-  private furnish() {
-    const dark = new THREE.MeshStandardMaterial({ color: '#25272a', roughness: 0.85, side: THREE.DoubleSide });
-    const grey = new THREE.MeshStandardMaterial({ color: '#8a8780', roughness: 0.95, side: THREE.DoubleSide });
-    const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-      o.position.set(x, y, z);
-      o.rotation.set(rx, ry, rz);
-      this.cabin.add(o);
-      return o;
-    };
-    box(dark, 1.42, 0.22, 0.44, 0, 0.93, -0.74, 0.08);
-    box(dark, 0.36, 0.09, 0.2, 0.36, 1.06, -0.66, 0.2);
-    box(dark, 1.56, 0.02, 2.5, 0, 0.99, 0.72);
-    box(grey, 1.3, 0.02, 1.9, 0, 1.49, 0.72);
-    for (const s of [-1, 1]) {
-      box(dark, 0.045, 0.045, 0.8, s * 0.69, 1.22, -0.76, 0.66, s * 0.1);
-      box(dark, 0.05, 0.12, 2.2, s * 0.8, 0.96, 0.5);
-      for (const z of [0.12, 1.0]) box(dark, 0.05, 0.5, 0.08, s * 0.74, 1.22, z, 0, 0, s * 0.2);
-    }
-    box(dark, 0.19, 0.05, 0.02, 0, 1.39, -0.36);
-    const ring = new THREE.Group();
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.016, 8, 28), dark);
-    ring.add(rim, new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.02), dark), new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12).rotateX(Math.PI / 2), dark));
-    const hold = new THREE.Group();
-    hold.position.set(0.36, 1.03, -0.42);
-    hold.rotation.x = -0.45;
-    hold.add(ring);
-    this.ring = ring;
-    this.cabin.add(hold);
-    this.cabin.visible = false;
-    this.root.add(this.cabin);
-  }
+  /** From the driver's seat the driver's own body is left out, and the arms come into view. */
+  inside(on: boolean) { this.cabin?.inside(on); }
 
-  inside(on: boolean) { this.cabin.visible = on && this.kind === 'car'; }
+  /** What moves by itself while it is driven: needles, wipers, the garland on the mirror. `light` is 1 by day and 0 at night. */
+  live(dt: number, o: { wet: number; light: number; driven: boolean; hired?: boolean }) { this.cabin?.live(dt, this.body, o); }
 
   lamps(level: number, on: boolean, braking: boolean) {
-    this.heads.color.set('#fff3d2').multiplyScalar(on ? 0.8 + level * 3 : 0.7);
-    this.tails.color.set('#c81a10').multiplyScalar(braking ? 2.6 : on ? 0.45 + level * 0.8 : 0.4);
+    if (this.heads instanceof THREE.MeshPhysicalMaterial && this.tails instanceof THREE.MeshPhysicalMaterial) {
+      this.heads.emissiveIntensity = on ? 0.12 + level * 3 : 0;
+      this.tails.emissiveIntensity = braking ? 2.6 : on ? level * 0.8 : 0;
+    } else {
+      this.heads.color.set('#fff3d2').multiplyScalar(on ? 0.8 + level * 3 : 0.7);
+      this.tails.color.set('#c81a10').multiplyScalar(braking ? 2.6 : on ? 0.45 + level * 0.8 : 0.4);
+    }
     this.pool.visible = on && level > 0.05 && this.kind !== 'trishaw';
     if (this.pool.visible) pool!.m.opacity = level * 0.75;
   }
@@ -119,16 +103,17 @@ export class Ride {
   pose(moved: number) {
     const b = this.body;
     this.root.position.set(b.x, this.y, b.z);
-    this.root.rotation.set(this.pitch, b.h, this.roll + this.lean);
+    this.root.rotation.set(this.pitch + this.dive, b.h, this.roll + this.lean);
+    // in a drift the front wheels point where it is going, not where the nose is
+    const counter = b.drift > 0.05 ? Math.atan2(b.slide, Math.max(4, b.v)) * Math.min(1, b.drift * 1.6) : 0;
     this.rolled += moved;
     this.crank += moved / 0.95;
     this.trishaw?.update(moved);
-    for (const w of this.wheels) w.o.rotation.set(-this.rolled / w.r, w.steers ? b.steer * (this.kind === 'moto' ? 0.4 : 1) : 0, 0);
-    if (this.ring) this.ring.rotation.z = b.steer * 5;
+    for (const w of this.wheels) w.o.rotation.set(-this.rolled / w.r, w.steers ? (b.steer - counter) * (this.kind === 'moto' ? 0.4 : 1) : 0, 0);
   }
 
   /** Where the rider's body goes, in the vehicle's own space. */
   readonly saddle = () => (this.kind === 'moto' ? new THREE.Vector3(0, MOTO.seat - 0.06, MOTO.seatZ + 0.02) : new THREE.Vector3(0, 0.83, 0.15));
   /** The driver's eyes. */
-  readonly eye = () => (this.kind === 'car' ? new THREE.Vector3(0.36, 1.27, 0.2) : this.kind === 'moto' ? new THREE.Vector3(0, 1.5, 0.02) : new THREE.Vector3(0, 1.62, 0.05));
+  readonly eye = () => (this.kind === 'car' ? new THREE.Vector3(0.36, 1.25, 0.16) : this.kind === 'moto' ? new THREE.Vector3(0, 1.5, 0.02) : new THREE.Vector3(0, 1.62, 0.05));
 }

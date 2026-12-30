@@ -100,8 +100,54 @@ export class TripUI {
     this.rideEl.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => { this.onRide(b.dataset.b!); b.blur(); }));
   }
 
+  private purse: number | null = null;
+  private shownKyat = 0;
+  private counting: { from: number; at: number } | null = null;
+  /** Milliseconds the count holds back for notes that are still in the air. */
+  wait = 0;
+
+  /** Notes and coins from a point on the screen into the purse, with a clink for each. */
+  fly(from: { x: number; y: number }, clink: (n: number) => void) {
+    const pill = this.kyatEl.closest<HTMLElement>('.pill')!;
+    const to = pill.getBoundingClientRect();
+    const x1 = to.left + 20;
+    const y1 = to.top + to.height / 2;
+    this.wait = 750;
+    for (let i = 0; i < 12; i++) {
+      const e = document.createElement('i');
+      e.className = i % 3 ? 'fly coin' : 'fly note';
+      document.body.append(e);
+      const x0 = from.x + (Math.random() - 0.5) * 60;
+      const y0 = from.y + (Math.random() - 0.5) * 30;
+      const xm = x0 + (Math.random() - 0.5) * 160;
+      const ym = y0 - 60 - Math.random() * 90;
+      const at = (x: number, y: number, turn: number, k: number) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${turn}deg) scale(${k})`;
+      const spin = (Math.random() - 0.5) * 500;
+      e.animate([
+        { transform: at(from.x, from.y, 0, 0.3), opacity: 0, easing: 'cubic-bezier(.2,.8,.4,1)' },
+        { transform: at(xm, ym, spin * 0.5, 1.15), opacity: 1, offset: 0.35, easing: 'cubic-bezier(.6,0,.8,.6)' },
+        { transform: at(x1, y1, spin, 0.55), opacity: 1 },
+      ], { duration: 850, delay: i * 65, fill: 'both' }).finished.then(() => {
+        clink(i);
+        pill.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], 160);
+      }).catch(() => {}).finally(() => e.remove());
+    }
+  }
+
   top(k: number, minutes: number, years: number) {
-    this.kyatEl.textContent = kyat(k);
+    if (k !== this.purse) {
+      // money coming in counts up as it lands in the purse; money spent is simply gone
+      if (this.purse !== null && k > this.purse) this.counting = { from: this.shownKyat, at: performance.now() };
+      else { this.counting = null; this.shownKyat = k; }
+      this.purse = k;
+    }
+    if (this.counting) {
+      const q = (performance.now() - this.counting.at - this.wait) / 900;
+      this.shownKyat = this.counting.from + (k - this.counting.from) * Math.max(0, Math.min(1, q));
+      if (q >= 1) { this.counting = null; this.wait = 0; }
+    }
+    const sum = kyat(this.shownKyat);
+    if (this.kyatEl.textContent !== sum) this.kyatEl.textContent = sum;
     this.clockEl.textContent = clock(minutes);
     const text = `${years.toFixed(4)} နှစ်`;
     if (this.walletEl.textContent !== text) this.walletEl.textContent = text;

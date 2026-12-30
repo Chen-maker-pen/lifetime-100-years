@@ -126,7 +126,7 @@ export function createRoam(host: RoamHost) {
   const { scene, world, me, p } = host;
 
   // ----- Villagers
-  const folk = new Townsfolk(scene, (x, z) => world.surface(x, z, groundHeight(x, z)));
+  const folk = new Townsfolk(scene, (x, z) => world.surface(x, z, groundHeight(x, z)), (x, z) => world.walkable(x, z, world.surface(x, z, groundHeight(x, z))));
   const turn = (h: { x: number; z: number; r: number }) => ({ ...h, ...F(h.x, h.z), r: h.r + Math.PI });
   folk.add('thazin', RESIDENTS.thazin, {
     lanes: THAZIN_LANES.map((l) => l.map((q) => F(q.x, q.z))),

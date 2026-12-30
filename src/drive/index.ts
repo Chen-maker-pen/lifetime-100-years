@@ -9,6 +9,7 @@ import { DriveHud } from './hud';
 import { Ride } from './ride';
 import { buildRoads } from './roads';
 import { Traffic, type Horn, type Obstacle } from './traffic';
+import { Tyres } from './tyres';
 
 // Driving: the vehicles the player can take, the traffic round them, and what
 // happens when they meet. The rest of the game talks to it through
@@ -34,7 +35,7 @@ interface Parked { id: string; kind: RideKind; color: string; name: [string, str
 const KEY = keyFor('garage.solo');
 const NAMES: Record<RideKind, [string, string]> = { moto: ['ဆိုင်ကယ်', 'Motorbike'], trishaw: ['ဆိုက်ကား', 'Trishaw'], car: ['ကား', 'Car'] };
 /** A shared, well-used vehicle is slower than one's own. */
-const TIRED = 0.78;
+const TIRED = 0.9;
 
 /** Free to borrow from the first day: [id, kind, colour, about where, heading]. */
 const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
@@ -72,6 +73,7 @@ export function createDriving(host: DriveHost) {
   const fleet = new Fleet();
   scene.add(fleet.root);
   const hud = new DriveHud();
+  const tyres = new Tyres(scene);
   // the one real headlamp, the player's own; it only exists after dark, so it costs nothing by day
   const beam = new THREE.SpotLight('#ffe6b8', 0, 60, 0.5, 0.8, 1);
   beam.visible = false;
@@ -187,8 +189,9 @@ export function createDriving(host: DriveHost) {
   function mount(r: Ride) {
     now = last = r;
     const b = r.body;
-    b.v = b.slide = b.steer = 0;
+    b.v = b.slide = b.steer = b.drift = b.held = b.boost = 0;
     b.gear = 1;
+    r.dive = 0;
     r.lean = 0;
     p.vx = p.vz = 0;
     controls = IDLE;
@@ -200,7 +203,9 @@ export function createDriving(host: DriveHost) {
     const b = r.body;
     const s = SPECS[r.kind];
     now = null;
-    b.v = b.slide = 0;
+    b.v = b.slide = b.drift = b.held = b.boost = 0;
+    r.dive = 0;
+    r.live(0, { wet: 0, light: 1 - lamps, driven: false });
     me.work = 'none';
     me.pedal = null;
     r.inside(false);
@@ -247,7 +252,7 @@ export function createDriving(host: DriveHost) {
   function step(r: Ride, dt: number, others: Obstacle[]) {
     const b = r.body;
     const own = SPECS[r.kind];
-    const s = r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.85 };
+    const s = r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
     const from = { ...b };
     const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
     const free = (x: number, z: number, h: number) => fits(own, x, z, h, r.y) && !host.someone(x - Math.sin(h) * own.hl * 0.8, z - Math.cos(h) * own.hl * 0.8);
@@ -306,12 +311,20 @@ export function createDriving(host: DriveHost) {
     const moved = Math.hypot(b.x - from.x, b.z - from.z) * (b.v < 0 ? -1 : 1);
     tilt(r, own, Math.min(1, dt * 11));
     const yaw = Math.atan2(Math.sin(b.h - from.h), Math.cos(b.h - from.h)) / Math.max(dt, 1e-3);
-    const lean = own.leans ? (Math.abs(b.v) < 0.5 ? 0.05 : Math.max(-0.75, Math.min(0.75, b.v * yaw / 9.8))) : -Math.max(-0.05, Math.min(0.05, b.v * yaw * 0.006));
+    const lean = own.leans ? (Math.abs(b.v) < 0.5 ? 0.05 : Math.max(-0.75, Math.min(0.75, b.v * yaw / 9.8))) : -Math.max(-0.065, Math.min(0.065, b.v * yaw * 0.007));
     r.lean += (lean - r.lean) * Math.min(1, dt * 6);
-    if (crash > 2.5 && blast <= 0) { bump = Math.min(1, crash / 12); }
+    if (r.kind !== 'trishaw') r.dive += (Math.max(-0.02, Math.min(0.02, (b.v - from.v) / Math.max(dt, 1e-3) * 0.0022)) - r.dive) * Math.min(1, dt * 5);
+    tyres.roll(r, own, traffic.wet, onRoad(b.x, b.z));
+    if (crash > 2.5 && blast <= 0) { bump = Math.min(1, crash / 12); jolt = Math.max(jolt, bump); }
     r.pose(moved);
   }
   let bump = 0;
+  /** A shake of the view after a knock, dying away. */
+  let jolt = 0;
+  /** How dark it was last time: lamps are on at 1. */
+  let lamps = 0;
+  /** A passenger has taken the car: the sign on the roof is lit. */
+  let hired = false;
 
   const saddle = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
   const eye = new THREE.Vector3();
@@ -339,7 +352,7 @@ export function createDriving(host: DriveHost) {
     /** Parks a vehicle at another place, or as near to it as there is room. */
     move(r: Ride, x: number, z: number, h: number) {
       const at = place(r.kind, x, z, h);
-      Object.assign(r.body, at, { v: 0, slide: 0 });
+      Object.assign(r.body, at, { v: 0, slide: 0, drift: 0, held: 0, boost: 0 });
       r.y = world.surface(at.x, at.z);
       settle(r);
       save();
@@ -350,13 +363,26 @@ export function createDriving(host: DriveHost) {
     get state() {
       if (!now) return null;
       const b = now.body;
-      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, top: SPECS[now.kind].top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
+      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, drift: b.drift, boost: b.boost, top: SPECS[now.kind].top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
     },
     /** The nearest running engines in traffic. */
     engines(n = 3) {
       return traffic.drivers.map((d) => ({ id: d.id, kind: d.kind === 'sedan' ? 'car' as const : d.kind === 'pickup' ? 'truck' as const : d.kind, x: d.at.x, z: d.at.z, speed: d.v, d: Math.hypot(d.at.x - p.x, d.at.z - p.z) }))
         .filter((d) => d.kind !== 'trishaw').sort((a, b) => a.d - b.d).slice(0, n);
     },
+    /** What anyone in the way would be run into by, or null when it is too slow to knock a person down. */
+    get striker() {
+      if (!now) return null;
+      const b = now.body;
+      if (Math.abs(b.v) < (now.kind === 'trishaw' ? 4.4 : 3)) return null;
+      const s = SPECS[now.kind];
+      const n = Math.sin(b.h);
+      const c = Math.cos(b.h);
+      return { x: b.x, z: b.z, y: now.y, h: b.h, hl: s.hl, hw: s.hw, vx: -n * b.v + c * b.slide, vz: -c * b.v - n * b.slide };
+    },
+    get jolt() { return now ? jolt : 0; },
+    jar(k: number) { jolt = Math.max(jolt, k); },
+    set hired(v: boolean) { hired = v; },
     /** How hard the last knock was, 0..1, once. */
     knock() { const k = bump; bump = 0; return k; },
 
@@ -367,6 +393,9 @@ export function createDriving(host: DriveHost) {
       traffic.hour = sky.hour;
       traffic.wet = sky.wet;
       blast -= dt;
+      jolt *= Math.exp(-dt * 5);
+      lamps = sky.lamps;
+      tyres.update(dt);
       const list: Obstacle[] = [];
       for (const b of buses) if (b.visible) for (const k of [-3.6, -1.2, 1.2, 3.6]) list.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, r: 1.3 });
       for (const r of rides) if (r !== now && Math.hypot(r.body.x - p.x, r.body.z - p.z) < 300) list.push(...circles(r));
@@ -394,6 +423,7 @@ export function createDriving(host: DriveHost) {
       if (now) {
         now.lamps(sky.lamps, true, controls.handbrake || (controls.go < 0 && now.body.v > 0.3));
         now.inside(view === 'inside');
+        now.live(dt, { wet: sky.wet, light: 1 - sky.lamps, driven: true, hired });
         me.work = now.kind === 'car' ? 'none' : 'sit';
         me.pedal = now.kind === 'trishaw' ? now.crank : null;
       }
@@ -407,10 +437,16 @@ export function createDriving(host: DriveHost) {
         now.root.localToWorld(beam.target.position.set(0, 0.1, nose - 14));
       }
       far -= dt;
-      if (far <= 0) { far = 0.4; for (const r of rides) r.root.visible = r === now || Math.hypot(r.body.x - camera.x, r.body.z - camera.z) < 150; }
+      if (far <= 0) {
+        far = 0.4;
+        for (const r of rides) {
+          r.root.visible = r === now || Math.hypot(r.body.x - camera.x, r.body.z - camera.z) < 150;
+          if (r.root.visible && r !== now) r.live(0.4, { wet: 0, light: 1 - sky.lamps, driven: false });
+        }
+      }
       saveIn -= dt;
       if (saveIn <= 0) { saveIn = 10; if (now?.owned) save(); }
-      hud.show(now ? now.body.v : null, now?.kind === 'car');
+      hud.show(now ? now.body.v : null, now?.kind === 'car', now?.kind === 'car' && view === 'inside');
     },
 
     /** Something solid that a walker or cyclist would step into. */

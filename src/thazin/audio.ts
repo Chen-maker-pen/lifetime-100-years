@@ -150,6 +150,40 @@ export class Sound {
     this.tone(t + 0.5, 988, 988, 0.4, 0.05, 'sine');
   }
 
+  /** A till: the bell, the drawer, and a handful of coins into the purse. */
+  cash() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(t, 0.05, 'bandpass', 1800, 2, 0.22);
+    this.tone(t + 0.06, 2093, 2093, 0.55, 0.09, 'sine');
+    this.tone(t + 0.06, 3136, 3136, 0.45, 0.05, 'sine');
+    this.tone(t + 0.17, 2637, 2637, 0.9, 0.1, 'sine');
+    this.tone(t + 0.17, 3951, 3951, 0.6, 0.045, 'sine');
+    this.burst(t + 0.2, 0.12, 'lowpass', 520, 1, 0.2);
+  }
+
+  /** One coin dropping into the purse; each a little higher than the last. */
+  clink(n = 0) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const f = 1500 * 1.06 ** n;
+    this.tone(t, f, f, 0.16, 0.05, 'triangle');
+    this.tone(t, f * 2.76, f * 2.76, 0.1, 0.025, 'sine');
+    this.burst(t, 0.03, 'highpass', 4200, 0.8, 0.05);
+  }
+
+  /** A car door pushed to. */
+  door() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(t, 0.03, 'bandpass', 1500, 2, 0.1);
+    this.tone(t + 0.02, 130, 62, 0.16, 0.34, 'sine');
+    this.burst(t + 0.02, 0.09, 'lowpass', 620, 1, 0.3);
+  }
+
   /** A heavy timber knock: a post set into its hole, or a board laid. */
   thud(weight = 1) {
     const ctx = this.ctx;

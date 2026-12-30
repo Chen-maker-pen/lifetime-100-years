@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Avatar } from '../thazin/avatar';
 import type { P2 } from './homefield';
+import { fling, struck, tipped, tumble, type Striker, type Tumble } from '../living/tumble';
 import { LaneNet, ownGate, placeAt, planFor, type Place } from '../living/routines';
 import { facing, standAt, type Places, type Resident, type Standing, type Topic } from './residents';
 
@@ -27,6 +28,10 @@ export interface Townsman {
   indoors: boolean;
   /** Drops what they are doing to look at something, for this many seconds. */
   look: { x: number; z: number; t: number } | null;
+  /** Knocked off their feet. */
+  fall?: Tumble | null;
+  /** The place they have to walk back to after it. */
+  astray?: P2 | null;
 }
 
 interface Village { places: Places; net: LaneNet; }
@@ -45,7 +50,25 @@ export class Townsfolk {
   puppet = (_t: Townsman) => false;
   private villages = new Map<string, Village>();
 
-  constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number) {}
+  /** Someone who was run into has got up again. */
+  onHurt = (_t: Townsman) => {};
+
+  constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number, private walkable: (x: number, z: number) => boolean = () => true) {}
+
+  /** Everyone the vehicle has run into is thrown clear of it; returns how many. */
+  knock(c: Striker) {
+    let n = 0;
+    for (const t of this.all) {
+      if (t.fall || t.indoors || !t.avatar?.root.visible || this.puppet(t)) continue;
+      const to = struck(c, t);
+      if (!to) continue;
+      if (!t.stand.path && !t.route) t.astray ??= { x: t.x, z: t.z };
+      t.fall = fling(t, c.vx, c.vz, to.nx, to.nz);
+      t.look = null;
+      n++;
+    }
+    return n;
+  }
 
   add(village: string, list: Resident[], places: Places, fixed?: P2[]) {
     this.villages.set(village, { places, net: new LaneNet(fixed ? [] : places.lanes) });
@@ -103,6 +126,7 @@ export class Townsfolk {
         continue;
       }
       t.place = place;
+      t.astray = null;
       const to: Standing | null = call ? { ...call, sit: false, path: null } : place === 'called' ? null : standAt(place === 'in' ? ownGate(t.r) : place, v.places);
       if (!to) { t.indoors = true; continue; }
       const start = to.path ? this.nearestOn(to.path, t) : null;
@@ -156,15 +180,37 @@ export class Townsfolk {
     }
     for (const t of this.all) {
       if (!t.avatar?.root.visible || this.puppet(t)) continue;
+      if (t.fall) {
+        const on = tumble(t.fall, dt, { walkable: this.walkable }, t.y);
+        t.x = t.fall.x;
+        t.z = t.fall.z;
+        t.y = this.ground(t.x, t.z);
+        t.avatar.work = 'none';
+        t.avatar.root.position.set(t.x, t.y, t.z);
+        t.avatar.root.rotation.set(0, t.heading, 0);
+        if (on) tipped(t.fall, 1, t.avatar.root.position, t.avatar.root.quaternion);
+        else { t.fall = null; this.onHurt(t); }
+        t.avatar.update(dt, 0, 0, false);
+        continue;
+      }
       const d = Math.hypot(t.x - px, t.z - pz);
       let moved = 0;
       let want = t.stand.heading;
       const path = t.stand.path;
       const heed = d < 2.6 || this.talking === t;
       if (t.look && (t.look.t -= dt) <= 0) t.look = null;
-      const seated = t.stand.sit && !t.route;
+      const seated = t.stand.sit && !t.route && !t.astray;
       if (t.look && !seated) want = facing(t, t.look);
       else if (heed && !seated) want = facing(t, { x: px, z: pz });
+      else if (t.astray && !t.route && !path) {
+        const left = Math.hypot(t.astray.x - t.x, t.astray.z - t.z);
+        moved = Math.min(left, dt * 1.15);
+        if (left > 0.05) {
+          want = facing(t, t.astray);
+          t.x += (t.astray.x - t.x) / left * moved;
+          t.z += (t.astray.z - t.z) / left * moved;
+        } else t.astray = null;
+      }
       else if (t.route) {
         // on the way to the next place of the day
         const to = t.route[0];
@@ -223,7 +269,7 @@ export class Townsfolk {
 
   /** Blocks a walker from stepping through someone standing still. */
   blocked(x: number, z: number) {
-    return this.all.some((t) => !this.puppet(t) && !t.stand.path && !t.route && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
+    return this.all.some((t) => !this.puppet(t) && !t.fall && !t.stand.path && !t.route && t.avatar?.root.visible && Math.hypot(t.x - x, t.z - z) < 0.42);
   }
 }
 

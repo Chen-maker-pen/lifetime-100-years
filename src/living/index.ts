@@ -17,6 +17,7 @@ import { BARKS, MISSIONS, PASSING, shopTalk, stallHours, type Ctx, type Say, typ
 import { ALMS, backAt, marketTraders, planFor } from './routines';
 import { fresh, loadLiving, openHours, parcelPay, parcelTerms, PRICE, saveLiving, STALL, standing, trade, type LivingState } from './state';
 import { between, EMPTY_STALL, StreetPeople, stallAt, type Danger, type Ground, type Passer, type Still } from './streets';
+import type { Striker } from './tumble';
 
 // The living city: joins the street people, the villagers' talk, the stories,
 // parcel work and the things the player can buy to chapter 3's world.
@@ -30,7 +31,7 @@ export interface LivingHost {
   scene: THREE.Scene;
   camera: THREE.Camera;
   ground: Ground;
-  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null; puppet: (t: Townsman) => boolean };
+  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null; puppet: (t: Townsman) => boolean; onHurt: (t: Townsman) => void };
   p: { x: number; y: number; z: number; heading?: number };
   /** Free to take work and stories (not in the middle of the rice trip). */
   free(): boolean;
@@ -49,6 +50,10 @@ export interface LivingHost {
   persist(): void;
   toast(text: string, good?: boolean): void;
   coins(): void;
+  /** The till's bell, for a fare paid. */
+  cash?(): void;
+  /** Notes and coins from here into the purse on the screen. */
+  fly?(from: { x: number; y: number; z: number }): void;
   chime(): void;
   /** Opens a conversation. */
   say(line: TalkLine): void;
@@ -69,7 +74,7 @@ export interface LivingHost {
   radio(): void;
   /** A conversation or a menu is already open. */
   saying?(): boolean;
-  sound?(name: 'gold' | 'kick' | 'splash' | 'bell' | 'bigbell', at?: { x: number; y: number; z: number }): void;
+  sound?(name: 'gold' | 'kick' | 'splash' | 'bell' | 'bigbell' | 'door', at?: { x: number; y: number; z: number }): void;
 }
 
 export interface LivingChoice { my: string; en: string; ok: boolean; reason?: string; go?: () => void; }
@@ -140,6 +145,7 @@ export function createLiving(host: LivingHost) {
   const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   people.onBark = (who, why) => {
     if (why === 'bump') goodwill(-1);
+    if (why === 'hurt') goodwill(-2);
     if (barkRest > 0) return;
     barkRest = 1.2;
     bubbles.say(over(who), any(BARKS[why]));
@@ -164,9 +170,9 @@ export function createLiving(host: LivingHost) {
     host.toast(`−${ks(n)} · ${what[0]} · ${what[1]}`, true);
     return true;
   }
-  function earn(n: number, what: T2) {
+  function earn(n: number, what: T2, from?: { x: number; y: number; z: number }) {
     host.setMoney(host.money() + n);
-    host.coins();
+    if (from && host.fly) { host.fly(from); (host.cash ?? host.coins)(); } else host.coins();
     host.toast(`+${ks(n)} · ${what[0]} · ${what[1]}`, true);
   }
   /** The stories that can be played: no bike is sold until there is one to ride. */
@@ -216,6 +222,7 @@ export function createLiving(host: LivingHost) {
     shout: (at, text) => bubbles.say(at, text),
   });
   people.add(doing.stills);
+  folk.onHurt = (t) => { goodwill(-2); bubbles.say(() => ({ x: t.x, y: t.y + 1.85, z: t.z }), any(BARKS.hurt)); };
   const shops = createShops({
     scene, p, me: host.me, ctx, shops: host.shops, free: host.free, minutes: host.minutes, walkTo: host.walkTo, clear, surface: ground.surface, chime: host.chime, radio: host.radio,
     news: () => { const m = offers()[0]; return m ? m.teaser : null; },
@@ -628,6 +635,11 @@ export function createLiving(host: LivingHost) {
     /** Clears the streets of the unnamed, or lets them come back. */
     set deserted(v: boolean) { people.empty = v; },
     startle: (x: number, z: number) => people.startle(x, z),
+    /** The player's vehicle has run into someone: they are thrown clear. How many. */
+    knock: (c: Striker) => people.knock(c),
+    /** A passenger is aboard; and one has just got out. */
+    get hired() { return doing.hired; },
+    get alighting() { return doing.alighting; },
     endTalk() { people.talking = null; },
     /** `hand` is where a parcel is carried, null when it is out of sight; `vehicles` are other fast things on the road; `rain` is 0 to 1. */
     update(dt: number, time: number, hand: THREE.Object3D | null, vehicles: Danger[] = [], rain = 0) {
@@ -637,7 +649,7 @@ export function createLiving(host: LivingHost) {
       lastX = p.x;
       lastZ = p.z;
       barkRest -= dt;
-      people.update(dt, p.x, p.z, host.minutes(), [{ x: p.x, z: p.z, vx, vz, speed: Math.hypot(vx, vz) }, ...vehicles], rain);
+      people.update(dt, p.x, p.z, host.minutes(), [{ x: p.x, z: p.z, vx, vz, speed: Math.hypot(vx, vz), driven: !!host.vehicle?.() }, ...vehicles], rain);
       hails(dt);
       // a new life begins with a word about how things stand
       if (!told && host.free()) {

@@ -254,7 +254,7 @@ export function createChapter(env: ChapterEnv) {
   // Open world: villagers, bicycles and the country bus
   const roam = createRoam({ scene, world, me, p });
   /** Vehicles to drive, and the traffic (src/drive). */
-  const drive = createDriving({ scene, world, me, p, someone: (x, z) => roam.folk.blocked(x, z) });
+  const drive = createDriving({ scene, world, me, p, someone: (x, z) => !drive.striker && roam.folk.blocked(x, z) });
   const offVehicle = () => { roam.dismount(); drive.dismount(); };
   /** Free to go anywhere and take any ride. */
   const free = () => phase === 'roam' || phase === 'free';
@@ -302,7 +302,14 @@ export function createChapter(env: ChapterEnv) {
     rice: () => G.player.bag.rice ?? 0,
     takeRice(n) { G.player.bag.rice = (G.player.bag.rice ?? 0) - n; if (G.player.bag.rice <= 0) delete G.player.bag.rice; },
     saving: () => !G.frozen, persist: () => persist(),
-    toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), chime: () => sound.chime(),
+    toast: (text, good) => ui.toast(text, good), coins: () => sound.coins(), cash: () => sound.cash(),
+    fly(from) {
+      const at = tmp.set(from.x, from.y, from.z).project(camera);
+      // someone out of sight hands it in from the edge of the view
+      const seen = at.z < 1 && Math.abs(at.x) < 0.95 && Math.abs(at.y) < 0.9;
+      ui.fly(seen ? { x: (at.x + 1) / 2 * window.innerWidth, y: (1 - at.y) / 2 * window.innerHeight } : { x: window.innerWidth * 0.5, y: window.innerHeight * 0.7 }, (n) => sound.clink(n));
+    },
+    chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
     mended: () => !!G.village.familyFloor,
     vehicle: () => drive.state,
@@ -316,6 +323,7 @@ export function createChapter(env: ChapterEnv) {
       if (name === 'bigbell') audio.play('bell.temple', at ?? null, { range: 1500 });
       else if (name === 'bell') audio.play('bell.small', at ?? null);
       else if (name === 'gold') audio.play('bell.small', at ?? null, { level: 0.35, rate: 2.4 });
+      else if (name === 'door') sound.door();
       else sound.thud(name === 'kick' ? 0.35 : 0.2);
     },
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
@@ -1600,7 +1608,7 @@ export function createChapter(env: ChapterEnv) {
         startPlan(`${v.name[0]}ဆီ / To the ${v.name[1].toLowerCase()}`, [go(v.name[0], () => ({ x: v.body.x, z: v.body.z }), v.kind === 'car' ? 2.7 : 1.4, () => {
           drive.mount(v);
           if (v.kind === 'moto') audio.play('bike.start', { x: p.x, y: p.y + 0.5, z: p.z });
-          ui.toast('W သွား · S ဘရိတ် · A D ကွေ့ · Space လက်ဘရိတ် · H ဟွန်း · E ဆင်း — W go, S brake, A D steer, H horn, E get off', true);
+          ui.toast('W သွား · S ဘရိတ် · A D ကွေ့ · Shift အရှိန်တင် · ကွေ့ရင်း Space နှိပ် drift · E ဆင်း — W go, S brake, A D steer, Shift faster, Space in a turn to drift, E get off', true);
         })]);
       } }];
     },
@@ -2000,6 +2008,18 @@ export function createChapter(env: ChapterEnv) {
     const knock = drive.knock();
     if (knock > 0.35) audio.play('crash', { x: p.x, y: p.y + 0.5, z: p.z });
     else if (knock > 0) sound.thud(knock);
+    // whoever did not get out of the way is thrown clear; the vehicle hardly slows
+    drive.hired = living.hired;
+    const c = drive.striker;
+    if (c && phase !== 'end') {
+      const n = living.knock(c) + roam.folk.knock(c);
+      if (n) {
+        sound.thud(1);
+        audio.play('curse.fall', { x: c.x, y: p.y + 0.8, z: c.z });
+        drive.jar(Math.min(0.6, 0.2 + Math.hypot(c.vx, c.vz) * 0.03));
+        drive.riding!.body.v *= 0.86;
+      }
+    }
   }
 
   // -----------------------------------------------------------------------
@@ -2389,7 +2409,8 @@ export function createChapter(env: ChapterEnv) {
       if (roam.bike) return { kind: 'follow', lift: 0.25, distance: 5.6 };
       if (drive.riding) {
         const v = drive.riding;
-        if (drive.inside) return { kind: 'eye', pos: drive.eye!, yaw: v.body.h, pitch: v.pitch - 0.07 };
+        // the driver looks round as the passenger gets out
+        if (drive.inside && !living.alighting) return { kind: 'eye', pos: drive.eye!, yaw: v.body.h, pitch: v.pitch - 0.07 };
         const fast = Math.min(1, Math.abs(v.body.v) / 20);
         return { kind: 'follow', lift: v.kind === 'car' ? 0.45 : 0.25, distance: (v.kind === 'car' ? 6.6 : 4.8) + fast * 1.8 };
       }
