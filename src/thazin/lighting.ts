@@ -309,7 +309,7 @@ export class Lighting {
     this.hemi.groundColor.copy(c('hemiGround'));
     this.hemi.intensity = n('hemi') * (1 + over * 0.9 * day) * (1 - storm * 0.5 * day) + sky.flash * 2.4;
     this.fog.color.copy(c('fog')).lerp(grey, over * 0.9);
-    this.fog.density = this.haze * (1 - 0.62 * this.clear) * n('haze') * (1 + over * 0.35 + this.rain * 2.1) + sky.gloom * 0.011;
+    this.fog.density = this.haze * (1 - 0.62 * this.clear) * n('haze') * (1 + over * 0.35 + this.rain * 2.1) + sky.gloom * 0.011 + Math.max(0, sky.gloom - 1) * 0.12;
     if (sky.gloom > 0) this.fog.color.lerp(MIST, sky.gloom * 0.75);
     this.renderer.toneMappingExposure = n('exposure');
     this.scene.environmentIntensity = n('environment') * (1 + over * 0.25);

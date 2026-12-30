@@ -41,6 +41,10 @@
 .curse-foe b { font-size: .95rem; line-height: 1.7; color: #ff9a80; }
 .curse-foe div { height: 9px; border-radius: 6px; overflow: hidden; background: #120d0bd0; border: 1px solid #ff806055; }
 .curse-foe i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #7a1010, #ff4a2a); }
+.curse-foe.lamps b { color: #ffd98a; }
+.curse-foe.lamps div { border-color: #ffc85a55; }
+.curse-foe.lamps i { background: linear-gradient(90deg, #a8560c, #ffcf5a); }
+body:has(.curse-foe:not([hidden])) .curse-cry { top: 36%; }
 .curse-foe span { font-size: .8rem; line-height: 1.6; }
 body:has(.curse-foe:not([hidden])) .curse-hud .chapter { display: none; }
 .curse-flash { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 25%, #8a0d08c0 100%); }

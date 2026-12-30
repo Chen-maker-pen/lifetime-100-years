@@ -21,6 +21,7 @@ export const VILLAGERS: Resident[] = [
   one('tz6', 'မဝင်း', 'Ma Win', ['အပ်ချုပ်သူ', 'seamstress'], woman('#f0d9a0', '#7a2a4a'), 'yard12'),
   one('tz7', 'ဒေါ်ကြည်', 'Daw Kyi', ['ဆေးမြစ်သည်', 'sells herbs'], auntie('#8fae7c', '#6a2a3a'), 'yard28'),
   one('tz8', 'ကိုမိုး', 'Ko Moe', ['နွားကျောင်းသား', 'cowherd'], man('#c4462f', '#2f3f5a'), 'walk0'),
+  one('tz9', 'ဦးဘိုသက်', 'U Bo Thet', ['ပန်းပဲဆရာ', 'blacksmith'], man('#6b4a3a', '#2c2a2a'), 'walk1'),
 ];
 
 export const TOWNSPEOPLE: Resident[] = [

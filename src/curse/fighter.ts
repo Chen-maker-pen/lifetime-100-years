@@ -9,7 +9,7 @@ import { at, between, ease, Jolt, pose, Puppet, STAND, type Key, type Pose } fro
 // shoulders do the work, and what is struck is what the stick passes through.
 
 /** Guarding: left foot and torch ahead, the stick up between the player and whatever comes. */
-const GUARD = pose(STAND, {
+export const GUARD = pose(STAND, {
   hip: [0, -0.1, 0.02], yaw: -0.45, lean: 0.16, twist: -0.12, look: [-0.05, 0],
   r: [0.31, 1.2, -0.24], rd: [-0.05, 0.85, -0.55], l: [-0.16, 1.27, -0.45], ld: [-0.1, 1, -0.45],
   fl: [-0.13, 0, -0.27], fr: [0.17, 0, 0.27],
@@ -69,7 +69,7 @@ interface Move {
   /** Metres a second to the left the stick is going as it lands, against 1 of straight ahead. */
   drive: number; up: number;
 }
-const MOVES: Record<MoveName, Move> = {
+export const MOVES: Record<MoveName, Move> = {
   across: { keys: across, from: 0.17, to: 0.31, a: -1.2, b: 1, chain: 0.33, cost: 0.1, dmg: 1, power: 2.6, y: 1.35, step: 0.55, drive: 1.1, up: 0.1 },
   back: { keys: back, from: 0.15, to: 0.29, a: 1, b: -1.2, chain: 0.32, cost: 0.1, dmg: 1, power: 2.6, y: 1.35, step: 0.45, drive: -1.1, up: 0.1 },
   down: { keys: down, from: 0.27, to: 0.35, a: -0.5, b: 0.5, chain: 0.62, cost: 0.14, dmg: 2, power: 3.6, y: 1.5, step: 0.65, drive: 0, up: -0.1 },

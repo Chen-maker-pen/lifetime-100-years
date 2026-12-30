@@ -5,16 +5,21 @@ import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
 import { F, STREETS, inFarm, type P2 } from '../trip/layout';
 import { at, ease, Jolt, pose, Puppet, Ragdoll, STAND, type Blow, type Key } from './body';
-import { FIGHT, menace, type CurseState } from './rules';
+import { FENCE_R, GAPS, FIGHT, menace, type CurseState } from './rules';
 import { MUTTER } from './story';
 
 // The villagers at night. They are the same people, in the same bodies: when
 // the curse takes them the day's routine lets go (Townsfolk.puppet) and this
 // moves them instead, until first light gives them back.
 
-type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still' | 'healing' | 'claw' | 'stagger' | 'rise';
+type Mode = 'turning' | 'roam' | 'chase' | 'windup' | 'lunge' | 'hold' | 'down' | 'still' | 'healing' | 'claw' | 'stagger' | 'rise' | 'siege' | 'batter';
 
 const HUNTING = new Set<Mode>(['chase', 'windup', 'lunge', 'hold', 'still', 'claw', 'stagger']);
+/** Those and the ones at the fence. */
+const THREAT = new Set<Mode>([...HUNTING, 'siege', 'batter', 'rise']);
+
+/** Someone other than the player they may go for. */
+export interface Prey extends P2 { readonly y: number; readonly up: boolean; struck(z: Turned): void; }
 
 /** What each of them is like to fight. Decided by who they are, so the same neighbour is always the same trouble. */
 export type Kind = 'plain' | 'quick' | 'heavy' | 'old';
@@ -63,6 +68,17 @@ export interface Turned {
   lay: ReturnType<Puppet['snap']> | null;
   puppet: Puppet | null;
   clawed: boolean;
+  /** Who it is after, when not the player; and seconds until it looks round again. */
+  prey: Prey | null;
+  look: number;
+  /** Sent against the pagoda, from this bearing. */
+  siege: number | null;
+  /** How near it has come to where it is going, and for how long it has come no nearer. */
+  close: number; stall: number;
+  /** What it is beating on: a fence, or -1 for the lamps. */
+  wall: number;
+  /** Held back by fire, 1 is not at all. */
+  slow: number;
 }
 
 export interface Ring extends P2 { r: number; }
@@ -96,11 +112,24 @@ export interface PackHost {
   onLand(x: number, y: number, z: number, hard: number): void;
   /** Hands off: already held, or only just free. */
   safe: () => boolean;
+  /** The player's companions who are on their feet. */
+  mates: () => Prey[];
+  /** The stockade, for those sent against it. */
+  wall: {
+    /** The standing fence right in front of someone coming in, or -1. */
+    ahead(x: number, z: number): number;
+    /** Whether one stands between two spots, and the way round it. */
+    between(a: P2, b: P2): boolean;
+    way(a: P2, b: P2): P2;
+    /** A blow on a fence, or on the lamps (-1). */
+    hit(i: number, z: Turned): void;
+    centre: P2; ring: number;
+  };
 }
 
 // Getting up: from the back it sits first; then hands and knees, one foot under, and up.
 const SIT = pose(STAND, { hip: [0, -0.76, 0.1], lean: 0.3, side: 0.15, r: [0.34, 0.12, 0.34], l: [-0.3, 0.5, -0.2], rd: [0.4, -0.6, 0.6], ld: [0, -0.4, -1], fl: [-0.16, 0, -0.62], fr: [0.18, 0, -0.4], look: [-0.2, 0.35] });
-const CROUCH = pose(STAND, { hip: [0, -0.5, 0.12], lean: 1.05, r: [0.24, 0.3, -0.5], l: [-0.26, 0.26, -0.46], rd: [0.3, 0, -1], ld: [-0.3, 0, -1], fl: [-0.14, 0, -0.08], fr: [0.16, 0.06, 0.42], look: [-0.5, 0.2] });
+export const CROUCH = pose(STAND, { hip: [0, -0.5, 0.12], lean: 1.05, r: [0.24, 0.3, -0.5], l: [-0.26, 0.26, -0.46], rd: [0.3, 0, -1], ld: [-0.3, 0, -1], fl: [-0.14, 0, -0.08], fr: [0.16, 0.06, 0.42], look: [-0.5, 0.2] });
 const HALF = pose(STAND, { hip: [0.03, -0.26, 0], lean: 0.75, side: 0.12, r: [0.3, 0.62, -0.34], l: [-0.2, 0.68, -0.34], rd: [0.3, -0.6, -1], ld: [-0.3, -0.6, -1], fl: [-0.15, 0, -0.16], fr: [0.14, 0, 0.22], look: [-0.4, 0.25] });
 const SLACK = pose(STAND, { lean: 0.26, side: 0.06, r: [0.28, 0.9, -0.22], l: [-0.24, 0.98, -0.34], rd: [0, -1, -0.4], ld: [0, -1, -0.6], look: [-0.1, 0.3] });
 const RISE = 2.1;
@@ -134,8 +163,10 @@ export function createPack(o: PackHost) {
   /** Those who stand with the player on the last night. The duel moves them. */
   const allies = new Set<Townsman>();
   // whoever is not in the world at all (a shop with no keeper yet) is not turned
+  /** The player's companions, moved by band.ts. */
+  const mates = new Set<Townsman>();
   const taken = (t: Townsman) => (t.village === 'thazin' || t.village === 'mandalay') && !o.healed(t) && !folk.absent(t.r);
-  folk.puppet = (t) => night && (fallen.has(t) || taken(t)) || allies.has(t);
+  folk.puppet = (t) => night && (fallen.has(t) || taken(t)) || allies.has(t) || mates.has(t);
 
   const ok = (x: number, z: number, y: number) => world.walkable(x, z, y) && Math.abs(world.surface(x, z, y) - y) < 0.7;
   const town: P2[] = STREETS.flatMap((s) => {
@@ -188,7 +219,7 @@ export function createPack(o: PackHost) {
 
   function turn(t: Townsman) {
     let z = byT.get(t);
-    if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0, kind: kindOf(t), hp: 1, hurt: 9, cool: 0, bold: false, vx: 0, vz: 0, jolt: new Jolt(), doll: null, thrown: null, lay: null, puppet: null, clawed: false }; byT.set(t, z); }
+    if (!z) { z = { t, mode: 'roam', c: 0, last: Infinity, goal: null, side: 1, sideT: 0, groan: Math.random() * 8, over: 0, kind: kindOf(t), hp: 1, hurt: 9, cool: 0, bold: false, vx: 0, vz: 0, jolt: new Jolt(), doll: null, thrown: null, lay: null, puppet: null, clawed: false, prey: null, look: 0, siege: null, close: 99, stall: 0, wall: -1, slow: 1 }; byT.set(t, z); }
     whole(z);
     t.route = null;
     t.look = null;
@@ -209,9 +240,15 @@ export function createPack(o: PackHost) {
     }
   }
 
+  /** What it goes back to when it has lost whoever it was after. */
+  const idle = (z: Turned) => { z.prey = null; z.goal = null; set(z, z.siege === null ? 'roam' : 'siege'); };
+
   function letGo(z: Turned) {
     const { t } = z;
     whole(z);
+    z.siege = z.prey = null;
+    z.slow = 1;
+    z.kind = kindOf(t);
     if (t.avatar) {
       t.avatar.act = null;
       t.avatar.haunted = 0;
@@ -253,7 +290,18 @@ export function createPack(o: PackHost) {
   }
 
   /** Lets another have a turn. */
-  function rest(z: Turned, s: number) { z.cool = s; if (z.bold) { z.bold = false; bold--; } }
+  function rest(z: Turned, s: number) { z.cool = s; if (z.bold) { z.bold = false; if (!z.prey) bold--; } }
+
+  /** Looks round for whoever is nearest, the player or a companion. */
+  function choose(z: Turned, sees: boolean, hunt: number) {
+    const { t } = z;
+    let best: Prey | null = null, k = z.siege === null ? 9 : 4.2;
+    for (const m of o.mates()) { const d = Math.hypot(m.x - t.x, m.z - t.z); if (m.up && d < k && !inRing(m.x, m.z) && !(z.siege !== null && o.wall.between(t, m))) { k = d; best = m; } }
+    const me = Math.hypot(p.x - t.x, p.z - t.z);
+    const mine = z.mode === 'chase' && !z.prey;
+    if (sees && (!best || me < k * 1.25 + (mine ? 2 : 0)) && (mine || hunting < hunt)) return p;
+    return best;
+  }
 
   function face(t: Townsman, at: P2, dt: number) {
     const h = Math.atan2(-(at.x - t.x), -(at.z - t.z));
@@ -263,8 +311,13 @@ export function createPack(o: PackHost) {
   function think(z: Turned, dt: number, noise: number) {
     const { t } = z;
     const m = menace(o.s());
-    const d = Math.hypot(t.x - p.x, t.z - p.z);
-    const level = Math.abs(t.y - p.y) < 1.1;
+    if (z.prey && (!z.prey.up || Math.hypot(t.x - z.prey.x, t.z - z.prey.z) > 13)) { const busy = z.mode === 'chase'; z.prey = null; if (busy) idle(z); }
+    const prey = z.prey;
+    /** Whoever it is after: the player, unless a companion is nearer. */
+    const q: Prey | typeof p = prey ?? p;
+    const d = Math.hypot(t.x - q.x, t.z - q.z);
+    const level = Math.abs(t.y - q.y) < 1.1;
+    const safe = () => !prey && o.safe();
     z.c += dt;
     z.hurt += dt;
     z.cool = Math.max(0, z.cool - dt);
@@ -278,48 +331,100 @@ export function createPack(o: PackHost) {
       z.vx *= k;
       z.vz *= k;
     }
-    const sees = !o.hidden() && d < m.sense * noise && !inRing(p.x, p.z);
+    const sees = !o.hidden() && Math.hypot(t.x - p.x, t.z - p.z) < (z.siege === null ? m.sense * noise : 5) && !inRing(p.x, p.z) && !(z.siege !== null && o.wall.between(t, p));
+    if ((z.look -= dt) <= 0) {
+      z.look = 0.6 + Math.random() * 0.4;
+      if ((z.mode === 'chase' && !z.bold) || z.mode === 'roam' || z.mode === 'siege') {
+        const who = choose(z, sees, m.hunt);
+        if (who && who !== p) { z.prey = who as Prey; if (z.mode !== 'chase') set(z, 'chase'); } else if (who) {
+          if (z.prey || z.mode !== 'chase') hunting++;
+          z.prey = null;
+          if (z.mode !== 'chase') { set(z, 'chase'); audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.2 }); }
+        }
+        // who it is after has just changed: think again next frame
+        if (z.prey !== prey) return moved;
+      }
+    }
     if (spell && z.mode !== 'down' && z.mode !== 'healing' && z.mode !== 'rise') set(z, 'still');
     switch (z.mode) {
       case 'turning':
         if (z.c > z.last) { set(z, 'roam'); audio.play('curse.shriek', t, { level: 0.6 }); }
         break;
       case 'roam': {
-        if (sees && hunting < m.hunt) { hunting++; set(z, 'chase'); audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.2 }); break; }
         if (!z.goal || Math.hypot(z.goal.x - t.x, z.goal.z - t.z) < 1.5 || z.c > 14) { z.goal = somewhere(t.village, 0, 45) ?? somewhere(t.village, 0, 1e4); z.c = 0; }
         if (z.goal) moved = step(z, z.goal, 0.75, dt);
         break;
       }
       case 'chase': {
-        if (o.hidden() || inRing(p.x, p.z) || d > m.sense * 2.2) {
+        if (prey ? inRing(q.x, q.z) : o.hidden() || inRing(p.x, p.z) || d > m.sense * (z.siege === null ? 2.2 : 0.8)) {
           // they stand moaning at the edge of the light for a while
           z.bold = false;
-          if (z.c > 3 || o.hidden()) { set(z, 'roam'); z.goal = null; } else if (d > 2.5) moved = step(z, p, m.speed * 0.6, dt);
+          if (z.c > 3 || o.hidden() || prey || z.siege !== null) idle(z); else if (d > 2.5) moved = step(z, q, m.speed * 0.6, dt);
           break;
         }
+        // with a fence in between: at the fence, if it came for the lamps, or else round it
+        const cut = o.wall.between(t, q);
+        if (cut && z.siege !== null) { z.bold = false; idle(z); break; }
+        if (cut) { moved = step(z, o.wall.way(t, q), m.speed * KIND[z.kind].speed, dt); break; }
         z.c = 0;
-        const v = m.speed * KIND[z.kind].speed;
+        const v = m.speed * KIND[z.kind].speed * z.slow;
         // a few come on at once; the others close round and wait for an opening
-        if (!z.bold && d < 4.5 && z.cool <= 0 && !o.safe() && bold < m.bold) { z.bold = true; bold++; }
+        if (!z.bold && d < 4.5 && z.cool <= 0 && !safe() && (prey || bold < m.bold)) { z.bold = true; if (!prey) bold++; }
         if (!z.bold) {
-          if (d > 3.3) moved = step(z, p, v * (d < 6 ? 0.8 : 1), dt);
+          if (d > 3.3) moved = step(z, q, v * (d < 6 ? 0.8 : 1), dt);
           else {
-            const a = Math.atan2(t.x - p.x, t.z - p.z) + (z.side || 1) * 0.5;
+            const a = Math.atan2(t.x - q.x, t.z - q.z) + (z.side || 1) * 0.5;
             const w = 2.7 + Math.sin(z.groan) * 0.4;
-            moved = step(z, { x: p.x + Math.sin(a) * w, z: p.z + Math.cos(a) * w }, d < 2 ? 1.5 : 0.8, dt);
-            face(t, p, dt * 2);
+            moved = step(z, { x: q.x + Math.sin(a) * w, z: q.z + Math.cos(a) * w }, d < 2 ? 1.5 : 0.8, dt);
+            face(t, q, dt * 2);
           }
           break;
         }
-        if (d < FIGHT.lunge && level && !o.safe()) {
+        if (d < FIGHT.lunge && level && !safe()) {
           const warn = KIND[z.kind].warn;
-          if (Math.random() < KIND[z.kind].claw) { z.clawed = false; set(z, 'claw', 1.15); } else set(z, 'windup', FIGHT.windup * warn);
+          if (prey || Math.random() < KIND[z.kind].claw) { z.clawed = false; set(z, 'claw', 1.15); } else set(z, 'windup', FIGHT.windup * warn);
           audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.4, rate: z.kind === 'heavy' ? 0.9 : 1.25 });
           break;
         }
-        if (d > 0.9) moved = step(z, p, v * (d < 6 ? 1.06 : 1), dt); else face(t, p, dt);
+        if (d > 0.9) moved = step(z, q, v * (d < 6 ? 1.06 : 1), dt); else face(t, q, dt);
         break;
       }
+      case 'siege': {
+        // in from its own side: along the bearing it was given, then straight for the lamps
+        const { centre: g, ring } = o.wall;
+        const r = Math.hypot(t.x - g.x, t.z - g.z);
+        const w = r < ring + 1.15 ? -1 : o.wall.ahead(t.x, t.z);
+        if (w >= 0 || r < ring + 1.15) {
+          z.wall = w;
+          z.clawed = false;
+          if (z.cool > 0) { face(t, g, dt); break; }
+          set(z, 'batter', 1.15);
+          break;
+        }
+        const a = z.siege ?? 0;
+        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(t.z - g.z, t.x - g.x) - a), Math.cos(Math.atan2(t.z - g.z, t.x - g.x) - a)));
+        const far = r > FENCE_R + 4 || off > 0.35 && r > FENCE_R + 1;
+        const to = far ? { x: g.x + Math.cos(a) * (FENCE_R + 3), z: g.z + Math.sin(a) * (FENCE_R + 3) } : g;
+        // something is in the way on this side: round by one of the ways in
+        const left = Math.hypot(to.x - t.x, to.z - t.z) + (far ? 20 : 0);
+        if (left < z.close - 0.4) { z.close = left; z.stall = 0; } else if ((z.stall += dt) > 2.6) {
+          const here = Math.atan2(t.z - g.z, t.x - g.x);
+          const ways = GAPS.filter((q) => q !== z.siege).sort((q, w) => Math.abs(Math.atan2(Math.sin(q - here), Math.cos(q - here))) - Math.abs(Math.atan2(Math.sin(w - here), Math.cos(w - here))));
+          z.siege = ways[Math.random() < 0.75 ? 0 : 1];
+          z.close = 99;
+          z.stall = 0;
+          // and keeps to one hand for a while, to get clear of a corner
+          z.side = Math.random() < 0.5 ? 1 : -1;
+          z.sideT = 1 + Math.random() * 2;
+        }
+        moved = step(z, to, m.speed * KIND[z.kind].speed * z.slow, dt);
+        break;
+      }
+      case 'batter':
+        face(t, o.wall.centre, dt);
+        if (!z.clawed && z.c >= NAILS) { z.clawed = true; o.wall.hit(z.wall, z); }
+        if (z.c > z.last) { set(z, 'siege'); z.cool = 0.25 + Math.random() * 0.5; }
+        break;
       case 'windup':
         face(t, p, dt);
         if (z.c > z.last) set(z, 'lunge', 0.34);
@@ -331,12 +436,12 @@ export function createPack(o: PackHost) {
         if (z.c > z.last) { set(z, 'still', 0.9); rest(z, 1.5); z.jolt.push(4, 0, 0.8); }
         break;
       case 'claw':
-        if (z.c < 0.42) face(t, p, dt);
+        if (z.c < 0.42) face(t, q, dt);
         else if (z.c < NAILS + 0.05 && d > 0.75) moved = step(z, { x: t.x - Math.sin(t.heading), z: t.z - Math.cos(t.heading) }, 3.4, dt);
         if (!z.clawed && z.c >= NAILS) {
           z.clawed = true;
-          const a = Math.atan2(-(p.x - t.x), -(p.z - t.z)) - t.heading;
-          if (d < 1.45 && Math.cos(a) > 0.4 && level && !o.safe()) o.onClaw(z);
+          const a = Math.atan2(-(q.x - t.x), -(q.z - t.z)) - t.heading;
+          if (d < 1.45 && Math.cos(a) > 0.4 && level && !safe()) { if (prey) prey.struck(z); else o.onClaw(z); }
         }
         if (z.c > z.last) { set(z, 'chase'); rest(z, 1.2 + Math.random()); }
         break;
@@ -355,7 +460,7 @@ export function createPack(o: PackHost) {
         if (z.c > z.last - RISE && !spell) set(z, 'rise', RISE);
         break;
       case 'rise':
-        if (z.c > z.last) { whole(z); set(z, 'chase'); z.cool = 0.6; }
+        if (z.c > z.last) { whole(z); if (z.siege === null) set(z, 'chase'); else idle(z); z.cool = 0.6; }
         break;
     }
     return moved;
@@ -393,12 +498,13 @@ export function createPack(o: PackHost) {
         return;
       }
       const sway = Math.sin(z.groan * 2 + z.c * 1.7);
-      if (z.mode === 'claw') {
+      if (z.mode === 'claw' || z.mode === 'batter') {
         q.set(at(clawing, z.c));
         q.blend(base, 1 - ease(Math.min(z.c / 0.15, (z.last - z.c) / 0.3)));
       } else if (z.mode === 'windup' || z.mode === 'lunge' || z.mode === 'hold' || z.mode === 'chase') {
         // hands go to the throat they are after
-        const d = Math.hypot(t.x - p.x, t.z - p.z);
+        const who = z.prey ?? p;
+        const d = Math.hypot(t.x - who.x, t.z - who.z);
         const k = z.mode === 'chase' ? ease((5.5 - d) / 3) * (z.bold ? 1 : 0.55) : 1;
         if (z.mode === 'windup') {
           const w = ease(z.c / z.last);
@@ -440,7 +546,7 @@ export function createPack(o: PackHost) {
     z.over = mode === 'down' ? 1 : 0;
     z.jolt.update(dt);
     a.haunted = mode === 'turning' ? z.c / z.last : mode === 'healing' ? Math.max(0, 1 - z.c / (z.last - 0.6)) : 1;
-    a.work = mode === 'turning' || (mode === 'healing' && !z.doll) ? 'bend' : mode === 'hold' || mode === 'windup' || mode === 'lunge' || mode === 'claw' ? 'reach' : 'lurch';
+    a.work = mode === 'turning' || (mode === 'healing' && !z.doll) ? 'bend' : mode === 'hold' || mode === 'windup' || mode === 'lunge' || mode === 'claw' || mode === 'batter' ? 'reach' : 'lurch';
     a.root.position.set(t.x, t.y, t.z);
     const shake = mode === 'turning' ? Math.sin(z.c * 41) * 0.05 * (z.c / z.last) : 0;
     const loose = z.doll ? 0 : 1;
@@ -453,6 +559,8 @@ export function createPack(o: PackHost) {
   function gather(camera: THREE.Camera) {
     const here = regionOf(p.x, p.z);
     if (!here) return;
+    // on a night of siege nobody is moved about
+    if (list.some((z) => z.siege !== null)) return;
     const mine = list.filter((z) => z.t.village === here);
     const d = (z: Turned) => (z.t.indoors ? 1e4 : Math.hypot(z.t.x - p.x, z.t.z - p.z));
     if (mine.filter((z) => d(z) < 48).length >= menace(o.s()).pack) return;
@@ -483,13 +591,13 @@ export function createPack(o: PackHost) {
     /** The nearest one that is after the player, for the heartbeat. */
     danger() {
       let best = Infinity;
-      for (const z of list) if (!z.t.indoors && HUNTING.has(z.mode)) best = Math.min(best, Math.hypot(z.t.x - p.x, z.t.z - p.z));
+      for (const z of list) if (!z.t.indoors && THREAT.has(z.mode)) best = Math.min(best, Math.hypot(z.t.x - p.x, z.t.z - p.z));
       return best;
     },
     /** Whoever is after the player and closest. */
     nearest(): P2 | null {
       let best: P2 | null = null, k = 9;
-      for (const z of list) if (!z.t.indoors && (HUNTING.has(z.mode) || z.mode === 'rise')) { const d = Math.hypot(z.t.x - p.x, z.t.z - p.z); if (d < k) { k = d; best = z.t; } }
+      for (const z of list) if (!z.t.indoors && THREAT.has(z.mode)) { const d = Math.hypot(z.t.x - p.x, z.t.z - p.z); if (d < k) { k = d; best = z.t; } }
       return best;
     },
     /** Every one this near hears it and comes. */
@@ -506,7 +614,21 @@ export function createPack(o: PackHost) {
         set(free[k++], 'chase');
       }
     },
-    allies,
+    allies, mates,
+    /** Sends one of them against the pagoda from a spot, along a bearing, as another kind than it is if the night wants that. */
+    send(z: Turned, q: P2, a: number, kind?: Kind) {
+      place(z, q);
+      z.kind = kind ?? kindOf(z.t);
+      z.siege = a;
+      z.close = 99;
+      z.stall = 0;
+      z.prey = null;
+      z.cool = 0;
+      whole(z);
+      set(z, 'siege');
+    },
+    /** The siege is over. They wander again, or lie a moment longer. */
+    recall() { for (const z of list) { if (z.siege === null) continue; z.siege = null; z.slow = 1; if (z.mode === 'siege' || z.mode === 'batter') set(z, 'roam'); else if (z.mode === 'down') z.last = Math.min(z.last, z.c + 6); } },
     /** Back to themselves: it takes a moment, on the ground and then on their knees. */
     heal(z: Turned, b?: Blow) { throwDown(z, b ?? away(z, 1.5)); rest(z, 0); set(z, 'healing', 3.4); },
     /** Someone already healed is taken again, where they stand. */
@@ -547,8 +669,8 @@ export function createPack(o: PackHost) {
       shift -= dt;
       if (shift <= 0 && !frozen && !spell) { shift = 1.5; gather(host.camera); }
       const back: Turned[] = [];
-      bold = list.filter((z) => z.bold && !z.t.indoors).length;
-      hunting = list.filter((z) => !z.t.indoors && HUNTING.has(z.mode)).length;
+      bold = list.filter((z) => z.bold && !z.prey && !z.t.indoors).length;
+      hunting = list.filter((z) => !z.t.indoors && !z.prey && HUNTING.has(z.mode)).length;
       for (const z of list) {
         const { t } = z;
         if (t.indoors) continue;

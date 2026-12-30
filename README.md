@@ -56,6 +56,12 @@ reach the public demo in a later release.
   beginning. At night: **Space** or a click strikes (three in a row chain; hold
   and let go for a heavy sweep), **F** dodges, **R** slingshot, **Q** net, **X** fire,
   **C** toddy to hide.
+- **Hold the pagoda at night.** By day cut bamboo and build fences, snares and
+  fire baskets round Thazin's pagoda (`E`). After dark strike the gong there and
+  keep the ring of lamps burning until the last wave is down. Each night comes
+  differently. A night held leaves iron behind and wakes one villager, who joins
+  you: a blacksmith, a healer, a carpenter and fighters. `Z` tells them to follow
+  you or guard the pagoda.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
   plots along the village path and plough, sow, water, weed, and harvest nine
   crops, alone or with hired neighbors. Sell in the village or for more in

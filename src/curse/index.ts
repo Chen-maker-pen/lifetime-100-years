@@ -6,6 +6,7 @@ import type { T2 } from '../living/missions';
 import { ubeinAt } from '../mandalay/places';
 import type { Blow } from './body';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
+import type { Townsman } from '../open/people';
 import { sky } from '../sky/state';
 import { Avatar } from '../thazin/avatar';
 import { F, type P2 } from '../trip/layout';
@@ -13,15 +14,18 @@ import { createFighter, type Landed } from './fighter';
 import { createFx } from './fx';
 import { createHud } from './hud';
 import { TOWN_AT, TOWNSPEOPLE, VILLAGERS } from './crew';
+import { createBand } from './band';
 import { createDuel } from './duel';
+import { createFort } from './fort';
+import { createSiege } from './siege';
 import {
   all, ARMED, BAMBOO, Breath, chapterOf, count, DAWN, DOLLS, DUSK, fall, FALLS, FIGHT, fresh, GRACE, haunting, have, isNight, JARS, kit, LAMPS, Struggle, TODDY_MOST, TOOLS, until, upgrade,
-  type CurseState, type Ending, type Find, type Item, type Step,
+  type CurseState, type Ending, type Find, type Item, type Step, BIND, BLADE, COST, CUT, MATES, SIEGE, SITES,
 } from './rules';
 import { createScene, GREEN, WAKE, WELL_AT } from './scene';
 import {
   about, CHAPTERS, daughter, drawWell, ENDINGS, facingHer, FIND, FIRST_NIGHT, following, goal, greeting, ITEM, judgement, LAMPS_LIT, listen, release, sayadaw, searchHut, talk, THANKS, waking, wanted,
-  type Talker,
+  type Talker, HELP, JOINED, OMEN,
 } from './story';
 import { createPack, regionOf, type Cursed, type Turned } from './turned';
 
@@ -43,6 +47,8 @@ export function beginCurse(game: Game) {
 export function createCurse(host: MoodHost): MoodRun {
   const { p, me, world, game } = host;
   const s = upgrade(host.load<CurseState>(fresh));
+  // the smith came to the village after some had already brought everyone back
+  if (!s.healed.includes('tz9') && (['muster', 'final', 'over'].includes(s.step) || VILLAGERS.every((r) => r.id === 'tz9' || s.healed.includes(r.id)))) s.healed.push('tz9');
   host.folk.join('thazin', VILLAGERS);
   host.folk.join('mandalay', TOWNSPEOPLE, TOWN_AT.map((q) => host.clear(q)));
   const place = createScene(host);
@@ -91,6 +97,13 @@ export function createCurse(host: MoodHost): MoodRun {
   let light = GRACE.most as number;
   /** The breastplate has not been struck yet tonight. */
   let guarded = true;
+  /** The lamps at the pagoda have been put out tonight. */
+  let broken = false;
+  /** The morning of the last siege, so there is one a night. */
+  let besieged = -1;
+  /** The healer has already pulled the player free tonight. */
+  let leeched = false;
+  let told = -1;
   let voices: [string, string, string][] = [];
   let voiceT = 0;
 
@@ -116,7 +129,7 @@ export function createCurse(host: MoodHost): MoodRun {
     chime: () => host.sound.chime(),
     toast: (t, good) => host.toast(t, good),
     pay: (n, what) => host.pay(n, what),
-    gain, take, lesson, tally, finish,
+    gain, take, lesson, tally, finish, forge,
   };
   const voice = (lines: [string, string, string][]) => { voices.push(...lines); };
 
@@ -125,8 +138,21 @@ export function createCurse(host: MoodHost): MoodRun {
     host.sound.chime();
     host.toast([`${FIND[f].name[0]} ရပြီ — ${FIND[f].use[0]}`, `${FIND[f].name[1]}. ${FIND[f].use[1]}`], true);
     keep();
-    if (s.step === 'arms' && have(s.finds) >= ARMED) c.go('elder');
+    ready_();
     host.persist();
+  }
+  /** Armed, and one night held: time to ask after the Sayadaw. */
+  function ready_() { if (s.step === 'arms' && have(s.finds) >= ARMED && s.heldNights) c.go('elder'); }
+  function forge() {
+    const need = BLADE[s.blade];
+    if (need === undefined || s.stock.iron < need) return false;
+    s.stock.iron -= need;
+    s.blade++;
+    audio.play('curse.crack', null, { rate: 1.3 });
+    host.toast([`လက်နက် အဆင့် ${s.blade}/${BLADE.length} · ရိုက်ချက် ပိုပြင်းပြီ`, `Weapon ${s.blade} of ${BLADE.length}: your blows hit harder`], true);
+    keep();
+    host.persist();
+    return true;
   }
   function take(i: Item) {
     s.items[i] = true;
@@ -151,16 +177,8 @@ export function createCurse(host: MoodHost): MoodRun {
     });
   }
 
-  const inRing = () => place.rings(s).some((r) => Math.hypot(p.x - r.x, p.z - r.z) < r.r);
-  /** Out of their reach: held already, just free, in a bus, or going too fast to be caught. */
-  const safe = () => !!struggle || out || grace > 0 || fighter.clear || !host.free() || (!host.afoot() && speed > 3.2);
-  const pack = createPack({
-    host, bubbles, safe, s: () => s,
-    rings: () => place.rings(s),
-    hidden: () => unseen > 0,
-    healed: (t) => healed.has(t.r.id),
-    onHealed(t) {
-      bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), THANKS[Math.floor(Math.random() * THANKS.length)], 4);
+  /** Themselves again, for good. */
+  function giveBack(t: Townsman) {
       if (healed.has(t.r.id)) return;
       healed.add(t.r.id);
       s.healed.push(t.r.id);
@@ -171,6 +189,34 @@ export function createCurse(host: MoodHost): MoodRun {
       keep();
       if (freed('thazin') && freed('mandalay')) c.go('muster'); else if (a === b) host.toast([`${where[0]} တစ်ခုလုံး လွတ်ပြီ`, `The whole ${where[1].toLowerCase()} is free`], true);
       host.persist();
+      const role = MATES.find(([id]) => id === t.r.id)?.[1];
+      if (role) {
+        band.join();
+        bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), JOINED[0], 6);
+        host.toast([`${t.r.name[0]} (${t.r.role[0]}) အဖော်ဖြစ်လာပြီ — ${HELP[role][0]}`, `${t.r.name[1]} stands with you: ${HELP[role][1]}`], true);
+      }
+  }
+
+  const inRing = () => place.rings(s).some((r) => Math.hypot(p.x - r.x, p.z - r.z) < r.r);
+  /** Out of their reach: held already, just free, in a bus, or going too fast to be caught. */
+  const safe = () => !!struggle || out || grace > 0 || fighter.clear || !host.free() || (!host.afoot() && speed > 3.2);
+  const pack = createPack({
+    host, bubbles, safe, s: () => s,
+    rings: () => place.rings(s),
+    hidden: () => unseen > 0,
+    healed: (t) => healed.has(t.r.id),
+    onHealed(t) {
+      bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), THANKS[Math.floor(Math.random() * THANKS.length)], 4);
+      giveBack(t);
+    },
+    mates: () => band.list,
+    wall: {
+      ahead: (x, z) => fort.ahead(x, z), between: (a, b) => fort.between(a, b), way: (a, b) => fort.way(a, b), centre: GREEN, ring: 7.6,
+      hit(i, z) {
+        if (i < 0) { siege.smite(); audio.play('curse.claw', { x: z.t.x, y: z.t.y + 0.6, z: z.t.z }); fx.puff(z.t.x - Math.sin(z.t.heading) * 0.7, z.t.y + 0.2, z.t.z - Math.cos(z.t.heading) * 0.7, 3, 0.4, 0.5, '#d98a3a', 0.4); return; }
+        fx.puff(z.t.x - Math.sin(z.t.heading) * 0.6, z.t.y + 1, z.t.z - Math.cos(z.t.heading) * 0.6, 3, 0.35, 0.5);
+        if (fort.stands(i) && fort.batter(i, z)) { keep(); fx.land(z.t.x, z.t.y, z.t.z, 5); if (far(z.t) < 20) fx.jar(0.3); host.toast(['ခြံစည်းရိုး တစ်ပိုင်း ပြိုသွားပြီ!', 'A length of fence is down!'], false); }
+      },
     },
     onClaw(z) {
       work = null;
@@ -215,7 +261,7 @@ export function createCurse(host: MoodHost): MoodRun {
   let scorched = 0;
   const duel = createDuel({
     host, pack, place, voice,
-    crowd: () => host.folk.all.filter((t) => t.village === 'thazin' && healed.has(t.r.id)).slice(0, 13),
+    crowd: () => host.folk.all.filter((t) => t.village === 'thazin' && healed.has(t.r.id)).filter((t) => !band.along.includes(t)).slice(0, 13),
     // held fast there is no way out of the circle, so that one is forgiven
     clear: () => fighter.clear || !!struggle || scorched > 0,
     onBurn(over) {
@@ -236,6 +282,86 @@ export function createCurse(host: MoodHost): MoodRun {
       host.say(judgement(c));
     },
   });
+
+  // -------------------------------------------------------------------------
+  // The stockade, those who hold it with the player, and the nights it is tried
+
+  const fort = createFort(host, place, s);
+  const band = createBand({
+    host, pack, fort, s,
+    healed: (id) => healed.has(id),
+    siege: () => siege.on,
+    broken: () => broken,
+    land(z, dmg, b) {
+      // with the light in hand it is for the player to bring them down: the others only hold them off
+      const mine = chapterOf(s.step) === 4 && !siege.on && far(z.t) < 14;
+      const felled = pack.strike(z, mine ? Math.min(dmg, Math.max(0, z.hp - 1)) : dmg, b);
+      fx.strike(z.t.x - b.x * 0.18, z.t.y + b.y, z.t.z - b.z * 0.18, b, felled);
+      audio.play(felled ? 'curse.crack' : 'curse.hit', { x: z.t.x, y: z.t.y + 1.2, z: z.t.z }, { level: 0.8 });
+      if (felled) pack.knock(z, siege.lies() ?? FIGHT.down, b);
+    },
+    hurt(m, x, z) { fx.strike(m.x - x * 0.2, m.y + 1.3, m.z - z * 0.2, { x, z, power: 1.4, y: 1.3 }, false); audio.play('curse.claw', { x: m.x, y: m.y + 1.2, z: m.z }); },
+    onDown(m) { host.toast([`${m.t.r.name[0]} ဒူးထောက်ကျသွားပြီ! E နဲ့ ထူပါ`, `${m.t.r.name[1]} is down! Help them up with E`], false); },
+  });
+  const siege = createSiege({
+    host, pack, fort, s,
+    helpers: () => band.list.filter((m) => m.up && m.role !== 'healer' && m.role !== 'builder').length,
+    onWave(n, of, omen) {
+      hud.cry([`လှိုင်း ${n}/${of}`, `Wave ${n} of ${of}`]);
+      if (n === 1) host.toast(OMEN[omen.id].how, false);
+    },
+    onSnare(z) { audio.play('curse.whoosh', z.t, { rate: 0.6 }); audio.play('curse.fall', { x: z.t.x, y: z.t.y, z: z.t.z }); hud.cry(['ထောင်ချောက် မိပြီ!', 'Snared!']); },
+    onBreak() {},
+    onHeld: held_,
+    onLost() {
+      broken = true;
+      place.snuff(true);
+      s.lostNights++;
+      keep();
+      audio.play('curse.laugh', null);
+      fx.jar(0.8);
+      pack.alert(GREEN, 60);
+      host.toast(['မီးဝိုင်း ငြိမ်းသွားပြီ! မိုးလင်းအထိ ပြေးပြီး အသက်ရှင်အောင် နေပါ', 'The lamps are out! Run, and stay alive until dawn'], false);
+    },
+  });
+  /** The night was held: what is left behind, and one of them awake. */
+  function held_() {
+    s.heldNights++;
+    s.stock.iron += SIEGE.spoils.iron;
+    s.stock.bamboo += SIEGE.spoils.bamboo;
+    place.burst(GREEN, 16, '#ffd45e');
+    audio.play('bell.temple', { x: GREEN.x, y: p.y + 3, z: GREEN.z });
+    hud.cry(['စေတီကို ကာနိုင်ပြီ!', 'The pagoda is held!']);
+    host.toast([`သံ +${SIEGE.spoils.iron} · ဝါး +${SIEGE.spoils.bamboo}`, `+${SIEGE.spoils.iron} iron, +${SIEGE.spoils.bamboo} bamboo`], true);
+    const id = MATES.map(([q]) => q).find((q) => !healed.has(q));
+    const t = id && host.folk.all.find((q) => q.r.id === id);
+    if (t) {
+      const z = pack.find(t.r.id);
+      if (z) {
+        if (z.t.indoors || Math.hypot(z.t.x - GREEN.x, z.t.z - GREEN.z) > 22) pack.send(z, host.clear({ x: GREEN.x + 10, z: GREEN.z + 1.5 }), 0);
+        pack.heal(z);
+        place.burst(z.t, 3.2, '#ffd45e');
+      } else giveBack(t);
+    }
+    pack.recall();
+    keep();
+    host.persist();
+    ready_();
+  }
+  function gong() {
+    besieged = dawnsSeen;
+    fighter.stop();
+    audio.play('bell.gong', { x: GREEN.x, y: p.y + 2, z: GREEN.z });
+    host.sound.thud(0.6);
+    siege.start();
+    const [name] = [OMEN[siege.omen.id].name];
+    hud.cry(name);
+  }
+  /** The gong can be struck now, or why not. */
+  const callable = () => night() && all(s.lamps, LAMPS) && chapterOf(s.step) >= 2 && chapterOf(s.step) <= 4 && !siege.on && !broken && siege.able;
+  /** What there is to do now: while the lamps are under attack, only that. */
+  const aim = (): T2 => (siege.on ? ['မီးဝိုင်းကို ကာပါ — လှိုင်းအားလုံး ကုန်တဲ့အထိ မငြိမ်းစေနဲ့', 'Hold the ring of lamps until the last wave is down'] : goal(c, night()));
+  const fortOpen = () => chapterOf(s.step) >= 2 && chapterOf(s.step) <= 4 && !s.end && far(GREEN) < 45;
 
   // -------------------------------------------------------------------------
   // Fighting
@@ -285,7 +411,7 @@ export function createCurse(host: MoodHost): MoodRun {
     counter = 0;
     if (l.move !== 'kick' && bless(z, b)) return;
     const elder = z.t.r.id === 'phoe' && s.step === 'rescue' && !s.items.beads;
-    pack.knock(z, elder ? FIGHT.downElder : kit(s).down, b);
+    pack.knock(z, siege.lies() ?? (elder ? FIGHT.downElder : kit(s).down), b);
     if (elder) host.toast(['ဦးဖိုးသာ လဲသွားပြီ။ အနားသွားပြီး ပုတီးကို ယူပါ (E)', 'U Phoe Thar is down. Go to him and take the beads (E)'], true);
   }
   function meetWitch(l: Landed) {
@@ -338,7 +464,7 @@ export function createCurse(host: MoodHost): MoodRun {
     const d = far(z.t) || 1;
     const b: Blow = { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power: 4, y: 1.6, up: 0.05 };
     impact(z.t.x, z.t.z, z.t.y, b, false);
-    pack.knock(z, TOOLS.sling.down, b);
+    pack.knock(z, siege.lies() ?? TOOLS.sling.down, b);
   }
   function net() {
     if (!ready('net')) return;
@@ -347,7 +473,7 @@ export function createCurse(host: MoodHost): MoodRun {
     wait.net = TOOLS.net.wait;
     place.burst({ x: p.x - Math.sin(p.heading) * 3, z: p.z - Math.cos(p.heading) * 3 }, 3, '#d8d2bc');
     host.sound.thud(0.6);
-    for (const z of list) pack.knock(z, TOOLS.net.down);
+    for (const z of list) pack.knock(z, siege.lies() ?? TOOLS.net.down);
   }
   function flare() {
     if (!ready('flare')) return;
@@ -357,7 +483,7 @@ export function createCurse(host: MoodHost): MoodRun {
     fx.jar(0.8);
     for (const z of awake(TOOLS.flare.reach, 4)) {
       const d = far(z.t) || 1;
-      pack.knock(z, TOOLS.flare.down, { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power: 7 - d * 0.4, y: 1.1, up: 0.45 });
+      pack.knock(z, siege.lies() ?? TOOLS.flare.down, { x: (z.t.x - p.x) / d, z: (z.t.z - p.z) / d, power: 7 - d * 0.4, y: 1.1, up: 0.45 });
     }
   }
 
@@ -393,6 +519,7 @@ export function createCurse(host: MoodHost): MoodRun {
     host.behindFade(() => {
       if (over) { failed(); return; }
       duel.stop();
+      if (siege.on) { siege.stop(); s.lostNights++; }
       const q = host.clear(refuge());
       host.setPose(q.x, q.z, 0);
       game.minutes += until(game.minutes, DAWN + 0.1);
@@ -435,6 +562,8 @@ export function createCurse(host: MoodHost): MoodRun {
   // -------------------------------------------------------------------------
   // Things to do with one's hands. They take a moment of standing still.
 
+  type Act = ReturnType<MoodThing['menu']>[number];
+  const act = (my: string, en: string, go: () => void, ok = true, reason?: string): Act => ({ my, en, ok, reason, go });
   function doing(name: T2, at: P2, need: number, done: () => void) {
     const start = () => { work = { name, at, t: 0, need, done }; };
     if (far(at) < 2) start(); else host.walkTo(`${name[0]} / ${name[1]}`, at, 1.5, start);
@@ -483,12 +612,58 @@ export function createCurse(host: MoodHost): MoodRun {
     const q = place.bambooAt(s);
     if (!q) return;
     doing(['ဝါး ခုတ်နေတယ်', 'Cutting bamboo'], q.at, 2.6, () => {
-      s.bamboo |= 1 << q.i;
+      s.cuts |= 1 << q.i;
+      s.stock.bamboo += CUT;
       host.sound.thud(0.4);
+      if (!s.finds.armour && !all(s.bamboo, BAMBOO)) s.bamboo |= s.bamboo + 1;
       const n = count(s.bamboo);
-      host.toast(n === BAMBOO ? ['ဝါး စုံပြီ · ကိုထွန်းလင်းဆီ ယူသွားပါ', 'That is enough bamboo. Take it to Ko Tun Lin'] : [`ဝါး ${n}/${BAMBOO} စည်း`, `${n} of ${BAMBOO} bundles`], true);
+      host.toast(s.finds.armour ? [`ဝါး +${CUT} · စုစုပေါင်း ${s.stock.bamboo} စည်း`, `+${CUT} bamboo, ${s.stock.bamboo} in all`]
+        : n === BAMBOO ? [`ဝါး +${CUT} · ချပ်ဝတ်အတွက်လည်း စုံပြီ၊ ကိုထွန်းလင်းဆီ ယူသွားပါ`, `+${CUT} bamboo, and enough for the armour. Take it to Ko Tun Lin`]
+          : [`ဝါး +${CUT} · ချပ်ဝတ်အတွက် ${n}/${BAMBOO}`, `+${CUT} bamboo · for the armour ${n} of ${BAMBOO}`], true);
       keep();
     });
+  }
+  /** What can be done at one place in the stockade. */
+  function works(i: number): Act[] {
+    if (!fortOpen()) return [];
+    const b = fort.sites[i], { kind, a, r } = SITES[i];
+    // from whichever side the player stands
+    const by = r + (far(GREEN) > r ? 1.1 : -1.1);
+    const spot = kind === 'fence' ? { x: GREEN.x + Math.cos(a) * by, z: GREEN.z + Math.sin(a) * by } : { x: b.at.x, z: b.at.z };
+    const cost = COST[kind];
+    const spend = (n: number, iron = 0) => { s.stock.bamboo -= n; s.stock.iron -= iron; };
+    const done = () => { host.sound.thud(0.5); keep(); };
+    const short = `ဝါး မလောက်ဘူး · ${s.stock.bamboo} bamboo left`;
+    if (!s.fort[i]) {
+      if (siege.on) return [];
+      const [my, en] = ({ fence: ['ဝါးခြံစည်းရိုး ဆောက်', 'Build a bamboo fence'], trap: ['ကြိုးထောင်ချောက် ဆင်', 'Lay a snare'], fire: ['မီးတိုင် စိုက်', 'Set up a fire basket'] } as const)[kind];
+      return [act(`${my} · ဝါး ${cost}`, `${en} · ${cost} bamboo`, () => doing(['ဆောက်နေတယ်', 'Building'], spot, 1.8, () => {
+        if (s.stock.bamboo < cost) return;
+        spend(cost);
+        s.fort[i] = 1;
+        s.sound[i] = 1;
+        fort.fallen.delete(i);
+        fx.land(b.at.x, b.at.y, b.at.z, 3);
+        host.toast([`ဝါး ${s.stock.bamboo} စည်း ကျန်`, `${s.stock.bamboo} bamboo left`], true);
+        done();
+      }), s.stock.bamboo >= cost, short)];
+    }
+    const out: Act[] = [];
+    if (kind === 'fence') {
+      if (s.sound[i] < 0.95) out.push(act('ပြင်မယ် · ဝါး 1', 'Mend it · 1 bamboo', () => doing(['ပြင်နေတယ်', 'Mending'], spot, 1.5, () => { if (s.stock.bamboo < 1 || !s.fort[i]) return; spend(1); s.sound[i] = siege.on ? Math.min(1, s.sound[i] + 0.45) : 1; done(); }), s.stock.bamboo > 0, short));
+      if (s.fort[i] === 1 && healed.has('tz9') && !siege.on) out.push(act(`သံနဲ့ စည်းမယ် · သံ ${BIND.iron}၊ ဝါး ${BIND.bamboo}`, `Bind it with iron · ${BIND.iron} iron, ${BIND.bamboo} bamboo`, () => doing(['သံစည်းနေတယ်', 'Binding it with iron'], spot, 2, () => {
+        if (s.stock.iron < BIND.iron || s.stock.bamboo < BIND.bamboo) return;
+        spend(BIND.bamboo, BIND.iron);
+        s.fort[i] = 2;
+        s.sound[i] = 1;
+        audio.play('curse.crack', b.at, { rate: 1.3 });
+        done();
+      }), s.stock.iron >= BIND.iron && s.stock.bamboo >= BIND.bamboo, `သံ ${s.stock.iron} · iron ${s.stock.iron}`));
+    } else if (siege.on && b.live <= 0) {
+      if (kind === 'fire') out.push(act('မီးပြန်မွှေး', 'Light it again', () => doing(['မီးမွှေးနေတယ်', 'Lighting the fire'], spot, 1.3, () => { b.live = siege.omen.fire; audio.play('curse.fire', b.at); })));
+      else out.push(act('ပြန်ဆင်', 'Set it again', () => doing(['ထောင်ချောက် ဆင်နေတယ်', 'Setting the snare'], spot, 2.2, () => { b.live = 1; b.catch!.visible = false; })));
+    }
+    return out;
   }
   const search = (at: THREE.Vector3, f: Find) => doing(['ရှာနေတယ်', 'Searching'], at, 2.4, () => gain(f));
 
@@ -507,8 +682,6 @@ export function createCurse(host: MoodHost): MoodRun {
   thet.root.rotation.y = Math.atan2(daughterAt.uz, -daughterAt.ux);
   host.scene.add(thet.root);
 
-  type Act = ReturnType<MoodThing['menu']>[number];
-  const act = (my: string, en: string, go: () => void, ok = true, reason?: string): Act => ({ my, en, ok, reason, go });
   /** A thing that is only there while something can be done with it. */
   const thing = (id: string, r: number, at: () => THREE.Vector3 | null, lift: number, name: string, menu: () => Act[]): MoodThing => ({
     id, r, menu, name: () => name, state: () => '',
@@ -532,7 +705,7 @@ export function createCurse(host: MoodHost): MoodRun {
     thing('curse-ring', 3.2, nearRing, 1.4, 'မီးဝိုင်း · The ring of lamps', () => {
       const out: Act[] = [];
       if (!night() && far(GREEN) < 14 && chapterOf(s.step) >= 2 && !s.end && !s.finds.wind) out.push(act('တရားထိုင်', 'Sit in meditation', breathe));
-      if (night()) { if (inRing()) out.push(act('မိုးလင်းအထိ နားမယ်', 'Rest until dawn', () => host.pass(until(game.minutes, DAWN + 0.1)))); } else if (!s.end && past('wake', 'aye', 'phoe', 'well', 'morning', 'elder', 'muster')) out.push(act('နေဝင်အထိ စောင့်မယ်', 'Wait until dark', () => host.pass(until(game.minutes, DUSK - 0.1))));
+      if (night()) { if (callable()) out.push(act('မောင်းထုပြီး ခုခံမယ်', 'Strike the gong and defend the lamps', gong, besieged !== dawnsSeen && (hour() > 12 || hour() < 3), 'ဒီညအတွက် ပြီးပြီ · No more tonight')); if (inRing() && !siege.on) out.push(act('မိုးလင်းအထိ နားမယ်', 'Rest until dawn', () => host.pass(until(game.minutes, DAWN + 0.1)))); } else if (!s.end && past('wake', 'aye', 'phoe', 'well', 'morning', 'elder', 'muster')) out.push(act('နေဝင်အထိ စောင့်မယ်', 'Wait until dark', () => host.pass(until(game.minutes, DUSK - 0.1))));
       return out;
     }),
     thing('curse-hut', 2.4, () => place.hut, 1, 'မီးလောင်အိမ် · The burnt house', () => {
@@ -543,8 +716,12 @@ export function createCurse(host: MoodHost): MoodRun {
     }),
     thing('curse-staff', 0.8, () => (hunting('staff') ? place.staffAt : null), 0.6, 'လှေသမားတွေရဲ့ ပစ္စည်းပုံ · The boatmen’s things', () => [act('ရှာကြည့်', 'Search', () => search(place.staffAt, 'staff'))]),
     thing('curse-net', 0.9, () => (hunting('net') ? place.netAt : null), 0.8, 'လှန်းထားတဲ့ ပိုက်ကွန် · A net hung to dry', () => [act('ယူမယ်', 'Take it down', () => search(place.netAt, 'net'))]),
-    thing('curse-bamboo', 0.7, () => (hunting('armour') ? place.bambooAt(s)?.at ?? null : null), 1, 'ဝါးရုံ · Bamboo', () => [act('ဝါး ခုတ်', 'Cut a bundle', cutBamboo)]),
+    thing('curse-bamboo', 0.7, () => (!night() && chapterOf(s.step) >= 2 && !s.end ? place.bambooAt(s)?.at ?? null : null), 1, 'ဝါးရုံ · Bamboo', () => [act(`ဝါး ခုတ် · +${CUT}`, `Cut bamboo · +${CUT}`, cutBamboo)]),
     thing('curse-monk', 0.7, () => { const q = place.monkAt(s); return q && chapterOf(s.step) >= 4 && far(q) < 60 ? q : null; }, 1.1, 'ဆရာတော် ဦးဝိမလ · Sayadaw U Vimala', () => [act('ဦးတင်ပြီး စကားလျှောက်', 'Pay respects and talk', () => host.walkTo('ဆရာတော် / The Sayadaw', place.monkAt(s)!, 1.8, () => host.say(sayadaw(c))))]),
+    ...SITES.map((q, i) => thing(`curse-fort-${i}`, q.kind === 'fence' ? 1 : 0.7, () => (fortOpen() ? fort.sites[i].at : null), 0.8,
+      ({ fence: 'ဝါးခြံစည်းရိုး · Bamboo fence', trap: 'ထောင်ချောက် · Snare', fire: 'မီးတိုင် · Fire basket' } as const)[q.kind], () => works(i))),
+    thing('curse-lift', 0.7, () => { const m = band.list.filter((q) => q.down > 1).sort((a, b) => far(a) - far(b))[0]; return m ? new THREE.Vector3(m.x, m.y, m.z) : null; }, 0.7, 'အဖော် · Your companion',
+      () => [act('ထူမယ်', 'Help them up', () => { const m = band.list.filter((q) => q.down > 1).sort((a, b) => far(a) - far(b))[0]; if (m) doing(['ထူနေတယ်', 'Helping them up'], { x: m.x, z: m.z }, 1, () => band.lift(m)); })]),
     thing('curse-doll', 0.7, () => (night() ? place.dollAt(s)?.at ?? null : null), 1.4, 'ကောက်ရိုးရုပ် · Straw figure', () => (chapterOf(s.step) < 2 || s.end ? [] : [act('မီးရှို့', 'Burn it', burnDoll)])),
     thing('curse-jar', 0.8, () => place.jarAt(s)?.at ?? null, 0.6, 'သဇင်ရေမန္တန် · Thazin blessed water', () => {
       if (s.step === 'heal') return [act('ရိုက်ခွဲ', 'Break it', breakJar, night(), 'ညမှ တံဆိပ်ပေါ်မယ် · Her seal only shows at night')];
@@ -558,11 +735,18 @@ export function createCurse(host: MoodHost): MoodRun {
       () => [act('စကားပြော', 'Talk', () => host.walkTo(`${t.r.name[0]} / To ${t.r.name[1]}`, t, 1.7, () => {
         const [my, en] = greeting(c, t.r.id) ?? t.r.hello;
         host.folk.talking = t;
-        host.say({ who: `${t.r.name[0]} · ${t.r.name[1]} · ${t.r.role[1]}`, my: `“${my}”`, en: `“${en}”`, choices: [{ my: 'သွားတော့မယ်နော်။', en: 'Goodbye.', pick: () => { host.folk.talking = null; return null; } }] });
+        host.say({ who: `${t.r.name[0]} · ${t.r.name[1]} · ${t.r.role[1]}`, my: `“${my}”`, en: `“${en}”`, choices: [...talk(c, t.r.id), { my: 'သွားတော့မယ်နော်။', en: 'Goodbye.', pick: () => { host.folk.talking = null; return null; } }] });
       }))])),
   ];
 
-  const hud = createHud({ strike: tap, slip, drink, sling, net, flare, press: () => struggle?.press() });
+  const hud = createHud({ strike: tap, slip, drink, sling, net, flare, band: order, press: () => struggle?.press() });
+  /** Come along, or keep watch at the pagoda. */
+  function order() {
+    if (!band.able) return;
+    s.stay = !s.stay;
+    keep();
+    host.toast(s.stay ? ['အဖော်တွေ စေတီကို စောင့်နေမယ်', 'Your companions will guard the pagoda'] : ['အဖော်တွေ မင်းနဲ့ လိုက်လာမယ်', 'Your companions are coming with you'], true);
+  }
 
   /** Where the gold ring points for this step. */
   function target(): P2 | null {
@@ -577,11 +761,12 @@ export function createCurse(host: MoodHost): MoodRun {
       case 'lamps': return place.lampAt(s)?.at ?? GREEN;
       case 'hut': return place.hut;
       case 'arms': case 'rescue': {
+        if (s.step === 'arms' && !s.heldNights && (dark || have(s.finds) >= ARMED)) return !dark && s.stock.bamboo < 2 ? place.bambooAt(s)?.at ?? GREEN : GREEN;
         const f = following(s, dark);
         if (!f) return s.step === 'rescue' && have(s.items) === 4 ? place.hut : GREEN;
         if (f === 'staff') return place.staffAt;
         if (f === 'net') return place.netAt;
-        if (f === 'armour') return count(s.bamboo) < BAMBOO ? place.bambooAt(s)?.at ?? null : of('tun') ?? null;
+        if (f === 'armour') return !all(s.bamboo, BAMBOO) ? place.bambooAt(s)?.at ?? null : of('tun') ?? null;
         if (f === 'flare') return place.dollAt(s)?.at ?? null;
         if (f === 'wind') return GREEN;
         if (f === 'lotus') return thetPos;
@@ -613,6 +798,12 @@ export function createCurse(host: MoodHost): MoodRun {
   function dawn() {
     s.nights++;
     guarded = true;
+    broken = leeched = false;
+    place.snuff(false);
+    s.cuts = 0;
+    // whoever is awake does their share before sunrise
+    const hands = band.list.length;
+    if (hands && chapterOf(s.step) <= 4) { s.stock.bamboo += hands * 2; host.toast([`အဖော်တွေ ဝါး ${hands * 2} စည်း ခုတ်ပေးထားတယ်`, `Your companions have cut ${hands * 2} bamboo for you`], true); }
     duel.stop();
     if (s.step === 'lamps') s.step = 'dusk';
     keep();
@@ -631,6 +822,8 @@ export function createCurse(host: MoodHost): MoodRun {
     if (speed > 60) speed = 0;
     last = { x: p.x, z: p.z };
 
+    // still burning at first light: that is a night held too
+    if (siege.on && !dark) { siege.stop(); held_(); }
     if (dawns() > dawnsSeen) { dawnsSeen = dawns(); if (!s.end) dawn(); }
     if (dark && !wasNight) {
       audio.play('curse.laugh', null);
@@ -655,7 +848,16 @@ export function createCurse(host: MoodHost): MoodRun {
       held.t.x += (held.t.x - p.x) / d * k;
       held.t.z += (held.t.z - p.z) / d * k;
     }
+    if (siege.on && !out && far(GREEN) > 75) { siege.stop(); s.lostNights++; broken = true; place.snuff(true); host.toast(['မင်း ထွက်သွားလို့ မီးဝိုင်း ငြိမ်းသွားပြီ', 'You left, and the lamps went out'], false); }
     pack.update(pulse, dark, frozen, speed);
+    siege.update(pulse, frozen);
+    band.update(pulse, dark && chapterOf(s.step) >= 2, frozen);
+    fort.update(dt, time, { shown: far(GREEN) < 120 && !s.end, planning: fortOpen() && !siege.on, siege: siege.on });
+    if (!dark && !reading && hour() > 16.5 && told !== dawnsSeen && chapterOf(s.step) >= 2 && chapterOf(s.step) <= 4 && here() === 'thazin') {
+      told = dawnsSeen;
+      const q = OMEN[siege.omen.id];
+      host.toast([`ဒီည: ${q.name[0]} — ${q.how[0]}`, `Tonight: ${q.name[1]}. ${q.how[1]}`], true);
+    }
     if (!frozen) {
       const near = pack.nearest() ?? (duel.on ? duel.at : null);
       // the first of them teaches the keys, and time waits for the first dodge
@@ -677,7 +879,8 @@ export function createCurse(host: MoodHost): MoodRun {
       if (dark && host.afoot()) {
         // nobody catches their breath in the middle of a fight
         panting = fighter.busy ? 1.1 : Math.max(0, panting - dt);
-        breath.update(dt, speed, kit(s).rest * (panting > 0 ? 0.2 : 1), kit(s).tire);
+        const nurse = band.has('healer');
+        breath.update(dt, speed, kit(s).rest * (panting > 0 ? 0.2 : 1) * (nurse && far(nurse) < 6 ? 2.2 : 1), kit(s).tire);
       } else if (!dark) breath.v = 1;
       if (struggle && held) {
         p.heading = Math.atan2(-(held.t.x - p.x), -(held.t.z - p.z));
@@ -689,7 +892,20 @@ export function createCurse(host: MoodHost): MoodRun {
           z.mode = 'still';
           grace = FIGHT.grace;
           fighter.kick();
-        } else if (r === 'lost') lose();
+        } else if (r === 'lost') {
+          const nurse = band.has('healer');
+          if (nurse && !leeched && far(nurse) < 30) {
+            leeched = true;
+            const z = held;
+            letGo();
+            z.mode = 'still';
+            grace = FIGHT.grace + 1;
+            breath.v = 0.7;
+            fighter.kick();
+            place.burst(p, 4, '#9fe0a0');
+            host.toast([`${nurse.t.r.name[0]} က မင်းကို ဆွဲထုတ်ပေးလိုက်တယ် · ဒီညအတွက် ဒီတစ်ခါပဲ`, `${nurse.t.r.name[1]} pulled you free. Only once a night`], true);
+          } else lose();
+        }
       }
       if (work) {
         work.t += dt;
@@ -708,7 +924,8 @@ export function createCurse(host: MoodHost): MoodRun {
     // walking away from her last words does not end it
     if (judged && !reading && !out && !s.end) host.say(judgement(c));
     const d = duel.state;
-    hud.foe(duel.on ? { name: `မြမှိုင်း · The witch   ${d.round + 1}/${d.rounds}`, left: d.left, line: duel.open ? 'သူမ အားနည်းနေတယ် — အနားကပ်ပြီး ရိုက်! · She is weak. Get close and strike!'
+    const w = siege.state;
+    hud.foe(siege.on ? { lamps: true, name: `${OMEN[siege.omen.id].name[0]} · ${OMEN[siege.omen.id].name[1]}   ${w.wave}/${w.waves}`, left: w.lamps, line: w.rest ? `မီးဝိုင်းရဲ့ အလင်း · နောက်လှိုင်း ${Math.ceil(w.rest)} စက္ကန့် · The light of the lamps · next wave in ${Math.ceil(w.rest)}` : `မီးဝိုင်းကို ကာပါ · ကျန် ${w.left} · Guard the lamps · ${w.left} left` } : duel.on ? { name: `မြမှိုင်း · The witch   ${d.round + 1}/${d.rounds}`, left: d.left, line: duel.open ? 'သူမ အားနည်းနေတယ် — အနားကပ်ပြီး ရိုက်! · She is weak. Get close and strike!'
       : `ပြန်ပါသွားတဲ့ ရွာသားတွေကို ကယ်ပါ (${pack.list.length}) · အနီကွင်းကို ရှောင် · Save those she took, and stay out of the red circles   ♥ ${d.bear - d.burns}` } : null);
 
     // done with it: the hands come down again
@@ -720,7 +937,7 @@ export function createCurse(host: MoodHost): MoodRun {
     heart -= dt;
     if (near < 14 && heart <= 0) { heart = 0.45 + near * 0.05; audio.play('curse.heart', null, { level: 0.4 + calm }); }
 
-    const gloom = !dark ? 0 : freed(here()) && !met ? 0.25 : 1;
+    const gloom = !dark ? 0 : freed(here()) && !met ? 0.25 : siege.on && siege.omen.id === 'mist' ? 1.3 : 1;
     sky.gloom += (gloom - sky.gloom) * Math.min(1, dt * 0.6);
     thet.root.visible = !dark && far(thetPos) < 70;
     if (thet.root.visible) thet.update(dt, 0, 0, false);
@@ -732,23 +949,27 @@ export function createCurse(host: MoodHost): MoodRun {
       voiceT += dt;
       if (voiceT > 6) { voices.shift(); voiceT = 0; if (!voices.length) host.ui.subtitle(null); }
     }
-    hud.show({ falls: s.falls, breath: breath.v, spent: breath.spent, night: (gloom === 1) && !reading && !out, toddy: s.toddy, hidden: unseen, fear: calm, over: !!s.end || hud.paged,
-      chapter: CHAPTERS[chapterOf(s.step) - 1], n: chapterOf(s.step), light: chapterOf(s.step) >= 4 ? light : null,
+    hud.show({ falls: s.falls, breath: breath.v, spent: breath.spent, night: gloom >= 1 && !reading && !out, toddy: s.toddy, hidden: unseen, fear: calm, over: !!s.end || hud.paged,
+      chapter: CHAPTERS[chapterOf(s.step) - 1], n: chapterOf(s.step), light: chapterOf(s.step) >= 4 ? light : null, band: band.able ? s.stay ? 'စေတီမှာ စောင့် · Guarding' : `လိုက်နေတယ် · With you ×${band.following}` : null,
       tools: { sling: s.finds.sling ? wait.sling : null, net: s.finds.net ? wait.net : null, flare: s.finds.flare ? wait.flare : null } });
   }
 
   return {
     things, update,
-    next() { const [my, en] = goal(c, night()); return s.end ? null : { my, en, at: target() }; },
+    next() { const [my, en] = aim(); return s.end ? null : { my, en, at: target() }; },
     talk: (who) => talk(c, who.r.id),
     greet: (who) => greeting(c, who.r.id),
     before: (id) => id.startsWith('curse-') && id !== 'curse-ring' && id !== 'curse-monk',
     journal: () => {
       if (s.end) return [{ title: ENDINGS[s.end].title, text: ENDINGS[s.end].text, main: true }];
-      const [my, en] = goal(c, night());
+      const [my, en] = aim();
       return [
         { title: ['ကျိန်စာသင့်ရွာ', 'The Cursed Village'], text: [my, en], main: true },
         { title: [`မီးအိမ် ${FALLS - s.falls}/${FALLS}`, `Chances ${FALLS - s.falls}/${FALLS}`], text: ['သူတို့ ဖမ်းမိတိုင်း တစ်လုံး ငြိမ်းမယ်။ ငါးလုံးလုံး ငြိမ်းရင် အစကနေ ပြန်စရမယ်', 'One goes out each time they catch you. When all five are out, it begins again'] },
+        ...(chapterOf(s.step) >= 2 && chapterOf(s.step) <= 4 ? [{ title: [`ခံတပ် · ${OMEN[siege.omen.id].name[0]}`, `The stockade · ${OMEN[siege.omen.id].name[1]}`] as T2, text: [
+          `ဒီည: ${OMEN[siege.omen.id].how[0]}။ ဝါး ${s.stock.bamboo} · သံ ${s.stock.iron} · ကာနိုင်ခဲ့တဲ့ည ${s.heldNights}။ စေတီနားမှာ E နဲ့ ဆောက်ပြီး ညကျရင် မောင်းထုပါ`,
+          `Tonight: ${OMEN[siege.omen.id].how[1]}. Bamboo ${s.stock.bamboo}, iron ${s.stock.iron}, nights held ${s.heldNights}. Build with E near the pagoda, then strike the gong after dark`] as T2 }] : []),
+        ...band.list.map((m) => ({ title: [`အဖော် · ${m.t.r.name[0]}`, `Companion · ${m.t.r.name[1]}`] as T2, text: HELP[m.role] })),
         ...wanted(s).map((id) => ({
           title: about(id).name, text: about(id).how, tracked: following(s, night()) === id,
           track: () => { s.follow = id; keep(); host.toast(about(id).name, true); },
@@ -757,17 +978,19 @@ export function createCurse(host: MoodHost): MoodRun {
     },
     bag: () => [
       ...(s.torch ? [{ id: 'torch', n: '1', my: 'မီးတုတ်', en: 'Torch: it burns through the night' }] : []),
+      ...(chapterOf(s.step) >= 2 && chapterOf(s.step) <= 4 ? [{ id: 'cane', n: `${s.stock.bamboo}`, my: 'ဝါး (ခံတပ်)', en: 'Bamboo for the stockade' }, { id: 'iron', n: `${s.stock.iron}`, my: 'သံ', en: 'Iron, for the smith and the fences' }] : []),
       ...(s.toddy ? [{ id: 'toddy', n: `${s.toddy}/${TODDY_MOST}`, my: 'ထန်းရည်', en: 'Toddy: press C at night and they cannot smell you' }] : []),
       ...(Object.keys(s.finds) as Find[]).map((f) => ({ id: f, n: '✓', my: FIND[f].name[0], en: `${FIND[f].name[1]}: ${FIND[f].use[1]}` })),
       ...(s.step === 'rescue' ? (Object.keys(s.items) as Item[]).map((i) => ({ id: i, n: '1', my: ITEM[i].name[0], en: ITEM[i].name[1] })) : []),
       ...(count(s.bamboo) && !s.finds.armour ? [{ id: 'bamboo', n: `${count(s.bamboo)}/${BAMBOO}`, my: 'ဝါး', en: 'Bamboo for Ko Tun Lin' }] : []),
     ],
-    dots: () => (s.end ? [] : [...pack.list.filter((z) => chapterOf(s.step) === 4 && !z.t.indoors).map((z) => ({ x: z.t.x, z: z.t.z, color: '#ff5a48' })), ...place.rings(s).map((r) => ({ x: r.x, z: r.z, color: '#ffb24a' }))]),
+    dots: () => (s.end ? [] : [...band.list.filter((m) => night() && !pack.allies.has(m.t)).map((m) => ({ x: m.x, z: m.z, color: '#8fe08a' })), ...pack.list.filter((z) => (chapterOf(s.step) === 4 || z.siege !== null && z.mode !== 'down') && !z.t.indoors).map((z) => ({ x: z.t.x, z: z.t.z, color: '#ff5a48' })), ...place.rings(s).map((r) => ({ x: r.x, z: r.z, color: '#ffb24a' }))]),
     key(code) {
       if (out || hud.paged) return true;
       if (struggle) { if (code === 'Space' || code === 'KeyE') struggle.press(); return code !== 'Escape'; }
       if (code === 'Space' && night() && host.afoot()) { strike(); return true; }
       const tool = ({ KeyC: drink, KeyR: sling, KeyQ: net, KeyX: flare } as Record<string, (() => void) | undefined>)[code];
+      if (code === 'KeyZ' && night() && band.able) { order(); return true; }
       if (code === 'KeyF' && canFight()) { slip(); return true; }
       if (tool && night() && host.afoot()) { tool(); return true; }
       return false;
@@ -785,6 +1008,6 @@ export function createCurse(host: MoodHost): MoodRun {
     get pace() { return (night() ? fighter.pace : 1) * (breath.spent && night() ? 0.62 : 1) * kit(s).pace; },
     get sway() { return unseen > 0 ? Math.sin(unseen * 1.3) * 0.035 : 0; },
     get alarm() { return night() && (!freed(here()) || duel.on || s.step === 'final' && far(place.hut) < 70); },
-    debug: { s, pack, place, breath, get held() { return held; }, get work() { return work; }, duel, healed, tally, wait, sling, net, flare, get light() { return light; }, get struggle() { return struggle; }, lose, strike: tap, fighter, fx, slip, drink, target, hud },
+    debug: { s, fort, band, siege, gong, works, giveBack, pack, place, breath, get held() { return held; }, get work() { return work; }, duel, healed, tally, wait, sling, net, flare, get light() { return light; }, get struggle() { return struggle; }, lose, strike: tap, fighter, fx, slip, drink, target, hud },
   };
 }

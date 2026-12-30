@@ -38,16 +38,89 @@ export interface CurseState {
   /** U Phoe Thar has promised to say it in front of everyone. */
   truth: boolean;
   end: Ending | null;
+  /** Bamboo and iron in hand for building. */
+  stock: { bamboo: number; iron: number };
+  /** What stands round the pagoda, one number a site (SITES): 0 nothing, 1 built, 2 bound with iron. */
+  fort: number[];
+  /** How whole each of them is, 0 to 1. */
+  sound: number[];
+  /** Bamboo clumps already cut today, one bit each. */
+  cuts: number;
+  /** Nights the pagoda was held, and nights it was not. */
+  heldNights: number;
+  lostNights: number;
+  /** Times the smith has worked on the player's weapon. */
+  blade: number;
+  /** The companions stay at the pagoda instead of coming along. */
+  stay: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// The stockade round Thazin's pagoda
+
+export type SiteKind = 'fence' | 'trap' | 'fire';
+export interface Site { kind: SiteKind; /** Bearing from the pagoda: x is cos, z is sin. */ a: number; /** Metres from it. */ r: number; }
+/** Radius of the fence, the bearings of its four ways in, and half the angle each fence covers. */
+export const FENCE_R = 11.5;
+export const GAPS = [0, 1, 2, 3].map((i) => i * Math.PI / 2);
+export const HALF = 0.275;
+export const SITES: Site[] = [
+  // two lengths of fence between each way in and the next
+  ...GAPS.flatMap((g): Site[] => [0.51, 1.06].map((d) => ({ kind: 'fence', a: g + d, r: FENCE_R }))),
+  ...GAPS.map((a): Site => ({ kind: 'trap', a, r: 14.2 })),
+  ...GAPS.map((g): Site => ({ kind: 'fire', a: g - 0.19, r: 12.6 })),
+];
+export const COST: Record<SiteKind, number> = { fence: 3, trap: 2, fire: 2 };
+/** Binding a fence with iron. */
+export const BIND = { iron: 1, bamboo: 1 };
+/** Bundles from one clump, once a day. */
+export const CUT = 6;
+/** Iron for each of the smith's three pieces of work on the player's weapon. */
+export const BLADE = [2, 3, 4];
+
+/** What the witch sends on a given night. The first is the gentlest; after the last they come round again, more of them. */
+export interface Omen { id: 'first' | 'runners' | 'wind' | 'giants' | 'mist' | 'around'; waves: number; more: number; /** Seconds a fire basket burns. */ fire: number; kind?: 'quick' | 'heavy'; /** How many sides they come from at once. */ sides: number; }
+export const OMENS: Omen[] = [
+  { id: 'first', waves: 2, more: 0, fire: 90, sides: 1 },
+  { id: 'runners', waves: 3, more: 1, fire: 80, kind: 'quick', sides: 2 },
+  { id: 'wind', waves: 3, more: 1, fire: 28, sides: 2 },
+  { id: 'giants', waves: 3, more: 0, fire: 80, kind: 'heavy', sides: 2 },
+  { id: 'mist', waves: 3, more: 2, fire: 80, sides: 3 },
+  { id: 'around', waves: 4, more: 1, fire: 70, sides: 4 },
+];
+export const omenOf = (s: CurseState) => OMENS[s.heldNights < OMENS.length ? s.heldNights : 1 + (s.heldNights - 1) % (OMENS.length - 1)];
+export const SIEGE = {
+  /** In a wave on the first night, and at most. */
+  size: 3, most: 8,
+  /** Seconds between waves. */
+  rest: 9,
+  /** Light the lamps lose to one blow, of 100, and win back each second between waves. */
+  smite: 3, mend: 2.2,
+  /** Strength a fence loses to one blow: bamboo, and bound with iron. The heavy ones do twice as much. */
+  batter: [0, 0.085, 0.045],
+  /** Iron and bamboo left behind when the night is held. */
+  spoils: { iron: 3, bamboo: 4 },
+};
+
+// ---------------------------------------------------------------------------
+// Those who stand with the player
+
+export type Role = 'fighter' | 'smith' | 'sling' | 'healer' | 'builder';
+/** Who becomes what once given back, in the order the held nights give them back. */
+export const MATES: [id: string, role: Role][] = [['tz8', 'fighter'], ['tz9', 'smith'], ['tz7', 'healer'], ['kyaw', 'sling'], ['tz1', 'builder'], ['nl2', 'fighter']];
+/** At most this many come along; the rest keep watch at the pagoda. */
+export const ALONG = 2;
 
 export const fresh = (): CurseState => ({
   version: 2, step: 'wake', falls: 0, nights: 0, lamps: 0, dolls: 0, bamboo: 0, jars: 0, finds: {}, items: {}, healed: [],
   follow: '', torch: false, toddy: 1, truth: false, end: null,
+  stock: { bamboo: 6, iron: 0 }, fort: SITES.map(() => 0), sound: SITES.map(() => 1), cuts: 0, heldNights: 0, lostNights: 0, blade: 0, stay: false,
 });
 
 /** A game begun before the story had chapters goes on from the nearest place in it. */
 export function upgrade(old: { version: number }): CurseState {
-  if (old.version === 2) return old as CurseState;
+  // what was added since the save was made begins as in a new game
+  if (old.version === 2) return { ...fresh(), ...old } as CurseState;
   const o = old as unknown as Partial<Omit<CurseState, 'step'>> & { step: string };
   const early = ['wake', 'aye', 'phoe', 'well', 'dusk', 'lamps', 'morning'];
   return {
@@ -112,7 +185,7 @@ export function menace(s: CurseState) {
 export const kit = (s: CurseState) => ({
   reach: s.finds.staff ? 2.7 : FIGHT.reach,
   /** What a blow is worth, against a plain stick. */
-  force: s.finds.staff ? 1.35 : 1,
+  force: (s.finds.staff ? 1.35 : 1) + s.blade * 0.35,
   down: s.finds.staff ? 7 : FIGHT.down,
   pace: s.finds.sandals ? 1.14 : 1,
   /** Breath won back, and spent running. */
