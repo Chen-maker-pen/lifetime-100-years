@@ -32,3 +32,8 @@
 .runclock { position: fixed; z-index: 11; left: 50%; top: 58px; transform: translateX(-50%); display: grid; justify-items: center; padding: 6px 16px; border-radius: 10px; background: #1b1610d9; border: 1px solid #ffd27a55; text-align: center; font-size: .84rem; line-height: 1.6; pointer-events: none; }
 .runclock[hidden] { display: none; }
 .runclock b { font-size: 1.05rem; color: #ffe2a0; }
+
+/* a fare on its way from the passenger's hand to the purse */
+.fly { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; }
+.fly.coin { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c0, #f0c24a 45%, #a8741a); box-shadow: inset 0 0 0 2px #fbe08a99, 0 2px 5px #0007; }
+.fly.note { width: 44px; height: 22px; border-radius: 2px; background: radial-gradient(circle at 50% 50%, #e9f2d8 0 5px, #0000 6px), linear-gradient(100deg, #7ba06a, #b7cf98 50%, #6d9460); box-shadow: inset 0 0 0 2px #e6f0d099, 0 2px 6px #0007; }
