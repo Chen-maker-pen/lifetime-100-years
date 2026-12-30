@@ -48,7 +48,7 @@ export function createCurse(host: MoodHost): MoodRun {
   const { p, me, world, game } = host;
   const s = upgrade(host.load<CurseState>(fresh));
   // the smith came to the village after some had already brought everyone back
-  if (['muster', 'final', 'over'].includes(s.step) && !s.healed.includes('tz9')) s.healed.push('tz9');
+  if (!s.healed.includes('tz9') && (['muster', 'final', 'over'].includes(s.step) || VILLAGERS.every((r) => r.id === 'tz9' || s.healed.includes(r.id)))) s.healed.push('tz9');
   host.folk.join('thazin', VILLAGERS);
   host.folk.join('mandalay', TOWNSPEOPLE, TOWN_AT.map((q) => host.clear(q)));
   const place = createScene(host);
@@ -627,7 +627,9 @@ export function createCurse(host: MoodHost): MoodRun {
   function works(i: number): Act[] {
     if (!fortOpen()) return [];
     const b = fort.sites[i], { kind, a, r } = SITES[i];
-    const spot = kind === 'fence' ? { x: GREEN.x + Math.cos(a) * (r - 1.1), z: GREEN.z + Math.sin(a) * (r - 1.1) } : { x: b.at.x, z: b.at.z };
+    // from whichever side the player stands
+    const by = r + (far(GREEN) > r ? 1.1 : -1.1);
+    const spot = kind === 'fence' ? { x: GREEN.x + Math.cos(a) * by, z: GREEN.z + Math.sin(a) * by } : { x: b.at.x, z: b.at.z };
     const cost = COST[kind];
     const spend = (n: number, iron = 0) => { s.stock.bamboo -= n; s.stock.iron -= iron; };
     const done = () => { host.sound.thud(0.5); keep(); };
