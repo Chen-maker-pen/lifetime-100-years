@@ -235,8 +235,9 @@ window.addEventListener('keydown', (e) => {
   sound.unlock();
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
-  if (moodMenu.key(e.code)) return;
+  if (!chapter.asleep && moodMenu.key(e.code)) return;
   if (chapter.key(e.code)) return;
+  if (chapter.asleep) return;
   if (e.code === 'KeyP') { stats = !stats; return; }
   if (e.code === 'KeyB') { ui.toggleBag(); return; }
   if (e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
@@ -262,6 +263,8 @@ const press = (id: string, fn: (b: HTMLButtonElement) => void) => {
   const b = document.querySelector<HTMLButtonElement>(id)!;
   b.addEventListener('click', () => { fn(b); b.blur(); });
 };
+press('#sleep', () => chapter.sleep());
+press('#wake', () => chapter.wake());
 press('#save', () => { chapter.persist(); ui.toast(game.frozen ? 'စမ်းသပ်ဆန်နဲ့ဆို မသိမ်းဘူး · Nothing is saved while testing' : 'သိမ်းပြီးပါပြီ · Saved', !game.frozen); });
 // back to the last save: whatever happened since is dropped
 press('#load', () => { game.freeze(); location.reload(); });
@@ -385,6 +388,14 @@ function updateCamera(dt: number) {
     setFov(70, 1);
     return;
   }
+  if (mode.kind === 'still') {
+    camera.position.copy(mode.pos);
+    camera.lookAt(mode.at);
+    me.root.visible = true;
+    eyeDot.hidden = reticle.hidden = true;
+    setFov(50, 1);
+    return;
+  }
   lookYaw *= 0.9;
   lookPitch *= 0.9;
   me.root.visible = true;
@@ -447,6 +458,8 @@ let elapsed = 0;
 const focus = new THREE.Vector3();
 let shownLight: LightName | null = null;
 let clockLight = lightFor(game.minutes % 1440 / 60);
+/** It stays night for whoever is in bed, though the clock is at the morning already. */
+let inBed = false;
 let lawnSeen = lawnVersion.n;
 
 function frame(now: number) {
@@ -473,7 +486,7 @@ function frame(now: number) {
   shownY = chapter.riding || Math.abs(rise) > 1.6 ? player.y : shownY + rise * (1 - Math.exp(-dt * 14));
   me.root.position.set(player.x, shownY + chapter.seat, player.z);
   me.root.rotation.set(0, player.heading, 0);
-  const saddle = chapter.drive.saddle;
+  const saddle = chapter.bed ?? chapter.drive.saddle;
   if (saddle) { me.root.position.copy(saddle.pos); me.root.quaternion.copy(saddle.quat); }
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
@@ -485,6 +498,10 @@ function frame(now: number) {
   // a light picked by hand lasts until the clock reaches the next one
   const due = lightFor(game.minutes % 1440 / 60);
   if (due !== clockLight) { clockLight = due; if (!params.has('hour')) override.hour = null; }
+  if (inBed !== !!chapter.bed) {
+    inBed = !inBed;
+    override.hour = inBed ? 22 : params.has('hour') ? Number(params.get('hour')) : null;
+  }
   atmosphere.update(dt, elapsed, focus, game.minutes, inVehicle);
   world.city.setNight(sky.lamps);
   world.city.setWet(sky.wet);

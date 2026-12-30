@@ -6,7 +6,9 @@ import { Cart, CART, Ox } from '../thazin/farm/rigs';
 import type { Game } from '../game';
 import { createFarm, type Whereabouts } from '../thazin/farm';
 import type { FarmHost } from '../thazin/farm/host';
-import { OWN } from '../thazin/farm/rules';
+import { BED } from '../thazin/farm/layout';
+import { HOURS, OWN } from '../thazin/farm/rules';
+import { START } from '../thazin/terrain';
 import { cartText, FarmUI } from '../thazin/farm/ui';
 import { createGate } from '../thazin/gate';
 import { audio } from '../audio';
@@ -61,10 +63,11 @@ export interface ChapterEnv {
   player: Walker;
   dev: boolean;
   params: URLSearchParams;
-  setPose(x: number, z: number, heading: number): void;
+  setPose(x: number, z: number, heading: number, feet?: number): void;
 }
 
 export type CameraMode =
+  | { kind: 'still'; pos: THREE.Vector3; at: THREE.Vector3 }
   | { kind: 'follow'; lift?: number; distance?: number }
   | { kind: 'eye'; pos: THREE.Vector3; yaw: number; pitch: number };
 
@@ -261,13 +264,13 @@ export function createChapter(env: ChapterEnv) {
     ctx: { ...env.farm, goToMandalay: () => toTown() },
     ui: new FarmUI(ui), scene: world.farmScene, chapterScene: world.chapterScene,
     persist: () => persist(),
-    quiet: () => !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen() && !living.busy,
+    quiet: () => !asleep && !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen() && !living.busy,
     onPlan: () => cancelPlan(false),
   });
   const gate = createGate(world.farm.gatePivot, sound);
   const atGate = () => { const f = env.farm.player; return where() === 'farm' && !farm.riding && gate.near(f.x, f.z, f.y); };
   /** Who moves the body: the farm on its own land, and otherwise the open country or a vehicle. */
-  const where = (): Whereabouts => (ride || roam.bike || drive.riding || !free() ? 'away' : inFarm(p.x, p.z) ? 'farm' : 'out');
+  const where = (): Whereabouts => (asleep || ride || roam.bike || drive.riding || !free() ? 'away' : inFarm(p.x, p.z) ? 'farm' : 'out');
   const LADEN = 'ပခုံးပေါ်က အရင်ချ (G) · Put down what you carry first (G)';
 
   // -----------------------------------------------------------------------
@@ -403,6 +406,12 @@ export function createChapter(env: ChapterEnv) {
   let lookYaw = 0;
   let lookPitch = 0;
   let mapBig = false;
+  /** Gone to bed by Sleep mode, from the press of the button until awake again. */
+  let asleep = false;
+  /** On the mat, once the screen has gone dark. */
+  let inBed = false;
+  /** Fades to black under way. */
+  let fading = 0;
 
   const pay = (amount: number, line: Omit<Line, 'amount'>) => {
     G.money -= amount;
@@ -1037,11 +1046,88 @@ export function createChapter(env: ChapterEnv) {
   /** Something that happens out of sight, in the dark of a fade. */
   function behindFade(then: () => void) {
     ui.fade(true);
-    setTimeout(() => { then(); ui.fade(false); }, 1100);
+    fading++;
+    setTimeout(() => { fading--; then(); ui.fade(false); }, 1100);
   }
 
   function sleepThrough(m: number) {
     behindFade(() => { G.minutes += m; persist(); ui.toast(hhmm(G.minutes), true); });
+  }
+
+  // ----- Sleep mode: home and into bed at once, from anywhere
+
+  /** Lying on the mat in the family house, on the back, on the door's side of the post that stands in it. */
+  const mat = F(BED.x, BED.z);
+  const bed = {
+    pos: v3(mat.x + 0.85, VILLAGE.y + BED.y + 0.14, mat.z - 0.48),
+    quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, -Math.PI / 2, 0, 'YXZ')),
+  };
+  const bedside = (() => {
+    const eye = F(-12.4, -1.5);
+    return { kind: 'still' as const, pos: v3(eye.x, VILLAGE.y + BED.y + 1.75, eye.z), at: v3(mat.x, VILLAGE.y + BED.y - 0.35, mat.z - 0.3) };
+  })();
+
+  /** Why the player cannot drop everything and sleep now, or null. */
+  function sleepless(): string | null {
+    if (run.restless) return 'အန္တရာယ်ရှိနေတုန်း အိပ်လို့ မရဘူး · You can’t sleep while you are in danger';
+    if (beats.length || ui.routeOpen || ui.slipOpen || living.busy || living.journalOpen() || farm.busy || farm.talking || run.locked || phase === 'end') return 'လက်ရှိလုပ်နေတာ အရင်ပြီးအောင်လုပ်ပါ · Finish what you are doing first';
+    return null;
+  }
+
+  let actBefore: Avatar['act'] = null;
+  /** The hat comes off for the night. */
+  let hats: THREE.Object3D[] = [];
+  function sleep() {
+    if (asleep || fading || paused) return;
+    const why = sleepless();
+    if (why) { ui.toast(why, false); return; }
+    asleep = true;
+    closeMenu();
+    cancelPlan(false);
+    behindFade(() => {
+      // off whatever they are on; their own vehicle comes home too, a borrowed one stays
+      const own = drive.riding?.owned ? drive.riding : null;
+      living.stopJobs();
+      farm.leaveOff();
+      offVehicle();
+      if (own) { const lane = F(START.x, START.z); drive.move(own, lane.x, lane.z, START.heading + Math.PI); }
+      ride = null;
+      crossTo = null;
+      getOff = false;
+      subs = [];
+      ui.subtitle(null);
+      if (G.player.sacksOut) callOff();
+      else if (tripOn()) endTrip();
+      me.work = 'none';
+      me.asleep = true;
+      hats = [];
+      me.root.traverse((o) => { if (o.name.startsWith('Hat') && o.visible) hats.push(o); });
+      for (const o of hats) o.visible = false;
+      actBefore = me.act;
+      me.act = ({ head, arms, legs }) => {
+        head.rotation.set(0, 0.25, 0);
+        for (const a of arms) { a.shoulder.rotation.set(0.1, 0, a.side * 0.12); a.elbow.rotation.x = 0.2; }
+        for (const l of legs) { l.hip.rotation.x = l.knee.rotation.x = l.ankle.rotation.x = 0; }
+      };
+      env.setPose(mat.x, mat.z, Math.PI / 2, VILLAGE.y + BED.y);
+      inBed = true;
+      G.minutes += (HOURS.wake * 60 - G.minutes % 1440 + 1440) % 1440 || 1440;
+      persist();
+      ui.sleeping(true, !G.frozen);
+    });
+  }
+
+  function wake() {
+    if (!inBed || fading) return;
+    behindFade(() => {
+      inBed = asleep = me.asleep = false;
+      me.act = actBefore;
+      for (const o of hats) o.visible = true;
+      ui.sleeping(false);
+      env.setPose(mat.x, mat.z, Math.PI, VILLAGE.y + BED.y);
+      persist();
+      ui.toast('မနက် ၆ နာရီ ရောက်ပါပြီ · Morning, 06:00', true);
+    });
   }
 
   /** The trip is over, or called off: everything it brought along is put away. */
@@ -2101,7 +2187,7 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return paused || !!run.locked || !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
+    get locked() { return asleep || paused || !!run.locked || !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0 || farm.auto; },
 
     update(dt: number, time: number) {
@@ -2122,7 +2208,7 @@ export function createChapter(env: ChapterEnv) {
       const monk = living.monks();
       gong = monk ? gong - dt : 2;
       if (monk && gong <= 0) { gong = 12; audio.play('bell.gong', monk); }
-      if (news === 'here' && !ride) {
+      if (news === 'here' && !ride && !asleep) {
         sound.horn(0.6);
         if (roam.coach.root.position.distanceTo(tmp.set(p.x, p.y, p.z)) < 25) boardCoach();
       }
@@ -2226,6 +2312,10 @@ export function createChapter(env: ChapterEnv) {
     },
 
     key(code: string): boolean {
+      if (asleep) {
+        if (['KeyK', 'KeyE', 'Enter', 'Space', 'Escape'].includes(code)) wake();
+        return true;
+      }
       if (farm.talking && ui.speaker !== speaker) {
         if (code === 'KeyE' || code === 'Enter' || code === 'Space') { farm.interact(); return true; }
         return farm.key(code);
@@ -2251,6 +2341,7 @@ export function createChapter(env: ChapterEnv) {
       }
       if (where() === 'farm' && !living.journalOpen() && farm.key(code)) return true;
       if (code === 'KeyE') return use();
+      if (code === 'KeyK') { sleep(); return true; }
       if (drive.riding && code === 'KeyH') { drive.horn(); return true; }
       if (drive.riding && code === 'KeyV') { drive.toggleView(); return true; }
       if (drive.riding?.kind === 'car' && code === 'Digit4') { tuneRadio(); return true; }
@@ -2280,6 +2371,7 @@ export function createChapter(env: ChapterEnv) {
     get pace() { return where() === 'away' ? 1 : farm.speedFactor() * living.shops.pace * (run.pace ?? 1); },
 
     camera(): CameraMode {
+      if (inBed) return bedside;
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);
         const h = rideRoot()!.rotation.y;
@@ -2314,11 +2406,16 @@ export function createChapter(env: ChapterEnv) {
     /** Someone is standing there (never traps a player already too close). */
     inTheWay: (x: number, z: number) => (roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z)) || (drive.blocks(x, z) && !drive.blocks(p.x, p.z)),
     persist,
+    sleep,
+    wake,
+    get asleep() { return asleep; },
+    /** How the body lies while in bed, or null. */
+    get bed() { return inBed ? bed : null; },
     get farm() { return farm; },
     get sway() { return run.sway ?? 0; },
     view: (c: THREE.PerspectiveCamera) => run.view?.(c),
     /** Holds the clock, the mood and the player still. */
-    pause(on: boolean) { paused = on; },
+    pause(on: boolean) { paused = on || asleep; },
     devJump,
     setFast(on: boolean) { fast = on; timeScale = on ? 8 : 1; },
 
