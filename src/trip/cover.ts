@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { frontZ, SHAPES, stairLength, toWorld } from '../open/homefield';
 import { AVENUE, HILL_TOP, LOOKOUT, MOAT, NEW_ROADS, PALACE, STAIR, SUMMIT, TEMPLES } from '../mandalay/places';
+import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN_STAIR, YANKIN_SUMMIT, YANKIN_TOP } from '../mandalay/east';
 import type { Cover } from '../sky/ground';
 import { BRIDGE, BUS_ROUTE, CART_TO_GHAT, homeField, PADDIES, STREETS, VILLAGE_LANE, VILLAGES, WORLD, type P2 } from './layout';
 
@@ -10,7 +11,7 @@ import { BRIDGE, BUS_ROUTE, CART_TO_GHAT, homeField, PADDIES, STREETS, VILLAGE_L
 
 const W = WORLD.x1 - WORLD.x0;
 const D = WORLD.z1 - WORLD.z0;
-const COLS = 2048;
+const COLS = 3072;
 const ROWS = Math.round(COLS * D / W);
 
 export function paintCover(): Cover & { at(x: number, z: number): [number, number, number] } {
@@ -41,6 +42,8 @@ export function paintCover(): Cover & { at(x: number, z: number): [number, numbe
   c.filter = 'blur(5px)';
   c.fillStyle = '#00ff00';
   c.fillRect(63, -112, 252, 220);
+  for (const b of EAST_BLOCKS) c.fillRect(b.x0 + 4, b.z0 + 4, b.x1 - b.x0 - 8, b.z1 - b.z0 - 8);
+  for (const m of MARKETS) c.fillRect(m.x - m.hx - 6, m.z - m.hz - 4, m.hx * 2 + 16, m.hz * 2 + 8);
   c.filter = 'none';
   // the bus road's dusty verges
   const bridgeAt = BUS_ROUTE.findIndex((q) => q.y === BRIDGE.y);
@@ -73,6 +76,16 @@ export function paintCover(): Cover & { at(x: number, z: number): [number, numbe
   paved(SUMMIT.x - SUMMIT.half - 3, SUMMIT.z - SUMMIT.half - 3, SUMMIT.x + SUMMIT.half + 3, SUMMIT.z + SUMMIT.half + 3);
   paved(LOOKOUT.x0 - 1, LOOKOUT.z0 - 1, LOOKOUT.x1 + 1, LOOKOUT.z1 + 1);
   disc(HILL_TOP.x, HILL_TOP.z, 9, 11, '0,0,255', 1);
+  c.fillStyle = 'rgb(0,0,255)';
+  for (const s of EAST_STREETS) line([s.a, s.b], s.w + 6.4, 'rgb(0,0,160)');
+  for (const m of MARKETS) paved(m.x - m.hx - 1, m.z - m.hz - 1, m.x + m.hx + 8, m.z + m.hz + 1);
+  paved(CLOCK_SQUARE.x0, CLOCK_SQUARE.z0, CLOCK_SQUARE.x1, CLOCK_SQUARE.z1);
+  paved(TOWN_PAGODA.x - TOWN_PAGODA.half, TOWN_PAGODA.z - TOWN_PAGODA.half, TOWN_PAGODA.x + TOWN_PAGODA.half, TOWN_PAGODA.z + TOWN_PAGODA.half);
+  paved(YANKIN_STAIR.x0 - 14, YANKIN_STAIR.z - 4, YANKIN_SUMMIT.x, YANKIN_STAIR.z + 4);
+  paved(YANKIN_SUMMIT.x - YANKIN_SUMMIT.half - 3, YANKIN_SUMMIT.z - YANKIN_SUMMIT.half - 3, YANKIN_SUMMIT.x + YANKIN_SUMMIT.half + 3, YANKIN_SUMMIT.z + YANKIN_SUMMIT.half + 3);
+  disc(YANKIN_TOP.x, YANKIN_TOP.z, 8, 10, '0,0,255', 1);
+  // the ponds' trodden shores
+  for (const p of PONDS) { c.fillStyle = 'rgb(110,0,60)'; c.beginPath(); c.ellipse(p.x, p.z, p.rx + 2, p.rz + 2, 0, 0, Math.PI * 2); c.fill(); }
   // villages: a swept green, trodden yards round every house
   for (const v of VILLAGES) {
     disc(v.x, v.z, 9, 18, '255,0,60', 0.85);

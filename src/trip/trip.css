@@ -75,7 +75,7 @@
 #slip .cmp { font-size: .78rem; opacity: .8; margin: 0 0 10px; }
 #slip .actions { display: grid; gap: 6px; }
 #slip .actions button { background: #2c3a30; color: var(--ink); }
-#minimap.big { width: min(560px, 80vw); height: min(560px, 80vw); left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); z-index: 22; border-radius: 14px; }
+#minimap.big { width: min(904px, 92vw, 116vh); height: auto; aspect-ratio: 904 / 660; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); z-index: 22; border-radius: 14px; }
 #minimap.hidden { display: none; }
 #fade { position: fixed; inset: 0; background: #05070a; opacity: 0; pointer-events: none; transition: opacity .9s ease; z-index: 40; }
 #fade.on { opacity: 1; }

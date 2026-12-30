@@ -1,5 +1,5 @@
-import { BOULEVARD_END, NEW_ROADS } from '../mandalay/places';
-import { BRIDGE, BUS_ROUTE, dist, groundHeight, STREETS, type P2, type P3 } from '../trip/layout';
+import { BOULEVARD_END, NEW_ROADS, onCauseway } from '../mandalay/places';
+import { BANK_Y, BRIDGE, BUS_ROUTE, dist, groundHeight, STREETS, type P2, type P3 } from '../trip/layout';
 
 // The road network drivers use, worked out from the town's streets and the
 // bus road: junctions where they meet, a lane each way, and a smooth turn
@@ -58,7 +58,7 @@ function track(line: P3[], limit: number, lane: Lane | null): Track {
   return { pts, step, len: L, lane };
 }
 
-const roadY = (x: number, z: number) => (Math.abs(z - BRIDGE.z) < 5 && x > BRIDGE.x0 && x < BRIDGE.x1 ? BRIDGE.y : groundHeight(x, z)) + 0.07;
+const roadY = (x: number, z: number) => (Math.abs(z - BRIDGE.z) < 5 && x > BRIDGE.x0 && x < BRIDGE.x1 ? BRIDGE.y : onCauseway(x, z) ? BANK_Y + 0.08 : groundHeight(x, z)) + 0.07;
 
 /** The riverside market's stalls stand across this lane: people on foot only. */
 const onFoot = (s: { a: P2; b: P2 }) => s.a.x === 86 && s.b.x === 86;

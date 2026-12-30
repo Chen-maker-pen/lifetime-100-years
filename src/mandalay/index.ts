@@ -4,10 +4,12 @@ import { buildClock } from './clock';
 import { buildHill } from './hill';
 import { makeMaterials, setFloodlights } from './kit';
 import { Mirror } from './mirror';
+import { buildNewTown } from './newtown';
 import { buildPalace } from './palace';
 import { CAUSEWAY, HILL, inMoat, lakeDepth, MOAT, onCauseway, onUbein, PALACE, type P2 } from './places';
 import { buildTemples } from './temples';
 import { buildUbein } from './ubein';
+import { buildYankin } from './yankin';
 
 // Mandalay's landmarks, put into the world: see places.ts for where they are.
 
@@ -32,6 +34,8 @@ export interface Site {
   tree(x: number, z: number, height: number): void;
   sit(s: Seat): void;
   sign(my: string, en: string, x: number, z: number, turn: number, w: number, y?: number): THREE.Object3D;
+  /** A painted board, Burmese over English, to hang wherever. */
+  signBoard(my: string, en: string, bg?: string, fg?: string, w?: number, h?: number): THREE.Mesh;
   /** A strip of road or path. */
   ribbon(path: (P2 & { y?: number })[], width: number, kind: 'tarmac' | 'lane' | 'shoulder', lift: number): THREE.Mesh;
   terrain(key: string, weights: string): THREE.Material;
@@ -39,8 +43,7 @@ export interface Site {
   tick(at: P2, reach: number, fn: (dt: number, time: number, camera: THREE.Vector3) => void, away?: () => void): void;
 }
 
-export interface LandmarkHost extends Pick<Site, 'scene' | 'level' | 'ground' | 'ribbon' | 'terrain'> {
-  signBoard(my: string, en: string, bg?: string, fg?: string, w?: number, h?: number): THREE.Mesh;
+export interface LandmarkHost extends Pick<Site, 'scene' | 'level' | 'ground' | 'ribbon' | 'terrain' | 'signBoard'> {
   ripples: THREE.Texture;
   /** Game minutes, for the clock tower. */
   minutes: { value: number };
@@ -95,6 +98,8 @@ export function buildLandmarks(host: LandmarkHost) {
   buildTemples(site, m);
   buildUbein(site, m, mirror.material);
   buildClock(site, m, host.minutes);
+  buildNewTown(site, m, mirror.material, host.minutes);
+  buildYankin(site, m);
 
   /** Raised floors by 16 m square. */
   const cells = new Map<string, Floor[]>();

@@ -1,3 +1,4 @@
+import { MARKETS, TOWN_CLOCK, YANKIN_STAIR, YANKIN_SUMMIT } from '../mandalay/east';
 import { CLOCK, hillHeight, lakeDepth, onUbein, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
 import * as THREE from 'three';
 import { Avatar, type Look } from '../thazin/avatar';
@@ -23,7 +24,7 @@ import {
   along, BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, dist, FOREST_HALT, groundHeight, pathLength, SPOT, TRISHAW_FROM_GHAT,
   F, inFarm, toFarm, VILLAGE, TRISHAW_FROM_STATION, VILLAGES, WALK_GHAT_TO_SCALE, type P2,
 } from './layout';
-import { drawMap } from './mapdraw';
+import { drawMap, WHOLE_SIZE } from './mapdraw';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
@@ -1507,6 +1508,10 @@ export function createChapter(env: ChapterEnv) {
       ['kyauktawgyi', TEMPLES.kyauktawgyi.x, 5, TEMPLES.kyauktawgyi.z - 11, 9, `${TEMPLES.kyauktawgyi.my} · ${TEMPLES.kyauktawgyi.en}`, 'ကျောက်တစ်တုံးတည်း ထုလုပ်ထားတဲ့ ဆင်းတုတော် · a Buddha from one block of marble'],
       ['ubein', UBEIN[0].x, 4, UBEIN[0].z, 6, 'ဦးပိန်တံတား · U Bein Bridge', 'ကျွန်းသားတံတားရှည် · the long teak footbridge'],
       ['clock', CLOCK.x, 5, CLOCK.z, 6, 'နာရီစင် · Clock tower', 'အချိန်မှန်ပြတယ် · it keeps the right time'],
+      ['patheingyi-clock', TOWN_CLOCK.x, 5, TOWN_CLOCK.z, 6, 'ပုသိမ်ကြီး နာရီစင် · Pathein Gyi Clock Tower', 'မြို့လယ်က နာရီစင် · the middle of the town'],
+      ['yankin', YANKIN_SUMMIT.x, 7, YANKIN_SUMMIT.z, 12, 'ရန်ကင်းတောင်တော် · Yankin Hill', 'သမင်တွေ၊ ငါးရွှေရုပ်နဲ့ မြို့ရှုခင်း · deer, golden fish and the view back over the city'],
+      ['yankin-stairs', YANKIN_STAIR.x0 + 2, 4, YANKIN_STAIR.z, 7, 'ရန်ကင်းတောင် စောင်းတန်း · Stairway up Yankin Hill', 'ခြေလျင်တက်လမ်း။ ကားလမ်းက တောင်ဘက်ကပတ် · on foot; the car road goes round by the south'],
+      ...MARKETS.map((m) => [`market-${m.id}`, m.x + m.face * m.hx, 5, m.z, 7, `${m.my} · ${m.en}`, 'အောက်ထပ်မှာ ဆိုင်တန်းတွေ၊ ရှေ့မှာ ဈေးသည်တွေ · shops under the arcade, stalls in front'] as const),
     ] as const).map(([id, x, y, z, r, name, state]): Thing => ({ id: `see-${id}`, r, pos: () => v3(x, world.surface(x, z) + y, z), name: () => name, state: () => state, menu: () => [] })),
     {
       id: 'station', r: 5, pos: () => at(SPOT.busStation.x, 5, SPOT.busStation.z),
@@ -2352,6 +2357,8 @@ export function createChapter(env: ChapterEnv) {
       if (code === 'KeyM') {
         mapBig = !mapBig;
         mini.classList.toggle('big', mapBig);
+        mini.width = mapBig ? WHOLE_SIZE.w : 400;
+        mini.height = mapBig ? WHOLE_SIZE.h : 400;
         miniTimer = 0;
         return true;
       }

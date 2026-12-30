@@ -115,6 +115,18 @@ export const PLACES: Record<string, Topic[]> = {
   top: [
     { ask: ['ဘယ်ကနေ ကြည့်ရင် အလှဆုံးလဲ။', 'Where is the best view?'], say: ['လက်ရန်းနားသွား။ တောင်ဘက်မှာ နန်းတော်နဲ့ ကျုံး၊ အနောက်ဘက်မှာ မြစ်။', 'Go to the railing. The palace and the moat are to the south, the river to the west.'] },
     { ask: ['ဘယ်အချိန် လာရင် ကောင်းလဲ။', 'When is the best time to come?'], say: ['နေဝင်ချိန်ပေါ့။ လေလေးကလည်း တဖြူးဖြူးနဲ့။', 'Sunset, of course, with the breeze coming up.'] }],
+  zegyo: [
+    { ask: ['ဈေးချိုက ဘယ်လောက် ကြီးလဲ။', 'How big is Zegyo?'], say: ['လေးထပ်။ တစ်နေ့တည်းနဲ့ မနှံ့ဘူး။ ပုဆိုးလိုချင်ရင် အပေါ်ထပ် တက်။', 'Four floors. You will not see it all in a day. For a longyi, go upstairs.'] },
+  ],
+  yadanarbon: [
+    { ask: ['ဒီဈေးမှာ ဘာကောင်းလဲ။', 'What is good here?'], say: ['ညနေဆို မုန့်ဆိုင်တွေ စည်တယ်။ ဗိုက်ဟာထားခဲ့။', 'The snack stalls, towards evening. Come hungry.'] },
+  ],
+  kaingdan: [
+    { ask: ['ဒီသစ်သီးတွေ ဘယ်က လာတာလဲ။', 'Where is the fruit from?'], say: ['ရှမ်းပြည်က ကားနဲ့ ညတွင်းချင်း ရောက်တယ်။ မနက်အစောဆုံး လာဝယ်။', 'Down from the Shan hills by truck, overnight. Come first thing in the morning.'] },
+  ],
+  patheingyi: [
+    { ask: ['ရန်ကင်းတောင် ဘယ်လို သွားရမလဲ။', 'How do I get to Yankin Hill?'], say: ['ဒီလမ်းမအတိုင်း အရှေ့ကို တည့်တည့်သွား။ လှေကားလည်း ရှိတယ်၊ ကားလမ်းလည်း ရှိတယ်။', 'Straight on east along the main road. There are stairs, and a road for cars.'] },
+  ],
   ubein: [
     { ask: ['တံတားက ဘာနဲ့ ဆောက်ထားတာလဲ။', 'What is the bridge made of?'], say: ['ကျွန်းတိုင်တွေချည်းပဲ။ နန်းတော်ဟောင်းက သစ်တွေလို့ ပြောကြတယ်။ နှစ် ၁၇၀ လောက် ရှိပြီ။', 'All teak. They say it came from an old palace. It’s about 170 years old.'] },
     { ask: ['နေဝင်ချိန် လှလား။', 'Is it pretty at sunset?'], say: ['အလှဆုံးပဲ။ လူရိပ်တွေ တံတားပေါ် တန်းနေတာ ကြည့်ရုံနဲ့ တန်တယ်။', 'There’s nothing like it. The people crossing turn to shadows on the bridge.'] }],
