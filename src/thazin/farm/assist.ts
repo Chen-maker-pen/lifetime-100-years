@@ -8,6 +8,7 @@ import { actionFor, durationText, myNum, rowStage } from './logic';
 import { OWN } from './rules';
 import type { Drop, PlayerState, VillageState } from './state';
 import type { Story } from './story';
+import { tempo } from '../../auto/tempo';
 import type { MenuItem } from '../../trip/ui';
 import type { FarmUI } from './ui';
 
@@ -50,6 +51,10 @@ export interface AssistEnv {
   speedFactor(): number;
   /** The character is about to walk somewhere for the farm. */
   onPlan(): void;
+  /** The way on foot to a spot, round whatever stands between; null when there is none. */
+  path(to: { x: number; z: number }): { x: number; z: number }[] | null;
+  /** Hands the whole farm over to the Auto farm button's work. */
+  auto(): void;
 }
 
 export function assistController(env: AssistEnv) {
@@ -67,6 +72,9 @@ export function assistController(env: AssistEnv) {
   let nudge = 0;
   let side = 1;
   let guard = 0;
+  /** Corners still to turn on the way to the step under way. */
+  let way: { x: number; z: number }[] = [];
+  let wayFor: PlanStep | null = null;
 
   // -------------------------------------------------------------------
   // What is under the mouse
@@ -264,6 +272,8 @@ export function assistController(env: AssistEnv) {
     return out;
   }
 
+  const autoChoice: Choice = { my: '▶ အလိုအလျောက် အကုန်လုပ်', en: 'Do all the farm work by itself (O)', ok: true, plan: () => [{ label: 'အလိုအလျောက် / Auto', run: env.auto }] };
+
   /** The same E actions that exist around a spot, as menu lines. */
   function nearbyChoices(at: { x: number; z: number }, radius: number): Choice[] {
     return S.candidates()
@@ -310,7 +320,7 @@ export function assistController(env: AssistEnv) {
       case 'cart': return { title: 'လှည်း · Cart', items: nearbyChoices(v.cart, 3.2) };
       case 'ox': return { title: 'နွား · Ox', items: nearbyChoices(v.oxen[hit.index], 1.2) };
       case 'plough': return { title: 'ထွန်တုံး · Plough', items: nearbyChoices(v.plough, 1.2) };
-      case 'bahla': return { title: 'ဦးဘလှ · U Ba Hla', items: nearbyChoices({ x: OWN.bahla.x, z: OWN.bahla.z }, 1) };
+      case 'bahla': return { title: 'ဦးဘလှ · U Ba Hla', items: [...nearbyChoices({ x: OWN.bahla.x, z: OWN.bahla.z }, 1), ...(S.canQuickField() ? [{ my: 'ဦးဘလှကို လယ်ထွန်ခိုင်း', en: 'Let U Ba Hla plough a field of three rows for you', ok: true, plan: () => [{ label: 'လယ်ထွန် / Ploughing', run: S.quickField }] }] : [])] };
       case 'loose': return { title: 'လှုပ်နေတဲ့ ပျဉ် · Loose board', items: [{ my: 'ပျဉ်ပြားတပ်', en: 'Fit the plank: open Build Mode (Q) on the veranda, then E', ok: false, reason: P().bag.plank ? 'အိမ်ပေါ်တက်ပြီး Q · Go up and press Q' : 'ပျဉ်ပြား ဝယ်ပါ · Buy a plank first' }] };
       case 'river': return { title: 'မြစ် · River', items: potChoices().filter((c) => c.my.includes('ရေဖြည့်')).concat(P().bag.yoke || poleDrop() ? [] : [{ my: 'ရေခပ်', en: 'You need the pole and pots from the hut', ok: false, reason: 'တဲနားက ထမ်းပိုး ယူပါ · Take the pole and pots by the hut' }]) };
       case 'target': {
@@ -326,13 +336,14 @@ export function assistController(env: AssistEnv) {
           const c = farmChoice(t);
           if (c && !items.some((x) => x.my === c.my)) items.push(c);
         }
+        if (t.id.startsWith('row:')) items.unshift(autoChoice);
         return { title: t.id.startsWith('row:') ? 'စမ်းလယ် · Tutorial plot' : '', items };
       }
       case 'ownRow': {
         const f = S.field()!;
         const row = f.rows[hit.row];
         const st = ownStage(f, row, v.minutes);
-        const items: Choice[] = [];
+        const items: Choice[] = [autoChoice];
         const n = myNum(hit.row + 1);
         if (st.stage === 'ploughed' || st.stage === 'planting' || st.stage === 'stubble' || (st.stage === 'planted' && planted(row) < hillCount(f))) {
           const can = !!P().bag.seedlings || planted(row) > 0;
@@ -432,11 +443,18 @@ export function assistController(env: AssistEnv) {
     move(dt: number): boolean {
       if (!plan.length || story.busy || env.farmBusy() || story.dialogOpen) return false;
       const step = plan[0];
-      const at = step.at?.();
-      if (!at) return false;
+      const goal = step.at?.();
+      if (!goal || dist(goal, me()) <= (step.reach ?? 0.5)) return false;
+      if (wayFor !== step) {
+        wayFor = step;
+        // a row is planted in a straight line
+        way = S.planting || dist(goal, me()) < 2 ? [] : env.path(goal)?.slice(0, -1) ?? [];
+        lastD = Infinity;
+      }
+      while (way.length && dist(way[0], me()) < 0.3) { way.shift(); lastD = Infinity; }
+      const at = way[0] ?? goal;
       const d = dist(at, me());
-      if (d <= (step.reach ?? 0.5)) return false;
-      const speed = 1.9 * env.speedFactor();
+      const speed = 1.9 * env.speedFactor() * tempo.value;
       let dx = (at.x - ctx.player.x) / d;
       let dz = (at.z - ctx.player.z) / d;
       if (nudge > 0) {
@@ -487,6 +505,15 @@ export function assistController(env: AssistEnv) {
     },
 
     cancel,
+    /** One of the jobs above, begun without the menu. */
+    job(kind: 'water' | 'waterOwn' | 'plantOwn' | 'cutOwn', row: number) {
+      close();
+      plan = kind === 'water' ? waterTutorialRow(row) : kind === 'waterOwn' ? waterOwnRow(row) : kind === 'plantOwn' ? plantRow(row) : cutRow(row);
+      planLabel = plan[0]?.label.split(' / ')[0] ?? '';
+      env.onPlan();
+      stuck = 0;
+      lastD = Infinity;
+    },
     get debug() { return { plan: plan.map((s) => s.label), choices: choices?.map((c) => c.my) ?? null }; },
     choose,
   };

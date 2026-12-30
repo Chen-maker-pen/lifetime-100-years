@@ -12,6 +12,7 @@ import type { TalkChoice, TalkLine, Townsfolk, Townsman } from '../open/people';
 import type { OwnRow } from '../shops';
 import type { Avatar } from '../thazin/avatar';
 import type { MoodId } from './slot';
+import type { AutoJob, AutoPick } from '../auto';
 
 // What a game mood is. All moods share one world (villages, river, Mandalay,
 // people, shops, vehicles); a mood adds its own things, talk and goals to it.
@@ -72,6 +73,10 @@ export interface MoodHost {
   keep(state: object): void;
   /** Writes the whole game down now. */
   persist(): void;
+  /** The farm that works by itself (src/auto). */
+  auto: { readonly on: boolean; start(): void };
+  /** Big letters that float up: what was just gained. */
+  pop(text: string): void;
   /** Clears this mood's save and starts it again from the beginning. */
   restart(): void;
 }
@@ -81,6 +86,15 @@ export interface MoodRun {
   things?: MoodThing[];
   /** The Activities card and the gold ring; null leaves it to the farm. A story followed in the journal comes first. */
   next?(): { my: string; en: string; at?: P2 | null } | null;
+  /** What the Auto farm button does next on this mood's land; null when there is nothing. The family's rice comes after it. */
+  job?(): AutoJob | null;
+  /** The player's hands are on this mood's field work. */
+  readonly working?: boolean;
+  /** Stops that work. */
+  halt?(): void;
+  /** What there is to choose for the Auto farm button's work. */
+  picks?(): AutoPick[];
+  pick?(id: string): void;
   /** More to say to someone who lives here. */
   talk?(who: Townsman, say: Say): TalkChoice[];
   /** Rows at the top of the journal (J). */

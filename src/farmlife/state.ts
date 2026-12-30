@@ -38,6 +38,8 @@ export interface FarmState {
   order: number;
   /** Day a day's labour was last done on somebody's field, by plot. */
   labour: Record<number, number>;
+  /** What the farm sows when it works by itself; empty for whatever pays best today. */
+  sow: CropId | '';
   sung: number;
   danced: number;
   best: number;
@@ -46,7 +48,7 @@ export interface FarmState {
 }
 
 export const fresh = (): FarmState => ({
-  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, sung: 0, danced: 0, best: 0, told: {},
+  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, sow: '', sung: 0, danced: 0, best: 0, told: {},
 });
 
 export const ROWS = 6;
