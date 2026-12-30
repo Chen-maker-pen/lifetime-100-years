@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { buildClock } from './clock';
 import { painted, pagoda, pavilion, Pile, pyatthat, rng, type Mats } from './kit';
-import { AXIS, CLOCK_SQUARE, EAST_STREETS, MARKETS, PONDS, pondDepth, TOWN_CLOCK, TOWN_PAGODA, type Market } from './east';
+import { AXIS, CLOCK_SQUARE, MARKETS, PONDS, pondDepth, TOWN_CLOCK, TOWN_PAGODA, type Market } from './east';
 import { WATER } from './places';
+import { BRIDGE } from '../trip/layout';
+import { CITY_ROADS, COUNTRY_ROADS } from '../trip/roadnames';
 import type { Site } from './index';
 
 // What gives the newer half of Mandalay its character: the market halls west
@@ -227,8 +229,8 @@ function ponds(site: Site, m: Mats, still: THREE.Material) {
     for (let x = 650; x <= 750; x += 20) site.lamp({ x, z: AXIS + s * 6.2, height: 5 });
     for (let x = 660; x <= 740; x += 20) if (x !== 680 && x !== 720) site.tree(x, AXIS + s * 10.4, 7.5);
     // shade trees on the way to the hill
-    for (let x = 938; x <= 978; x += 13) site.tree(x, AXIS + s * 8.5, 8);
-    for (let x = 944; x <= 984; x += 20) site.lamp({ x, z: AXIS + s * 5.6, height: 4.8 });
+    for (let x = 1538; x <= 1578; x += 13) site.tree(x, AXIS + s * 8.5, 8);
+    for (let x = 1544; x <= 1584; x += 20) site.lamp({ x, z: AXIS + s * 5.6, height: 4.8 });
   }
   p.build(site.scene, { mirror: true, name: 'kanlal', reach: 600 });
   site.sign('ကန်လယ်လမ်း', 'Kan Lal Road · between the lakes', 641.5, AXIS + 8.4, -Math.PI / 2, 3.4);
@@ -280,40 +282,49 @@ function patheingyi(site: Site, m: Mats, minutes: { value: number }) {
   // the arch over the road where the town begins
   const g = new Pile(m);
   for (const e of [-1, 1]) {
-    g.box(m.white, 1.3, 6.2, 1.3, 769, y, AXIS + e * 7.2);
-    g.box(m.gold, 1.5, 0.3, 1.5, 769, y + 5.9, AXIS + e * 7.2);
-    site.solid({ x0: 768.3, x1: 769.7, z0: AXIS + e * 7.2 - 0.7, z1: AXIS + e * 7.2 + 0.7, h: 6 });
+    g.box(m.white, 1.3, 6.2, 1.3, 1369, y, AXIS + e * 7.2);
+    g.box(m.gold, 1.5, 0.3, 1.5, 1369, y + 5.9, AXIS + e * 7.2);
+    site.solid({ x0: 1368.3, x1: 1369.7, z0: AXIS + e * 7.2 - 0.7, z1: AXIS + e * 7.2 + 0.7, h: 6 });
   }
-  g.box(m.lacquer, 1, 1.9, 15.6, 769, y + 6.2, AXIS);
-  pyatthat(g, 769, y + 8.2, AXIS, 3, 8, 3);
-  for (const e of [-1, 1]) pyatthat(g, 769, y + 8.1, AXIS + e * 6.9, 2.4, 2.4, 3);
+  g.box(m.lacquer, 1, 1.9, 15.6, 1369, y + 6.2, AXIS);
+  pyatthat(g, 1369, y + 8.2, AXIS, 3, 8, 3);
+  for (const e of [-1, 1]) pyatthat(g, 1369, y + 8.1, AXIS + e * 6.9, 2.4, 2.4, 3);
   g.build(site.scene, { name: 'town-arch', reach: 700 });
   for (const e of [-1, 1]) {
     const b = site.signBoard(e < 0 ? 'ပုသိမ်ကြီးမြို့မှ ကြိုဆိုပါ၏' : 'မန္တလေးသို့', e < 0 ? 'Welcome to Pathein Gyi' : 'To Mandalay', '#6b2417', '#ffe2a0', 6.4, 1.7);
-    b.position.set(769 + e * 0.53, y + 7.15, AXIS);
+    b.position.set(1369 + e * 0.53, y + 7.15, AXIS);
     b.rotation.y = e * Math.PI / 2;
     site.scene.add(b);
   }
 }
 
-/** Blue street-name plates at the corners, and the way out to the hill. */
+/** Blue street-name plates at both ends of every road, and the way out to the hill. */
 function names(site: Site, m: Mats) {
   const p = new Pile(m);
-  for (const s of EAST_STREETS) {
-    const L = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z), ux = (s.b.x - s.a.x) / L, uz = (s.b.z - s.a.z) / L;
-    for (const end of [0, 1]) {
-      // on the left as you turn in, facing you
-      const k = end ? -1 : 1, from = end ? s.b : s.a, along = 9.3, out = s.w / 2 + 0.55;
-      const x = from.x + ux * k * along - uz * k * out, z = from.z + uz * k * along + ux * k * out;
-      const turn = Math.atan2(-ux * k, -uz * k);
-      const b = site.signBoard(s.my, s.en, '#1d4f9a', '#ffffff', 2.1, 0.58);
-      b.position.set(x, site.level + 2.75, z);
-      b.rotation.y = turn;
-      site.scene.add(b);
-      p.box(m.white, 2.16, 0.64, 0.04, x + ux * k * 0.04, site.level + 2.43, z + uz * k * 0.04, turn);
-      p.add(m.dark, new THREE.CylinderGeometry(0.045, 0.045, 3.1, 7), x + ux * k * 0.09, site.level + 1.55, z + uz * k * 0.09);
-      site.solid({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1 });
-    }
+  const boards = new Map<string, THREE.Mesh>();
+  const put: { x: number; z: number; my: string }[] = [];
+  const lanes = new Set<string>();
+  const country = COUNTRY_ROADS.filter((r) => r.w > 3 || !r.en.startsWith('Thazin') && !lanes.has(r.en) && !!lanes.add(r.en));
+  for (const s of [...CITY_ROADS, ...country]) for (const line of [s.line, [...s.line].reverse()]) {
+    // nine metres in, on the left, facing whoever turns in
+    let left = 9.3, i = 1;
+    while (i < line.length - 1 && left > Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)) { left -= Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z); i++; }
+    const a = line[i - 1], b = line[i], L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+    // on Strand Road the left may be the water's edge: the plate stands between the kerb and the promenade
+    const out = s.w / 2 + 0.55;
+    const x = a.x + ux * left + uz * out, z = a.z + uz * left - ux * out;
+    if (put.some((q) => q.my === s.my && Math.hypot(q.x - x, q.z - z) < 34) || Math.abs(z - BRIDGE.z) < 14 && x < BRIDGE.x1 + 8) continue;
+    put.push({ x, z, my: s.my });
+    const y = Math.max(site.level, site.ground(x, z)), turn = Math.atan2(-ux, -uz);
+    let first = boards.get(s.my);
+    if (!first) boards.set(s.my, first = site.signBoard(s.my, s.en, '#1d4f9a', '#ffffff', 2.1, 0.58));
+    const plate = new THREE.Mesh(first.geometry, first.material);
+    plate.position.set(x, y + 2.75, z);
+    plate.rotation.y = turn;
+    site.scene.add(plate);
+    p.box(m.white, 2.16, 0.64, 0.04, x + ux * 0.04, y + 2.43, z + uz * 0.04, turn);
+    p.add(m.dark, new THREE.CylinderGeometry(0.045, 0.045, 3.1, 7), x + ux * 0.09, y + 1.55, z + uz * 0.09);
+    site.solid({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1 });
   }
   p.build(site.scene, { name: 'street-names' });
   site.sign('ပုသိမ်ကြီး · ရန်ကင်းတောင် ↑', 'Pathein Gyi · Yankin Hill ↑', 372.6, AXIS - 11.6, -Math.PI / 2, 3.4);

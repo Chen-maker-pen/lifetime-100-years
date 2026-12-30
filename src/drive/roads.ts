@@ -1,4 +1,5 @@
 import { BOULEVARD_END, NEW_ROADS, onCauseway } from '../mandalay/places';
+import { LINK_END, STRAND_SOUTH } from '../mandalay/riverside';
 import { BANK_Y, BRIDGE, BUS_ROUTE, dist, groundHeight, STREETS, type P2, type P3 } from '../trip/layout';
 
 // The road network drivers use, worked out from the town's streets and the
@@ -107,7 +108,13 @@ export function buildRoads(): RoadNet {
       roads.push({ line: [p(cuts[i - 1]), p(cuts[i])], w: s.w, limit: s.w >= 9 ? 9.5 : 7.5, country: false });
     }
   }
-  roads.push({ line: country, w: 7, limit: 15, country: true });
+  // cut where Strand Road and the way across to it come in
+  for (let i = 1, from = 0; i < country.length; i++) {
+    const p = country[i];
+    if (i < country.length - 1 && ![STRAND_SOUTH, LINK_END].some((q) => q.x === p.x && q.z === p.z)) continue;
+    roads.push({ line: country.slice(from, i + 1), w: 7, limit: 15, country: true });
+    from = i;
+  }
   roads.push(...NEW_ROADS);
 
   for (const r of roads) for (const p of [r.line[0], r.line[r.line.length - 1]]) {

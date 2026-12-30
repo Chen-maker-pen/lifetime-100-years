@@ -1,8 +1,10 @@
 import { SHAPES, type Home } from '../open/homefield';
 import { PADDY, PAGODA, THAZIN_HOMES, THAZIN_LANES } from '../open/thazin';
-import { EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_CLOCK, TOWN_PAGODA, YANKIN, YANKIN_STAIR, YANKIN_SUMMIT } from '../mandalay/east';
+import { EAST_BLOCKS, MARKETS, PONDS, TOWN_CLOCK, TOWN_PAGODA, YANKIN, YANKIN_STAIR, YANKIN_SUMMIT } from '../mandalay/east';
 import { EAST_TOWERS } from '../open/towers';
 import { AVENUE, HILL, LAKE, NEW_ROADS, STAIR, SUMMIT, TEMPLES, UBEIN } from '../mandalay/places';
+import { HALFWAY, SUNSET, SUNSET_AT } from '../mandalay/riverside';
+import { ROADS } from './roadnames';
 import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, PADDIES, RIVER, SPOT, STREETS, VILLAGE_LANE, VILLAGES, type P2 } from './layout';
 
 // The drawn map (like the reference sketch): village left, the wide river,
@@ -10,9 +12,9 @@ import { BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, F, FARM_RECT, MOUNTAINS, 
 // the corner map.
 
 /** The big map: everything, from the hills behind Thazin to Yankin Hill. */
-const WHOLE = { x0: -900, x1: 1290, z0: -880, z1: 720 };
+const WHOLE = { x0: -900, x1: 1890, z0: -880, z1: 720 };
 /** The canvas that shows it without stretching it. */
-export const WHOLE_SIZE = { w: 904, h: 660 };
+export const WHOLE_SIZE = { w: 1150, h: 660 };
 const VIEW = { x0: -720, x1: 330, z0: -250, z1: 720 };
 /** Width in metres the corner map's zoom is measured against. */
 const ZOOM_BASE = 530;
@@ -149,6 +151,8 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   c.fillStyle = '#c9b88d55';
   c.fillRect(X(RIVER.cx - RIVER.half - 6), 0, 6 * sx, H);
   c.fillRect(X(RIVER.cx + RIVER.half), 0, 6 * sx, H);
+  c.fillStyle = '#e6d9b8';
+  c.fillRect(X(SUNSET.x0), Z(SUNSET.z0), (SUNSET.x1 - SUNSET.x0) * sx, (SUNSET.z1 - SUNSET.z0) * sz);
   // streets and lanes
   for (const s of STREETS) line([s.a, s.b], '#d8c48f', Math.max(1.5, s.w * sx * 0.7));
   line([F(3, 46), F(0, 12), F(-3, 2), F(-1.5, -15), F(0, -34), F(-3, -46), F(-6, -66)], '#c2a27a', 2);
@@ -221,6 +225,8 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   dot(TOWN_CLOCK, '#f4f1e6', 'ပုသိမ်ကြီး နာရီစင်', 'Pathein Gyi', 'center', 22);
   if (o.whole || o.zoom) {
     dot({ x: 700, z: YANKIN.z }, '#9fe0ea', 'ကန်လယ်လမ်း', 'Kan Lal Road', 'center', 44);
+    dot(SUNSET_AT, '#ffb347', 'နေဝင်ချိန်ကြည့်စင်', 'Sunset Terrace', 'right', 0);
+    dot(HALFWAY, '#c98a55', 'လမ်းလယ် လက်ဖက်ရည်ဆိုင်', 'Halfway Tea House', 'center', -26);
     dot({ x: 82, z: -174 }, '#ff8a5a', 'ဈေးချိုတော်', 'Markets', 'right', 0);
   }
   if (o.whole || o.zoom) dot({ x: TEMPLES.kuthodaw.x, z: TEMPLES.kuthodaw.z }, '#f4f1e6', 'ကုသိုလ်တော် · စန္ဒာမုနိ', 'Kuthodaw · Sandamuni', 'center', 16);
@@ -237,23 +243,42 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.fillStyle = '#d6eef5';
     c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(o.whole ? 430 : -150));
   }
-  // the names of the streets, close to
-  if (o.zoom && sx > 0.6) {
+  // the names of the roads, close to: each beside the player, wherever along it that is
+  if (sx > 0.6 && (o.zoom || o.whole)) {
     c.textAlign = 'center';
-    c.lineWidth = 3;
+    // the corner map is shown at less than half size
+    const size = o.zoom ? 25 : 14;
+    c.lineWidth = size / 4;
     c.strokeStyle = '#1b2219cc';
     c.fillStyle = '#fff6dc';
-    c.font = "600 13px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
-    for (const s of EAST_STREETS) {
-      const along = Math.abs(s.b.x - s.a.x) > 1;
-      // beside the player, wherever along the street that is
-      const px = along ? Math.max(s.a.x + 20, Math.min(s.b.x - 20, (view.x0 + view.x1) / 2 + 34)) : s.a.x;
-      const pz = along ? s.a.z : Math.max(s.a.z + 20, Math.min(s.b.z - 20, (view.z0 + view.z1) / 2 - 34));
+    c.font = `600 ${size}px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif`;
+    const put: { x: number; y: number; my: string }[] = [];
+    const mid = { x: (view.x0 + view.x1) / 2, z: (view.z0 + view.z1) / 2 };
+    // the corner map is round; the big one is square
+    const reach = (view.x1 - view.x0) * 0.4;
+    for (const r of ROADS) {
+      let best = Infinity, at = { x: 0, z: 0, turn: 0 };
+      for (let i = 1; i < r.line.length; i++) {
+        const a = r.line[i - 1], b = r.line[i], L = Math.hypot(b.x - a.x, b.z - a.z);
+        const n = Math.max(1, Math.round(L / 12));
+        for (let k = 0; k <= n; k++) {
+          const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n;
+          const d = Math.abs(Math.hypot(x - mid.x, z - mid.z) - reach * 0.45);
+          if (Math.hypot(x - mid.x, z - mid.z) < reach && d < best) {
+            let turn = Math.atan2((b.z - a.z) * sz, (b.x - a.x) * sx);
+            if (turn > Math.PI / 2 + 0.01) turn -= Math.PI; else if (turn <= -Math.PI / 2 + 0.01) turn += Math.PI;
+            best = d;
+            at = { x: X(x), z: Z(z), turn };
+          }
+        }
+      }
+      if (best === Infinity || put.some((q) => Math.hypot(q.x - at.x, q.y - at.z) < (q.my === r.my ? size * 10 : size * 2.2))) continue;
+      put.push({ x: at.x, y: at.z, my: r.my });
       c.save();
-      c.translate(X(px), Z(pz));
-      if (!along) c.rotate(-Math.PI / 2);
-      c.strokeText(s.my, 0, 4);
-      c.fillText(s.my, 0, 4);
+      c.translate(at.x, at.z);
+      c.rotate(at.turn);
+      c.strokeText(r.my, 0, size / 3);
+      c.fillText(r.my, 0, size / 3);
       c.restore();
     }
   }

@@ -7,6 +7,7 @@ import { Mirror } from './mirror';
 import { buildNewTown } from './newtown';
 import { buildPalace } from './palace';
 import { CAUSEWAY, HILL, inMoat, lakeDepth, MOAT, onCauseway, onUbein, PALACE, type P2 } from './places';
+import { buildStrand } from './strand';
 import { buildTemples } from './temples';
 import { buildUbein } from './ubein';
 import { buildYankin } from './yankin';
@@ -100,6 +101,7 @@ export function buildLandmarks(host: LandmarkHost) {
   buildClock(site, m, host.minutes);
   buildNewTown(site, m, mirror.material, host.minutes);
   buildYankin(site, m);
+  buildStrand(site, m);
 
   /** Raised floors by 16 m square. */
   const cells = new Map<string, Floor[]>();
@@ -107,6 +109,13 @@ export function buildLandmarks(host: LandmarkHost) {
     const list = cells.get(`${i},${j}`);
     if (list) list.push(f); else cells.set(`${i},${j}`, [f]);
   }
+  const floorAt = (x: number, z: number) => {
+    let best: number | null = null;
+    for (const f of cells.get(`${Math.floor(x / 16)},${Math.floor(z / 16)}`) ?? []) {
+      if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && (best === null || f.y > best)) best = f.y;
+    }
+    return best;
+  };
   const promenade = (x: number, z: number) => {
     const d = Math.max(Math.abs(x - PALACE.x), Math.abs(z - PALACE.z));
     return d >= MOAT.outer && d < MOAT.outer + 6.6 && Math.min(Math.abs(x - PALACE.x), Math.abs(z - PALACE.z)) > 5.2;
@@ -116,16 +125,12 @@ export function buildLandmarks(host: LandmarkHost) {
     materials: m, mirror, solids, trees, posts, glows, seats,
     /** Height of a built floor here (a causeway, a terrace, the bridge), or null. */
     surface(x: number, z: number): number | null {
-      if (x < 60) return null;
-      if (z > 170) return onUbein(x, z, 0.3);
-      if (z > -100) return null;
+      if (x < 40) return null;
+      if (z > 170 && x > 200) return onUbein(x, z, 0.3);
+      if (z > -100) return z < 370 && x < 80 ? floorAt(x, z) : null;
       if (onCauseway(x, z)) return host.level + 0.12;
       if (promenade(x, z)) return host.level + 0.12;
-      let best: number | null = null;
-      for (const f of cells.get(`${Math.floor(x / 16)},${Math.floor(z / 16)}`) ?? []) {
-        if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && (best === null || f.y > best)) best = f.y;
-      }
-      return best;
+      return floorAt(x, z);
     },
     /** True or false where the landmarks decide who may stand here; null elsewhere. */
     walkable(x: number, z: number, feet: number): boolean | null {

@@ -6,6 +6,7 @@
 // No three.js here, so the map, the roads and the ground can all read it.
 
 import { AXIS, eastKept, eastPlain, eastShape, MARKETS, YANKIN_FOOT, YANKIN_ROAD, YANKIN_ROAD_WIDTH, YANKIN_STAIR, yankinHeight } from './east';
+import { curve, HALFWAY, HIGHWAY_LINE, HIGHWAY_WIDTH, LINK_END, STRAND_LINES, STRAND_LINK, STRAND_WIDTH, strandAt, SUNSET } from './riverside';
 
 export interface P2 { x: number; z: number; }
 export interface Rect { x0: number; x1: number; z0: number; z1: number; }
@@ -61,22 +62,6 @@ function shareAt(h: number) {
   let b = 1;
   for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (slope(m) > h) a = m; else b = m; }
   return (a + b) / 2;
-}
-
-/** A smooth curve through the points, sampled about every `step` metres. */
-function curve(p: P2[], step: number): P2[] {
-  const out: P2[] = [];
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)];
-    const n = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / step));
-    for (let k = 0; k < n; k++) {
-      const t = k / n;
-      const f = (q: 'x' | 'z') => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t);
-      out.push({ x: f('x'), z: f('z') });
-    }
-  }
-  out.push(p[p.length - 1]);
-  return out;
 }
 
 /** Where the hill road leaves the road round the moat. */
@@ -307,7 +292,7 @@ export const SHRINES: { kuthodaw: Shrine[]; sandamuni: Shrine[] } = (() => {
 // ---------------------------------------------------------------------------
 // Roads
 
-export interface NewRoad { id: 'moat' | 'hill' | 'lake' | 'gate' | 'court' | 'kanlal' | 'yankin'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
+export interface NewRoad { id: 'moat' | 'hill' | 'lake' | 'gate' | 'court' | 'kanlal' | 'yankin' | 'strand' | 'link' | 'highway'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
 /** The end of Palace Boulevard is carried on to here. */
 export const BOULEVARD_END: P2 = { x: PALACE.x, z: -108 };
 const corner = (cx: number, cz: number, r: number, a0: number): P2[] => Array.from({ length: 7 }, (_, i) => ({ x: cx + Math.cos(a0 + i / 6 * Math.PI / 2) * r, z: cz + Math.sin(a0 + i / 6 * Math.PI / 2) * r }));
@@ -331,7 +316,10 @@ export const NEW_ROADS: NewRoad[] = [
     return { id: 'court', w: 5.6, limit: 5.5, country: true, line: k % 2 ? [end, ...bend, side] : [side, ...bend, end] };
   }),
   { id: 'kanlal', w: 10, limit: 11, country: false, line: [{ x: 640, z: AXIS }, { x: 760, z: AXIS }] },
-  { id: 'yankin', w: 8, limit: 11, country: false, line: [{ x: 930, z: AXIS }, YANKIN_FOOT] },
+  { id: 'highway', w: HIGHWAY_WIDTH, limit: 16, country: true, line: HIGHWAY_LINE },
+  ...STRAND_LINES.map((line, i): NewRoad => ({ id: 'strand', w: STRAND_WIDTH, limit: i === 2 ? 13 : 11, country: i === 2, line })),
+  { id: 'link', w: 6.4, limit: 8, country: false, line: [STRAND_LINK, LINK_END] },
+  { id: 'yankin', w: 8, limit: 11, country: false, line: [{ x: 1530, z: AXIS }, YANKIN_FOOT] },
   { id: 'yankin', w: YANKIN_ROAD_WIDTH, limit: 8, country: true, line: YANKIN_ROAD },
   { id: 'hill', w: HILL_ROAD_WIDTH, limit: 8.5, country: true, line: HILL_ROAD },
   { id: 'lake', w: 6.4, limit: 8, country: true, line: curve([{ x: 200, z: 96 }, { x: 191, z: 108 }, { x: 180, z: 128 }, { x: 178, z: 152 }, { x: 186, z: 172 }, { x: 196, z: 183 }], 3) },
@@ -365,6 +353,8 @@ export function kept(x: number, z: number, pad = 0) {
     if (lakeDepth(x, z) > -0.05 || onUbein(x, z, 3 + pad) !== null) return true;
     if (Math.hypot(x - 202, z - 190) < 15 + pad) return true;
   }
+  if (x < 79 + pad && z > SUNSET.z0 - 1 - pad && z < SUNSET.z1 + 1 + pad) return true;
+  if (Math.hypot(x - HALFWAY.x, z - HALFWAY.z) < 17 + pad) return true;
   return eastKept(x, z, pad) || NEW_ROADS.some((r) => lineGap(x, z, r.line) < r.w / 2 + 1.6 + pad);
 }
 /** The palace's gardens, between the halls and the wall. */
@@ -394,7 +384,9 @@ export const WALKS: P2[][] = (() => {
     // the markets' forecourts, the lakes, and up Yankin Hill
     [{ x: 104.2, z: -345 }, { x: 104.2, z: -252 }], [{ x: 104.2, z: -210 }, { x: 104.2, z: -138 }], [{ x: 98.4, z: -138 }, { x: 98.4, z: -210 }], [{ x: 98.4, z: -252 }, { x: 98.4, z: -345 }],
     [{ x: 642, z: AXIS - 7 }, { x: 758, z: AXIS - 7 }], [{ x: 758, z: AXIS + 7 }, { x: 642, z: AXIS + 7 }],
-    [{ x: 932, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 10, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 6, z: AXIS - 1 }, { x: 1124, z: AXIS - 1 }], [{ x: 1124, z: AXIS + 1 }, { x: YANKIN_STAIR.x0 - 7, z: AXIS + 1 }],
+    [{ x: 1532, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 10, z: AXIS - 6 }, { x: YANKIN_STAIR.x0 - 6, z: AXIS - 1 }, { x: 1724, z: AXIS - 1 }], [{ x: 1724, z: AXIS + 1 }, { x: YANKIN_STAIR.x0 - 7, z: AXIS + 1 }],
+    // the promenade by the river
+    ...[[-330, -180], [-180, -14], [12, 110], [118, 190], [118, 206], [360, 232]].map(([a, b]) => Array.from({ length: 13 }, (_, i) => { const p = strandAt(a + (b - a) * i / 12); return { x: p.x - 6, z: p.z }; })),
     UBEIN, UBEIN.slice(0, 4), UBEIN.slice(2),
   ];
 })();
@@ -412,6 +404,10 @@ export const STALLS: Stall[] = [
   { id: 'ubein-tea', x: 197, z: 201, heading: 0, sells: 'tea', my: 'တံတားထိပ် လက်ဖက်ရည်', en: 'Bridge-end tea' },
   { id: 'ubein-souvenirs', x: 213, z: 201, heading: 0, sells: 'souvenirs', my: 'ဦးပိန် အမှတ်တရ', en: 'U Bein souvenirs' },
   { id: 'ubein-fruit', x: 487, z: 214, heading: Math.PI, sells: 'fruit', my: 'သစ်သီး', en: 'Fruit' },
+  { id: 'sunset-tea', x: 57, z: 199, heading: Math.PI, sells: 'tea', my: 'မြစ်ကမ်း လက်ဖက်ရည်', en: 'Riverside tea' },
+  { id: 'sunset-snacks', x: 57, z: 221, heading: 0, sells: 'snacks', my: 'ငါးကြော်နဲ့ အကြော်စုံ', en: 'Fried fish and fritters' },
+  { id: 'halfway-fruit', x: HALFWAY.x - 9, z: HALFWAY.z + 5, heading: Math.PI, sells: 'fruit', my: 'ဖရဲသီးနဲ့ သစ်သီး', en: 'Watermelons and fruit' },
+  { id: 'halfway-tea', x: HALFWAY.x + 9, z: HALFWAY.z + 5, heading: Math.PI, sells: 'tea', my: 'လမ်းလယ် လက်ဖက်ရည်', en: 'Halfway tea' },
   ...MARKETS.flatMap((m): Stall[] => ([
     ['fruit', 'သစ်သီးဆိုင်', 'Fruit'], ['snacks', 'မုန့်ဆိုင်', 'Snacks'], ['flowers', 'ပန်းဆိုင်', 'Flowers'], ['tea', 'လက်ဖက်ရည်', 'Tea'], ['souvenirs', 'အသုံးအဆောင်', 'Goods and gifts'],
   ] as [Stall['sells'], string, string][]).slice(0, m.hz > 18 ? 5 : 3).map(([sells, my, en], i, all) => ({

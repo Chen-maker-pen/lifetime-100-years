@@ -25,6 +25,8 @@ import {
   F, inFarm, toFarm, VILLAGE, TRISHAW_FROM_STATION, VILLAGES, WALK_GHAT_TO_SCALE, type P2,
 } from './layout';
 import { drawMap, WHOLE_SIZE } from './mapdraw';
+import { roadAt } from './roadnames';
+import { SUNSET } from '../mandalay/riverside';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
@@ -2038,6 +2040,8 @@ export function createChapter(env: ChapterEnv) {
     miniTimer -= dt;
     if (miniTimer > 0) return;
     miniTimer = 0.25;
+    const road = roadAt(p.x, p.z, p.heading);
+    ui.road(road && !mapBig ? [road.my, road.en] : null);
     const step = nextStep();
     const way = living.route;
     drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : way ? 2.4 : 3.2, whole: mapBig, route: way && { line: way.line, name: way.to.name, sure: way.aboard } });
@@ -2114,7 +2118,11 @@ export function createChapter(env: ChapterEnv) {
       return groundHeight(p.x, p.z) > 14 ? { my: 'တောင်တန်း', en: 'The Hills' } : { my: 'ရွာစဉ်လမ်း', en: 'The Country Road' };
     }
     if (p.x < -40) return { my: 'သဇင်ရွာ', en: 'Thazin Village' };
+    if (p.x > SUNSET.x0 && p.x < SUNSET.x1 && p.z > SUNSET.z0 && p.z < SUNSET.z1) return { my: 'နေဝင်ချိန်ကြည့်စင်', en: 'Sunset Terrace' };
     if (p.x < 45) return { my: 'မြစ်ကျယ်ကြီး', en: 'The Wide River' };
+    if (p.x > 1540) return { my: 'ရန်ကင်းတောင်', en: 'Yankin Hill' };
+    if (p.x > 1355) return { my: 'ပုသိမ်ကြီး', en: 'Pathein Gyi' };
+    if (p.x > 770) return { my: 'ပုသိမ်ကြီး လယ်ကွင်းများ', en: 'The Rice Fields' };
     if (onUbein(p.x, p.z, 1) !== null) return { my: 'ဦးပိန်တံတား', en: 'U Bein Bridge' };
     if (lakeDepth(p.x, p.z) > -0.45) return { my: 'တောင်သမန်အင်း', en: 'Taungthaman Lake' };
     for (const t of Object.values(TEMPLES)) if (Math.abs(p.x - t.x) < t.hx + 6 && Math.abs(p.z - t.z) < t.hz + 6) return { my: t.my, en: t.en };

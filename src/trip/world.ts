@@ -23,6 +23,7 @@ import { STALL as TODDY } from '../farmlife/places';
 import { mood } from '../mood/slot';
 import { buildLandmarks } from '../mandalay';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
+import { strandGap } from '../mandalay/riverside';
 import { HILL_ROAD, hillHeight, kept, lineGap, NEW_ROADS, PALACE, STAIR, SUMMIT } from '../mandalay/places';
 import { floodlit } from '../mandalay/kit';
 import {
@@ -616,11 +617,11 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     sign.rotation.y = Math.PI / 2;
     scene.add(sign);
     const sign2 = signBoard('မန္တလေး ကူးတို့ဆိပ်', 'Mandalay Ferry Ghat', '#1d4a52', '#f4f1e4', 3.4, 0.9);
-    sign2.position.set(66.5, 3.2, -1.8);
+    sign2.position.set(61.2, 3.2, -1.8);
     sign2.rotation.y = -Math.PI / 2;
     scene.add(sign2);
     box(darkWood, 0.15, 2.6, 0.15, SPOT.villageJetty.x0, SPOT.villageJetty.y + 1, -1, scene);
-    box(darkWood, 0.15, 2.6, 0.15, 66.5, BANK_Y + 1.1, -1, scene);
+    box(darkWood, 0.15, 2.6, 0.15, 61.2, BANK_Y + 1.1, -1, scene);
   }
 
   // moored long-tail boats and cargo boats along both banks
@@ -789,16 +790,16 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     for (const m of [umb, umbPole, basket, heap]) { m.castShadow = true; scene.add(m); }
     reserve(83, -1, 26, 30);
     const sign = signBoard('ကမ်းနားဈေး', 'Riverside Market', '#7a4a1e', '#fff1cc', 4, 1.1);
-    sign.position.set(70, 3.4, -10);
+    sign.position.set(71, 3.4, -10);
     sign.rotation.y = -Math.PI / 2;
     scene.add(sign);
-    box(darkWood, 0.15, 3, 0.15, 70.2, BANK_Y + 1.5, -11.6, scene);
+    box(darkWood, 0.15, 3, 0.15, 71.2, BANK_Y + 1.5, -11.6, scene);
     // a goods-unloading yard on the bank
     const crates = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.8, 1), mat('#8a6a44', 0.9), 10);
-    for (let i = 0; i < 10; i++) { m4.makeTranslation(68 + (i % 5) * 1.1, BANK_Y + 0.4 + Math.floor(i / 5) * 0.8, -20); crates.setMatrixAt(i, m4); }
+    for (let i = 0; i < 10; i++) { m4.makeTranslation(73 + (i % 5) * 1.1, BANK_Y + 0.4 + Math.floor(i / 5) * 0.8, -20); crates.setMatrixAt(i, m4); }
     crates.castShadow = true;
     scene.add(crates);
-    block(70, -20, 6, 1.4);
+    block(75.2, -20, 5.6, 1.4);
   }
 
   // the town bus station: a long shed with a red roof
@@ -846,7 +847,11 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   const old = buildCity(scene, { taken: special, colliders, paving }, {
     seed: 1859, // the year King Mindon's city was finished
     streets: TOWN_STREETS, towers: TOWERS, old: true, blocks: [], prefix: '',
-    cleared: MARKETS.map((m) => ({ x0: m.x - m.hx - 6, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 })),
+    cleared: [
+      ...MARKETS.map((m) => ({ x0: m.x - m.hx - 6, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 })),
+      // Strand Road, along the river
+      { x0: 40, x1: 69, z0: -400, z1: -60 }, { x0: 40, x1: 72.5, z0: -60, z1: -8 }, { x0: 40, x1: 73.5, z0: 9, z1: 200 }, { x0: 66, x1: 100, z0: 112, z1: 124 },
+    ],
   });
 
   // the newer town east of the moat, with its hotels and condominiums, and Pathein Gyi
@@ -881,7 +886,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   // Trees: broadleaf and palms, thick on the hills, sparse in town
   const treeTrunks: P2[] = [];
   {
-    const max = 4600, more = 3400;
+    const max = 4600, more = 4400;
     const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
     // a clumpy crown: several lumpy blobs, so it reads as leaves, not a ball
     const blob = (r0: number, x: number, y: number, z: number, seed: number) => {
@@ -923,9 +928,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     const rainTint: THREE.Color[] = [];
     const tamarindTint: THREE.Color[] = [];
     const leafTints = ['#ffffff', '#e8f2d8', '#f4ffe0', '#d8e6c4', '#fff6dc'];
-    const newRoads = NEW_ROADS.filter((s) => s.id === 'kanlal' || s.id === 'yankin' && s.line !== YANKIN_ROAD);
+    const newRoads = NEW_ROADS.filter((s) => s.id === 'kanlal' || s.id === 'highway' || s.id === 'yankin' && s.line !== YANKIN_ROAD);
     /** Close enough to where the player goes to deserve a detailed tree. */
     const seen = (x: number, z: number) => {
+      if (x > 40 && x < 140 && strandGap(x, z) < 60) return true;
       if (x > 40 && x < 330 && z > -105 && z < 120) return true; // town
       if (x > 360 && z > -360) {
         const reach = Math.hypot(x - YANKIN.x, z - YANKIN.z) < YANKIN.r + 6 ? 12 : 34;
@@ -956,10 +962,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       for (const c of colliders) if (inRect(x, z, c, 1.5)) return true;
       for (const s of special) if (inRect(x, z, s, 1)) return true;
       if (paddyAt(x, z, 1.5)) return true;
-      if (x > 60 && kept(x, z, 1)) return true;
+      if (x > 40 && kept(x, z, 1)) return true;
       // the brow of the hill is open to the view
       if (x > 60 && z < -400) { const up = hillHeight(x, z); if (up > 74 || up > 50 && z > SUMMIT.z - 10) return true; }
-      if (x > 1095 && z > -400 && z < -80 && hillHeight(x, z) > 36) return true;
+      if (x > 1695 && z > -400 && z < -80 && hillHeight(x, z) > 36) return true;
       for (const v of VILLAGES) {
         if (Math.hypot(x - v.x, z - v.z) > v.r + 30) continue;
         if (Math.hypot(x - v.x, z - v.z) < 16) return true;
@@ -1018,7 +1024,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       }
     } };
     grow(r, WORLD.x0, OLD_EAST, 47000, max, 900);
-    grow(rng(64), OLD_EAST - 20, WORLD.x1, 24000, n + more, 1500);
+    grow(rng(64), OLD_EAST - 20, WORLD.x1, 42000, n + more, 1500);
     for (const t of [...city.trees, ...landmarks.trees]) {
       const wide = t.height * (0.8 + r() * 0.2);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
