@@ -11,7 +11,7 @@ import { BRIDGE, BUS_ROUTE, CART_TO_GHAT, homeField, PADDIES, STREETS, VILLAGE_L
 
 const W = WORLD.x1 - WORLD.x0;
 const D = WORLD.z1 - WORLD.z0;
-const COLS = 3072;
+const COLS = 3840;
 const ROWS = Math.round(COLS * D / W);
 
 export function paintCover(): Cover & { at(x: number, z: number): [number, number, number] } {

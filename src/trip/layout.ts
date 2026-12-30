@@ -12,6 +12,7 @@ import { HomeField, pathGap } from '../open/homefield';
 import { GROUND } from '../open/thazin';
 import { kept, lakeDepth, MOAT, PALACE, plain, shape } from '../mandalay/places';
 import { EAST_STREETS } from '../mandalay/east';
+import { LINK_END, STRAND_SOUTH, strandBed } from '../mandalay/riverside';
 import { makeVillage, VILLAGE_SPECS, type Village } from '../open/villages';
 
 export interface P2 { x: number; z: number; }
@@ -53,7 +54,7 @@ export const SPOT = {
   villageGhat: F(-28, -36),
   ghatCartPark: { ...F(-24, -36), heading: Math.PI / 2 },
   villageJetty: { x0: -227.5, x1: -211, z: 0, y: 0.8 },
-  cityJetty: { x0: 50, x1: 66, z: 0, y: 1.25 },
+  cityJetty: { x0: 50, x1: 61.4, z: 0, y: 1.25 },
   cityGhatTop: { x: 70, z: 2 },
   ghatTrishaws: [{ x: 76, z: 10, heading: -Math.PI / 2 }, { x: 80, z: 11.5, heading: -Math.PI / 2 }],
   boatman: { x: -214.5, z: 2.2 },
@@ -82,7 +83,7 @@ export const MOUNTAINS: [number, number, number, number][] = [
   [320, 470, 140, 75], [240, 680, 150, 60], [525, 380, 85, 45], [760, 130, 150, 62], [-420, -320, 160, 60],
   [-330, -700, 190, 80], [-560, -40, 70, 26], [570, -760, 110, 55],
   // the first of the Shan hills, beyond Pathein Gyi
-  [900, -640, 170, 85], [1180, -620, 180, 120], [1090, 110, 170, 95], [900, 420, 190, 100], [1180, 480, 190, 130], [680, 620, 140, 60],
+  [900, -640, 170, 85], [1240, -690, 200, 95], [1500, -640, 170, 110], [1780, -620, 180, 130], [1690, 110, 170, 95], [1320, 260, 190, 85], [900, 420, 190, 100], [1180, 520, 190, 130], [1560, 420, 200, 120], [680, 620, 140, 60],
 ];
 export interface RoadPoint extends P3 {}
 const R = (x: number, z: number, y = BANK_Y): RoadPoint => ({ x, z, y });
@@ -107,7 +108,7 @@ export const PADDIES: [number, number, number, number, number][] = [];
   const blocks: [number, number, number, number, number, number][] = [
     // x0, z0, cols, rows, cell w, cell d
     [-372, 78, 6, 3, 18, 15], [-430, 130, 5, 3, 17, 15], [-430, 6, 3, 3, 18, 15], [-505, 480, 5, 3, 16, 14], [-540, 330, 3, 4, 15, 15],
-    [-330, 570, 4, 3, 16, 14], [70, 380, 2, 4, 15, 16], [140, 330, 5, 3, 16, 15],
+    [-330, 570, 4, 3, 16, 14], [140, 330, 5, 3, 16, 15],
     [150, 160, 5, 3, 16, 15], [140, 496, 5, 3, 17, 15], [-300, 470, 4, 2, 17, 15], [-640, 360, 2, 4, 15, 15],
   ];
   for (const [x0, z0, cols, rows, w, d] of blocks) {
@@ -125,8 +126,15 @@ export const PADDIES: [number, number, number, number, number][] = [];
 }
 
 // the rice fields round Pathein Gyi and on to Yankin Hill
-for (const [x0, z0, cols, rows, w, d] of [[936, -322, 3, 5, 16, 15], [936, -224, 3, 5, 16, 15], [640, -372, 7, 2, 17, 15], [640, -130, 3, 2, 17, 14], [770, -384, 8, 4, 17, 15], [770, -152, 8, 3, 17, 15]] as const) {
+for (const [x0, z0, cols, rows, w, d] of [[1536, -322, 3, 5, 16, 15], [1536, -224, 3, 5, 16, 15], [640, -372, 7, 2, 17, 15], [640, -130, 3, 2, 17, 14], [1370, -384, 8, 4, 17, 15], [1370, -152, 8, 3, 17, 15]] as const) {
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) PADDIES.push([x0 + i * (w + 1.2) + w / 2, z0 + j * (d + 1.2) + d / 2, w, d, 0]);
+}
+
+// and on either side of the road there; here and there a plot is left to trees
+for (let i = 0; i < 21; i++) for (let j = 0; j < 15; j++) {
+  const x = 787 + i * 27.2, z = -404 + j * 21.2;
+  if (x > 1352 || Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1 > 0.72 || kept(x, z, 15.5)) continue;
+  PADDIES.push([x, z, 26, 20, 0]);
 }
 
 /** The hill-pass halt where the bus picks up a passenger. */
@@ -292,10 +300,18 @@ for (let i = 1; i < BUS_ROUTE.length; i++) {
   roadSegments.push({ a, b, w: 5 });
 }
 
+/** How much higher than the bank the road is, near where Strand Road or its link meets the bus road. */
+const rise = (p: P2, x: number, z: number, reach: number) => ((BUS_ROUTE.find((q) => q.x === p.x && q.z === p.z)?.y ?? BANK_Y) - BANK_Y) * smooth(reach, 8, Math.hypot(x - p.x, z - p.z));
+
 /** Terrain height, before anything is built on it. */
 export function groundHeight(x: number, z: number) {
   let h = land(x, z);
   if (inFarm(x, z) && farmOutside(x, z) < -4) return h;
+  // Strand Road's embankment, rising to the bus road where they meet
+  if (x > 36) {
+    const k = strandBed(x, z);
+    if (k > 0) h += (BANK_Y + Math.max(rise(STRAND_SOUTH, x, z, 60), rise(LINK_END, x, z, 26)) - h) * k;
+  }
   // road beds
   for (const s of roadSegments) {
     if (x < Math.min(s.a.x, s.b.x) - 16 || x > Math.max(s.a.x, s.b.x) + 16 || z < Math.min(s.a.z, s.b.z) - 16 || z > Math.max(s.a.z, s.b.z) + 16) continue;
@@ -319,6 +335,6 @@ export function groundHeight(x: number, z: number) {
 export const homeField = new HomeField(VILLAGES.flatMap((v) => v.homes), groundHeight);
 
 /** Map bounds of the walkable, drawn world. */
-export const WORLD = { x0: -980, x1: 1290, z0: -880, z1: 860 };
+export const WORLD = { x0: -980, x1: 1890, z0: -880, z1: 860 };
 /** How far east the map went before the town grew past the moat. */
 export const OLD_EAST = 560;

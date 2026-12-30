@@ -95,7 +95,7 @@ function summit(site: Site, m: Mats) {
   }
   // rest pavilions either side of the approach, looking back over the town
   for (const s of [-1, 1]) {
-    const px = 1107.5, pz = z + s * 7.2;
+    const px = 1707.5, pz = z + s * 7.2;
     p.box(m.tile, 6, 0.24, 5.4, px, y - 0.08, pz);
     site.floor({ x0: px - 3, x1: px + 3, z0: pz - 2.7, z1: pz + 2.7, y: y + 0.16 });
     pavilion(p, px, y + 0.16, pz, 5.4, 4.8, 3, 3);
@@ -103,12 +103,12 @@ function summit(site: Site, m: Mats) {
     for (const k of [-1.3, 1.3]) p.box(m.stone, 0.42, 0.42, 0.22, px - 1.9, y + 0.16, pz + k);
     site.sit({ x: px - 1.9, z: pz + 0.5, heading: Math.PI / 2, y: y + 0.16 });
     site.glow({ x: px, z: pz, y: y + 2.9, power: 0.9, color: '#ffcf8a' });
-    site.lamp({ x: 1118, z: z + s * 3.6, height: 3.8 });
+    site.lamp({ x: 1718, z: z + s * 3.6, height: 3.8 });
   }
 
   // the golden fish, two of them in a tiled basin
   {
-    const bx = 1120, bz = z + 11;
+    const bx = 1720, bz = z + 11;
     p.box(m.white, 7, 0.7, 4.6, bx, y - 0.05, bz);
     p.box(m.green, 6.4, 0.04, 4, bx, y + 0.64, bz);
     site.solid({ x0: bx - 3.6, x1: bx + 3.6, z0: bz - 2.4, z1: bz + 2.4, h: 1.6 });
@@ -132,7 +132,7 @@ function deer(site: Site) {
   const pale = new THREE.MeshStandardMaterial({ color: '#d8c4a4', roughness: 0.95 });
   const horn = new THREE.MeshStandardMaterial({ color: '#4a3826', roughness: 0.8 });
   const herd: [number, number, number, boolean, boolean][] = [
-    [1111, AXIS - 13, 0.6, true, false], [1106, AXIS + 13.4, 2.2, false, true], [1112, AXIS + 16.6, -0.8, true, true], [1100.5, AXIS - 9.6, 1.9, false, false], [1126, AXIS + 19, 3, false, true],
+    [1711, AXIS - 13, 0.6, true, false], [1706, AXIS + 13.4, 2.2, false, true], [1712, AXIS + 16.6, -0.8, true, true], [1700.5, AXIS - 9.6, 1.9, false, false], [1726, AXIS + 19, 3, false, true],
   ];
   const heads: { g: THREE.Group; k: number; low: boolean }[] = [];
   for (const [x, z, turn, stag, low] of herd) {
@@ -163,7 +163,7 @@ function deer(site: Site) {
     heads.push({ g: head, k: x, low });
     site.solid({ x0: x - 0.45, x1: x + 0.45, z0: z - 0.45, z1: z + 0.45 });
   }
-  site.tick({ x: 1112, z: AXIS }, 60, (_dt, t) => {
+  site.tick({ x: 1712, z: AXIS }, 60, (_dt, t) => {
     for (const h of heads) {
       const down = h.low ? Math.max(0, Math.sin(t * 0.35 + h.k)) : 0;
       h.g.rotation.set(-down * 1.7 + Math.sin(t * 0.8 + h.k) * 0.05, Math.sin(t * 0.4 + h.k * 2) * 0.35 * (1 - down), 0);

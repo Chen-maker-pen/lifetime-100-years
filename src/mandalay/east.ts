@@ -2,7 +2,9 @@
 // moat, Kan Lal Road between its two ponds, Pathein Gyi with its clock tower,
 // and Yankin Hill at the end of it all; and the markets west of the moat.
 // 19th Street leaves the palace's east gate and everything on the way lies
-// straight along it, only closer together than in life. Metres; +x is east,
+// straight along it, only closer together than in life: out of the
+// city past the lakes, six hundred metres of open rice fields, then the town.
+// Metres; +x is east,
 // +z is south. No three.js here, and nothing imported from places.ts, which
 // reads this file.
 
@@ -31,19 +33,19 @@ export const EAST_STREETS: NamedStreet[] = [
   S(520, -300, 520, 0, 9, '၆၂ လမ်း', '62nd Street'),
   S(610, -300, 610, -108, 8, '၅၈ လမ်း', '58th Street'),
   // Pathein Gyi
-  S(760, AXIS, 930, AXIS, 10, 'ပုသိမ်ကြီး လမ်းမ', 'Pathein Gyi Main Road'),
-  S(840, -288, 840, -180, 8, 'နာရီစင် လမ်း', 'Clock Tower Road'),
-  S(790, -288, 890, -288, 6, 'ဘုရား လမ်း', 'Pagoda Road'),
-  S(790, -180, 890, -180, 6, 'ဈေး လမ်း', 'Market Road'),
-  S(790, -288, 790, -180, 6, 'ကျောင်း လမ်း', 'School Road'),
-  S(890, -288, 890, -180, 6, 'တောင်ခြေ လမ်း', 'Foothill Road'),
+  S(1360, AXIS, 1530, AXIS, 10, 'ပုသိမ်ကြီး လမ်းမ', 'Pathein Gyi Main Road'),
+  S(1440, -288, 1440, -180, 8, 'နာရီစင် လမ်း', 'Clock Tower Road'),
+  S(1390, -288, 1490, -288, 6, 'ဘုရား လမ်း', 'Pagoda Road'),
+  S(1390, -180, 1490, -180, 6, 'ဈေး လမ်း', 'Market Road'),
+  S(1390, -288, 1390, -180, 6, 'ကျောင်း လမ်း', 'School Road'),
+  S(1490, -288, 1490, -180, 6, 'တောင်ခြေ လမ်း', 'Foothill Road'),
 ];
 
 /** Ground between the houses: town blocks, for the yards, the homes behind the shops and the map. */
 export const EAST_BLOCKS: Rect[] = [
   { x0: 372, x1: 628, z0: -322, z1: -86 },
   { x0: 372, x1: 545, z0: -86, z1: 18 },
-  { x0: 772, x1: 908, z0: -306, z1: -162 },
+  { x0: 1372, x1: 1508, z0: -306, z1: -162 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -66,9 +68,9 @@ export function pondDepth(x: number, z: number) {
 // Pathein Gyi
 
 /** The clock tower, on its own square at the town's crossroads. */
-export const TOWN_CLOCK: P2 = { x: 857, z: -253 };
-export const CLOCK_SQUARE: Rect = { x0: 847.4, x1: 868, z0: -264, z1: -242.4 };
-export const TOWN_PAGODA = { x: 817, z: -266, half: 9 };
+export const TOWN_CLOCK: P2 = { x: 1457, z: -253 };
+export const CLOCK_SQUARE: Rect = { x0: 1447.4, x1: 1468, z0: -264, z1: -242.4 };
+export const TOWN_PAGODA = { x: 1417, z: -266, half: 9 };
 
 // ---------------------------------------------------------------------------
 // Markets: three beside the river west of the moat, one in Pathein Gyi
@@ -78,19 +80,19 @@ export const MARKETS: Market[] = [
   { id: 'kaingdan', x: 82, z: -325, hx: 14, hz: 20, floors: 2, face: 1, wall: '#d9b98c', trim: '#7a3b26', my: 'ကိုင်းတန်းဈေး', en: 'Kaing Dan Market' },
   { id: 'yadanarbon', x: 82, z: -274, hx: 14, hz: 23, floors: 3, face: 1, wall: '#dfe5dc', trim: '#2f6b57', my: 'ရတနာပုံဈေး', en: 'Yadanarbon Market' },
   { id: 'zegyo', x: 82, z: -174, hx: 14, hz: 36, floors: 4, face: 1, wall: '#f0e2bd', trim: '#a3312a', my: 'ဈေးချိုတော်', en: 'Zegyo Market' },
-  { id: 'patheingyi', x: 868, z: -206, hx: 13, hz: 12, floors: 1, face: -1, wall: '#e6d3b0', trim: '#355f7a', my: 'ပုသိမ်ကြီးဈေး', en: 'Pathein Gyi Market' },
+  { id: 'patheingyi', x: 1468, z: -206, hx: 13, hz: 12, floors: 1, face: -1, wall: '#e6d3b0', trim: '#355f7a', my: 'ပုသိမ်ကြီးဈေး', en: 'Pathein Gyi Market' },
 ];
 
 // ---------------------------------------------------------------------------
 // Yankin Hill
 
-export const YANKIN = { x: 1130, z: AXIS, r: 118, height: 40, /** Level top, as a share of the radius. */ top: 0.26 };
+export const YANKIN = { x: 1730, z: AXIS, r: 118, height: 40, /** Level top, as a share of the radius. */ top: 0.26 };
 /** Where the road from Pathein Gyi reaches the hill. */
-export const YANKIN_FOOT: P2 = { x: 990, z: AXIS };
+export const YANKIN_FOOT: P2 = { x: 1590, z: AXIS };
 /** The covered stairway straight up the west side: foot and top. */
 export const YANKIN_STAIR = { z: AXIS, x0: YANKIN.x - YANKIN.r - 2, x1: YANKIN.x - YANKIN.r * YANKIN.top + 1, width: 4.2 };
-export const YANKIN_SUMMIT = { x: 1140, z: AXIS, half: 12, rise: 0.8 };
-export const YANKIN_TOP: P2 = { x: 1117, z: AXIS - 20 };
+export const YANKIN_SUMMIT = { x: 1740, z: AXIS, half: 12, rise: 0.8 };
+export const YANKIN_TOP: P2 = { x: 1717, z: AXIS - 20 };
 export const YANKIN_ROAD_WIDTH = 6.4;
 
 function slope(u: number) {
@@ -110,7 +112,7 @@ export const YANKIN_ROAD: (P2 & { y: number })[] = (() => {
   let up = Array.from({ length: n + 1 }, (_, i) => i / n);
   let line: P2[] = [];
   for (let round = 0; round < 8; round++) {
-    line = [YANKIN_FOOT, { x: 994, z: AXIS + 14 }, { x: 1006, z: AXIS + 38 }, { x: 1020, z: AXIS + 58 }];
+    line = [YANKIN_FOOT, { x: 1594, z: AXIS + 14 }, { x: 1606, z: AXIS + 38 }, { x: 1620, z: AXIS + 58 }];
     const first = line.length;
     for (let i = 0; i <= n; i++) {
       const a = from + (to - from) * i / n;
@@ -196,7 +198,7 @@ export function yankinHeight(x: number, z: number) {
 
 /** Level land of the eastern town and the fields round Pathein Gyi: 0 (as it was) to 1 (flat). */
 export const eastPlain = (x: number, z: number) => Math.max(
-  smooth(500, 520, x) * smooth(1275, 1255, x) * smooth(-500, -460, z) * smooth(-70, -96, z),
+  smooth(500, 520, x) * smooth(1875, 1855, x) * smooth(-500, -460, z) * smooth(-70, -96, z),
   smooth(360, 385, x) * smooth(680, 650, x) * smooth(50, 22, z) * smooth(-130, -100, z),
 );
 
@@ -223,11 +225,14 @@ export function eastKept(x: number, z: number, pad = 0) {
 
 /** Kerbside points beside a road, with the name of the place there. */
 export const CITY_PLACES: { at: P2; name: [string, string] }[] = [
-  { at: { x: 843.5, z: -243 }, name: ['ပုသိမ်ကြီး နာရီစင်', 'the Pathein Gyi clock tower'] },
-  { at: { x: 844.5, z: -206 }, name: ['ပုသိမ်ကြီးဈေး', 'Pathein Gyi Market'] },
-  { at: { x: 984, z: AXIS + 4 }, name: ['ရန်ကင်းတောင် စောင်းတန်း', 'the Yankin Hill stairway'] },
+  { at: { x: 1443.5, z: -243 }, name: ['ပုသိမ်ကြီး နာရီစင်', 'the Pathein Gyi clock tower'] },
+  { at: { x: 1444.5, z: -206 }, name: ['ပုသိမ်ကြီးဈေး', 'Pathein Gyi Market'] },
+  { at: { x: 1584, z: AXIS + 4 }, name: ['ရန်ကင်းတောင် စောင်းတန်း', 'the Yankin Hill stairway'] },
   { at: { x: YANKIN_TOP.x, z: YANKIN_TOP.z }, name: ['ရန်ကင်းတောင်တော်', 'the top of Yankin Hill'] },
   { at: { x: 700, z: AXIS + 4 }, name: ['ကန်လယ်လမ်း', 'Kan Lal Road'] },
+  { at: { x: 61.5, z: 210 }, name: ['နေဝင်ချိန်ကြည့်စင်', 'the Sunset Terrace on the river'] },
+  { at: { x: 62.5, z: -250 }, name: ['ကမ်းနားလမ်း၊ ဈေးနောက်ဘက်', 'Strand Road, behind the markets'] },
+  { at: { x: 1062, z: AXIS - 26 }, name: ['လမ်းလယ် လက်ဖက်ရည်ဆိုင်', 'the halfway tea house'] },
   { at: { x: 107, z: -174 }, name: ['ဈေးချိုတော်', 'Zegyo Market'] },
   { at: { x: 107, z: -274 }, name: ['ရတနာပုံဈေး', 'Yadanarbon Market'] },
   { at: { x: 107, z: -325 }, name: ['ကိုင်းတန်းဈေး', 'Kaing Dan Market'] },

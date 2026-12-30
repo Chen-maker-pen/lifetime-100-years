@@ -82,6 +82,7 @@ export class TripUI {
   private toastsEl = $('#toasts');
   private fadeEl = $('#fade');
   private placeEl = $('.place .name');
+  private roadEl = $('#road');
   private placeSubEl = $('.place .sub');
   private cargoEl = $('#cargo');
   private savedEl = $('#saved');
@@ -177,6 +178,14 @@ export class TripUI {
     this.bagEl.classList.toggle('collapsed');
   }
 
+  /** The plate under the map with the name of the road underfoot. */
+  road(name: [string, string] | null) {
+    if (name && this.roadEl.firstChild!.textContent !== name[0]) {
+      this.roadEl.firstChild!.textContent = name[0];
+      this.roadEl.lastChild!.textContent = name[1];
+    }
+    this.roadEl.hidden = !name;
+  }
   place(my: string, en: string) {
     if (this.placeEl.textContent !== en) {
       this.placeEl.textContent = en;
