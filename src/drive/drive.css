@@ -1,5 +1,5 @@
 #drive {
-  position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); z-index: 6;
+  position: fixed; left: 50%; bottom: calc(var(--bar, 34px) + 24px); transform: translateX(-50%); z-index: 6;
   display: flex; align-items: stretch; gap: 8px; pointer-events: auto; user-select: none;
 }
 #drive[hidden] { display: none; }
