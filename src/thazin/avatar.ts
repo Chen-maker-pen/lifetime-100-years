@@ -260,6 +260,8 @@ export class Avatar {
   pedal: number | null = null;
   /** Poses the joints after the walk and the work have, every frame it is set. */
   act: ((rig: Rig, dt: number) => void) | null = null;
+  /** Eyes shut. */
+  asleep = false;
   private acted = false;
   private workTime = 0;
   private bend = 0;
@@ -620,7 +622,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     this.nextBlink -= dt;
     const closing = this.nextBlink < 0 ? Math.sin(Math.min(1, -this.nextBlink / 0.16) * Math.PI) : 0;
     if (this.nextBlink < -0.16) this.nextBlink = 1.5 + Math.random() * 4.5;
-    for (const l of this.lids) l.angle = LID * closing;
+    for (const l of this.lids) l.angle = LID * (this.asleep ? 1 : closing);
   }
 
   /**

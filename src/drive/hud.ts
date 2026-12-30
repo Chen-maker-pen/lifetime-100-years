@@ -33,6 +33,9 @@ export class DriveHud {
       this.el.append(b);
     }
     document.body.append(this.el);
+    // the bar of keys along the bottom wraps to two rows on narrower windows: stay above it
+    const bar = document.querySelector('footer');
+    if (bar) new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
   }
 
   show(speed: number | null, radio = false) {

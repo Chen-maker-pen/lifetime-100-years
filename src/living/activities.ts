@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { TalkChoice, TalkLine } from '../open/people';
 import { BRIDGE, F, RIVER, SPOT, VILLAGES, type P2 } from '../trip/layout';
+import { TAXI_PLACES } from '../drive/places';
+import type { Way } from '../drive/route';
 import { dress, type Extra } from './crowd';
 import type { RingGame } from './games';
 import type { JournalRow } from './journal';
@@ -25,6 +27,10 @@ export interface ActivityHost {
   free(): boolean;
   clear(at: P2): P2;
   vehicle(): Vehicle | null;
+  /** The way by road, for someone facing `h`. */
+  way(from: P2 & { h?: number }, to: P2): Way | null;
+  /** Opens a conversation. */
+  say(line: TalkLine): void;
   sound(name: 'gold' | 'kick' | 'splash' | 'bell', at?: { x: number; y: number; z: number }): void;
   shout(at: () => { x: number; y: number; z: number } | null, text: T2): void;
 }
@@ -43,7 +49,7 @@ const INFO: Record<Id, { title: T2; where: T2 }> = {
   gold: { title: ['ရွှေဆိုင်းခတ်', 'Beat gold leaf'], where: ['မန္တလေး ရွှေဆိုင်းတန်း', 'gold beaters’ street, Mandalay'] },
   chinlone: { title: ['ခြင်းလုံးခတ်', 'Play chinlone'], where: ['ရွာတိုင်းရဲ့ စေတီရင်ပြင်', 'on every village green'] },
   fish: { title: ['ငါးမျှား', 'Go fishing'], where: ['သဇင်ဆိပ်နဲ့ မြို့ဆိပ်ကမ်း', 'the jetties on both banks'] },
-  fares: { title: ['ခရီးသည်တင်', 'Carry passengers'], where: ['မန္တလေးမြို့ထဲ ဆိုက်ကား၊ ဆိုင်ကယ်၊ ကားနဲ့', 'in Mandalay, by trishaw, motorbike or car'] },
+  fares: { title: ['Taxi မောင်း', 'Drive a taxi'], where: ['မန္တလေးမြို့ထဲ ကား၊ ဆိုင်ကယ်၊ ဆိုက်ကားနဲ့', 'in Mandalay, by car, motorbike or trishaw'] },
   run: { title: ['တံတားအသွားအပြန်', 'The bridge run'], where: ['ရွာသစ်က ကိုဇော်ဆီမှာ', 'ask Ko Zaw in Ywa Thit'] },
   lamp: { title: ['ဆီမီးပူဇော်', 'Offer a lamp'], where: ['ရွာတိုင်းရဲ့ စေတီ', 'at any village pagoda'] },
 };
@@ -194,68 +200,112 @@ export function createActivities(host: ActivityHost) {
   }
 
   // ----- Passengers
-  const corners: { at: P2; name: T2 }[] = ([
-    [{ x: 74, z: 11 }, ['ဆိပ်ကမ်း', 'the ghat']], [{ x: 140, z: 57 }, ['မြို့ကားဂိတ်', 'the bus station']], [{ x: 230.8, z: -88 }, ['နန်းတော်တံခါး', 'the palace gate']],
-    [{ x: 128, z: 10 }, ['လက်ဖက်ရည်ဆိုင်', 'the tea shop']], [{ x: 155, z: -52 }, ['ရွှေဆိုင်းတန်း', 'the gold beaters’ street']], [{ x: 296, z: 60.6 }, ['အရှေ့ဘက် ရုံးတန်း', 'the offices in the east']],
-    [{ x: 245, z: 88 }, ['တောင်ဘက် တိုက်တန်း', 'the towers in the south']], [{ x: 200, z: 11 }, ['ကုန်သည်လမ်း', 'Merchant Street']], [{ x: 266, z: -53 }, ['မြောက်ဘက် ရပ်ကွက်', 'the north quarter']],
-  ] as [P2, T2][]).map(([at, name]) => ({ at: host.clear(at), name }));
-  interface Fare { who: Extra; from: typeof corners[number]; to: typeof corners[number]; on: boolean; pay: number; t: number; quick: number; still: number; lost: number; }
+  // The place they name, the price, and yes or no; then the way there is drawn
+  // on the map until they are set down.
+  const corners = TAXI_PLACES.map(({ at, name }) => ({ at: host.clear(at), name }));
+  interface Fare {
+    who: Extra; from: typeof corners[number]; to: typeof corners[number];
+    /** Waiting at the kerb, asking through the window, or aboard. */
+    is: 'waiting' | 'asking' | 'aboard';
+    pay: number; far: number; t: number; quick: number; still: number; lost: number;
+    way: Way | null; look: number;
+  }
   let fare: Fare | null = null;
   let nextFare = 2;
-  const inTown = () => p.x > 55 && p.z < 120;
   const rate = { trishaw: 13, moto: 9, car: 12 };
+  const pace = { trishaw: 3, moto: 6, car: 6 };
+  const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+  const km = (m: number) => (m >= 950 ? [`${(m / 1000).toFixed(1)} ကီလိုမီတာ`, `${(m / 1000).toFixed(1)} km`] : [`${Math.round(m / 10) * 10} မီတာ`, `${Math.round(m / 10) * 10} m`]);
   function hailFare(v: Vehicle) {
-    const near = corners.filter((c) => { const d = dist(c.at, p); return d > 18 && d < 130; });
-    const from = near[Math.floor(Math.random() * near.length)];
+    const from = pick(corners.filter((c) => { const d = dist(c.at, p); return d > 18 && d < 130; }));
     if (!from) return;
-    const far = corners.filter((c) => dist(c.at, from.at) > 60);
-    const to = far[Math.floor(Math.random() * far.length)];
-    const d = Math.abs(to.at.x - from.at.x) + Math.abs(to.at.z - from.at.z);
+    // nobody asks to be pedalled up the hill
+    const trips = corners.filter((c) => dist(c.at, from.at) > 60).map((to) => ({ to, far: host.way(from.at, to.at)?.length ?? 0 }))
+      .filter((q) => q.far > 0 && (v.kind !== 'trishaw' || q.far < 500));
+    const trip = pick(trips);
+    if (!trip) return;
+    const { to, far } = trip;
     const who = dress(Math.floor(Math.random() * 9999), { x: from.at.x, z: from.at.z, y: ground.surface(from.at.x, from.at.z) });
-    fare = { who, from, to, on: false, pay: Math.round((900 + d * rate[v.kind]) / 100) * 100, t: 0, quick: 14 + d / (v.kind === 'trishaw' ? 3 : 6), still: 0, lost: 0 };
+    fare = { who, from, to, is: 'waiting', far, pay: Math.round((900 + far * rate[v.kind]) / 100) * 100, t: 0, quick: 14 + far / pace[v.kind], still: 0, lost: 0, way: null, look: 0 };
+  }
+  function ask(x: Fare) {
+    x.is = 'asking';
+    const far = km(x.far);
+    host.say({
+      who: 'ခရီးသည် · A passenger',
+      my: `“${x.to.name[0]}ကို သွားချင်လို့ပါ။ လိုက်ပို့ပေးမလား။”\n${far[0]} · ${ks(x.pay)}`,
+      en: `“I’d like to go to ${x.to.name[1]}. Will you take me?”\n${far[1]} · ${ks(x.pay)}, and a tip if you are quick`,
+      choices: [
+        opt('လက်ခံမယ်။ တက်ပါ။', 'Yes, get in.', () => {
+          if (fare !== x) return null;
+          x.is = 'aboard';
+          x.look = 0;
+          ctx.toast([`မြေပုံမှာ လမ်းညွှန်မျဉ်းအတိုင်း ${x.to.name[0]}ကို မောင်းပါ (M မြေပုံကြီး)`, `Follow the line on the map to ${x.to.name[1]} (M: big map)`]);
+          return null;
+        }),
+        opt('မအားလို့ပါ။', 'Sorry, not this time.', () => {
+          if (fare === x) { fare = null; nextFare = 15; }
+          return null;
+        }),
+      ],
+    });
   }
   function fares(dt: number) {
     const v = host.vehicle();
     if (!fare) {
       nextFare -= dt;
-      if (v && nextFare <= 0 && inTown() && host.free() && !run) { nextFare = 6; hailFare(v); }
+      if (v && nextFare <= 0 && host.free() && !run) { nextFare = 6; hailFare(v); }
       return;
     }
     const x = fare;
     if (!v || !host.free()) {
       x.lost += dt;
-      if (x.on && x.lost > 14) { host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.']); fare = null; nextFare = 12; }
-      else if (!x.on && x.lost > 4) { fare = null; nextFare = 3; }
+      if (x.is === 'aboard' && x.lost > 14) { host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.']); fare = null; nextFare = 12; }
+      else if (x.is !== 'aboard' && x.lost > 4) { fare = null; nextFare = 3; }
       return;
     }
     x.lost = 0;
-    if (!inTown() && !x.on) { fare = null; return; }
-    const goal = x.on ? x.to.at : x.from.at;
-    const d = dist(goal, p);
-    if (!x.on && d > 190) { fare = null; return; }
-    if (x.on) x.t += dt;
-    x.still = d < 8.5 && Math.abs(v.speed) < 0.9 ? x.still + dt : 0;
-    if (x.on) {
+    const aboard = x.is === 'aboard';
+    const goal = aboard ? x.to.at : x.from.at;
+    if (!aboard && dist(goal, p) > 190) { fare = null; return; }
+    // looked up afresh as they drive, so a missed turn only bends the line
+    x.look -= dt;
+    if (x.look <= 0) { x.look = 0.5; x.way = host.way({ x: p.x, z: p.z, h: v.h }, goal); }
+    if (aboard) {
+      x.t += dt;
       // on the pillion, in the sidecar, or out of sight in the car
       const [ox, oy, oz] = v.kind === 'trishaw' ? [0.95, 0.2, 0.1] : v.kind === 'moto' ? [0, 0.42, 0.62] : [0, -50, 0];
       const c = Math.cos(v.h);
       const n = Math.sin(v.h);
       Object.assign(x.who, { x: p.x + ox * c + oz * n, z: p.z - ox * n + oz * c, y: p.y + oy, heading: v.h, sit: true });
     } else x.who.heading = Math.atan2(-(p.x - x.who.x), -(p.z - x.who.z));
+    if (x.is === 'asking') return;
+    // at the door, or on the road as near to it as a road goes
+    const d = Math.min(dist(goal, p), x.way ? dist(x.way.stop, p) : Infinity);
+    x.still = d < 8.5 && Math.abs(v.speed) < 0.9 ? x.still + dt : 0;
     if (x.still < 0.5) return;
     x.still = 0;
-    if (!x.on) {
-      x.on = true;
-      host.shout(() => ({ x: p.x, y: p.y + 2.2, z: p.z }), [`${x.to.name[0]}ကို ပို့ပေးပါ။`, `To ${x.to.name[1]}, please.`]);
-      return;
-    }
+    if (!aboard) { ask(x); return; }
     const tip = x.t < x.quick ? Math.round(x.pay * 0.3 / 100) * 100 : 0;
     f().fares = (f().fares ?? 0) + 1;
+    f().fareSum = (f().fareSum ?? 0) + x.pay + tip;
     ctx.earn(x.pay + tip, tip ? ['ခရီးသည်ခ၊ မြန်လို့ မုန့်ဖိုးပါ', 'Fare, with a tip for a quick ride'] : ['ခရီးသည်ခ', 'Fare']);
     if (f().fares % 5 === 0) ctx.goodwill(1);
     ctx.keep();
     fare = null;
     nextFare = 5;
+  }
+  const TURNS: Record<NonNullable<Way['turn']>['to'], T2> = { left: ['↰ ဘယ်ကွေ့', 'turn left'], right: ['↱ ညာကွေ့', 'turn right'], back: ['↶ ပြန်လှည့်', 'turn round'] };
+  function fareFace(x: Fare) {
+    if (x.is !== 'aboard') {
+      clockFace(`${Math.round(x.way?.length ?? dist(x.from.at, p))} m`, `${x.from.name[0]}မှာ ခရီးသည် စောင့်နေတယ်`, `A passenger is waiting at ${x.from.name[1]}: pull up beside them`);
+      return;
+    }
+    const left = km(x.way?.length ?? dist(x.to.at, p));
+    const turn = x.way?.turn;
+    const then = turn ? TURNS[turn.to] : ['↑ တည့်တည့်', 'straight on'];
+    const at = turn && turn.in > 5 ? ` ${Math.round(turn.in / 5) * 5} m` : '';
+    clockFace(`${then[0]}${at}`, `${x.to.name[0]}ကို · ${left[0]} ကျန် · ${ks(x.pay)}`, `To ${x.to.name[1]}, ${left[1]} left: ${then[1]}${at && ` in${at}`}${x.t < x.quick ? ` · tip if there in ${Math.ceil(x.quick - x.t)} s` : ''}`);
   }
 
   // ----- The bridge run
@@ -335,13 +385,13 @@ export function createActivities(host: ActivityHost) {
 
   const label = (id: Id): string => ({
     gold: f().goldBest ? `အကောင်းဆုံး · best ${f().goldBest}%` : '', chinlone: f().chinBest ? `စံချိန် · best ${f().chinBest}` : '', fish: f().fishBest ? `အကြီးဆုံး · biggest ${(f().fishBest / 1000).toFixed(1)} kg` : '',
-    fares: f().fares ? `${f().fares} ခေါက် · ${f().fares} carried` : '', run: f().runBest ? `စံချိန် · best ${clock(f().runBest)}` : '', lamp: '' })[id];
+    fares: f().fares ? `${f().fares} ခေါက် · ${f().fares} carried${f().fareSum ? ` · ${ks(f().fareSum)}` : ''}` : '', run: f().runBest ? `စံချိန် · best ${clock(f().runBest)}` : '', lamp: '' })[id];
 
   /** Where to go for one of these, for the journal and the gold ring. */
   function goal(id: string): { my: string; en: string; at: P2 | null } | null {
     const i = INFO[id as Id];
     if (!i) return null;
-    const at = id === 'gold' ? bench : id === 'chinlone' ? nearest(greens, (q) => q) : id === 'fish' ? nearest(banks, (b) => b.at).at : id === 'lamp' ? nearest(shrines, (q) => q) : id === 'run' ? yt.gate : inTown() ? null : { x: 160, z: 54 };
+    const at = id === 'gold' ? bench : id === 'chinlone' ? nearest(greens, (q) => q) : id === 'fish' ? nearest(banks, (b) => b.at).at : id === 'lamp' ? nearest(shrines, (q) => q) : id === 'run' ? yt.gate : dist(nearest(corners, (c) => c.at).at, p) < 130 ? null : { x: 160, z: 54 };
     const h = hours(id as Id);
     return { my: `${i.title[0]} · ${i.where[0]}${h ? ` · ${h}` : ''}`, en: `${i.title[1]}, ${i.where[1]}${h ? ` · ${h}` : ''}`, at };
   }
@@ -352,12 +402,14 @@ export function createActivities(host: ActivityHost) {
     /** What the player has under way right now: its marker beats everything else's. */
     get target(): { my: string; en: string; at: P2 } | null {
       if (run) return { my: `တံတားအသွားအပြန် · ${run.i + 1}/${gates.length}`, en: `The bridge run: ${['on to the bridge', 'round at Kan Oo’s gate', 'back over the bridge', 'home to Ywa Thit'][run.i]}`, at: gates[run.i] };
-      if (fare?.on) return { my: `ခရီးသည်ကို ${fare.to.name[0]}ကို ပို့ပြီး ရပ်ပေးပါ`, en: `Take your passenger to ${fare.to.name[1]} and pull up there`, at: fare.to.at };
+      if (fare?.is === 'aboard') return { my: `ခရီးသည်ကို ${fare.to.name[0]}ကို ပို့ပြီး ရပ်ပေးပါ`, en: `Take your passenger to ${fare.to.name[1]} and pull up there`, at: fare.to.at };
       return null;
     },
     /** People this file draws besides the crowd. */
     extras: (): Extra[] => (fare ? [fare.who] : []),
-    dots: () => (fare && !fare.on ? [{ x: fare.from.at.x, z: fare.from.at.z, color: '#ff9a4a' }] : []),
+    dots: () => (fare && fare.is !== 'aboard' ? [{ x: fare.from.at.x, z: fare.from.at.z, color: '#ff9a4a' }] : []),
+    /** The line to draw on the map: to who is waiting, or on to where they want to go. */
+    get route() { return fare?.way && host.vehicle() ? { line: fare.way.line, aboard: fare.is === 'aboard', to: fare.is === 'aboard' ? fare.to : fare.from } : null; },
     rows: (track: (id: string) => () => void, tracked: string | null): JournalRow[] => (Object.keys(INFO) as Id[]).map((id) => {
       const g = goal(id)!;
       const l = label(id);
@@ -369,10 +421,8 @@ export function createActivities(host: ActivityHost) {
       fares(dt);
       race(dt);
       if (run) clockFace(clock(run.t), `ဂိတ် ${run.i + 1}/${gates.length}`, run.t ? `Ko Zaw: ${clock(RUN_TARGET)}` : 'The clock starts when you pull away');
-      else if (fare && host.vehicle()) {
-        if (fare.on) clockFace(ks(fare.pay), `${fare.to.name[0]}ကို`, `To ${fare.to.name[1]}${fare.t < fare.quick ? ` · tip if there in ${Math.ceil(fare.quick - fare.t)} s` : ''}`);
-        else clockFace(`${Math.round(dist(fare.from.at, p))} m`, `${fare.from.name[0]}မှာ ခရီးသည် စောင့်နေတယ်`, `A passenger is waiting at ${fare.from.name[1]}: pull up beside them`);
-      } else hud.hidden = true;
+      else if (fare && host.vehicle()) fareFace(fare);
+      else hud.hidden = true;
 
       // the cane ball: idly round the circle, or in time with the game
       green = within(greens, (q) => q, 45);

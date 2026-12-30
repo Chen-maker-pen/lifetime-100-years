@@ -336,6 +336,14 @@ export function createDriving(host: DriveHost) {
       save();
       return r;
     },
+    /** Parks a vehicle at another place, or as near to it as there is room. */
+    move(r: Ride, x: number, z: number, h: number) {
+      const at = place(r.kind, x, z, h);
+      Object.assign(r.body, at, { v: 0, slide: 0 });
+      r.y = world.surface(at.x, at.z);
+      settle(r);
+      save();
+    },
     owns: (id: string) => rides.some((r) => r.id === id && r.owned),
     owned: () => rides.filter((r) => r.owned).map((r) => ({ id: r.id, kind: r.kind, name: r.name, x: r.body.x, z: r.body.z })),
     onHorn(fn: (h: Horn) => void) { listeners.push(fn); },

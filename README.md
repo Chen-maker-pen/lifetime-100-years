@@ -67,6 +67,9 @@ reach the public demo in a later release.
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
+- **Go straight home with Sleep Mode.** Tired of playing, wherever you are? The
+  **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
+  game and wakes you at 06:00. Your own vehicle comes home with you.
 - **Explore Myanmar-inspired landscapes.** Walk the lanes of Thazin Village,
   explore the West Forest and mountain trails, and travel to Mandalay by road.
   Switch between first-person, third-person, and drone cameras.
@@ -124,6 +127,7 @@ purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
 | **V** | First Person / Third Person |
 | **F** or hold right-click | Aim (closer camera, thin reticle, minimap hidden) |
 | **J**, **M**, **B** | Journal, map, bag |
+| **K** | Sleep Mode: home and to bed from anywhere, and wake up again |
 | **L** | Light: by the clock, or held at day, sunset or night |
 
 How the parts fit together:

@@ -85,3 +85,20 @@
   #route .cards { grid-template-columns: 1fr; }
   #ride { top: auto; bottom: 150px; transform: none; }
 }
+
+/* Sleep mode: the button opposite Game Mood, and what is on the screen until the player wakes. */
+#sleep { position: fixed; top: 14px; right: 18px; z-index: 24; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: #2b3a5c; color: #eef2ff; border: 1px solid #a9bbe8; font-weight: 700; font-size: .9rem; }
+#sleep:hover { background: #3a4d78; }
+#sleep small { font-weight: 500; font-size: .78rem; }
+#sleep kbd { font-size: .66rem; }
+#sleeping { position: fixed; z-index: 30; left: 50%; bottom: 7vh; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); padding: 16px 26px; border-radius: 14px; background: #101729e0; border: 1px solid #a9bbe866; text-align: center; }
+#sleeping[hidden] { display: none; }
+#sleeping p { margin: 0; }
+#sleeping .my { font-size: 1.2rem; line-height: 1.8; }
+#sleeping .en { font-size: .82rem; opacity: .75; }
+#sleeping button { margin: 12px 0 10px; padding: 8px 16px; border-radius: 8px; background: #d9b96a; border-color: #ffe2a0; color: #1b1610; font-weight: 700; font-size: 1rem; }
+#sleeping button small { font-weight: 500; }
+#sleeping button kbd { background: #1b161022; border-color: #1b161055; }
+#sleeping .kept { font-size: .76rem; line-height: 1.7; opacity: .8; }
+body.asleep > :not(#world, #fade, #sleeping, #toasts, .vignette) { visibility: hidden; }
+@media (max-width: 1120px) { #sleep small { display: none; } }

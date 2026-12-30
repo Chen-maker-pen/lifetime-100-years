@@ -1090,6 +1090,15 @@ export function storyController(env: StoryEnv) {
     get dialogOpen() { return dialog !== null; },
     get driving() { return driving(); },
     get team() { return team; },
+    /** Gets off the cart or leaves the plough where it is, to go somewhere else at once. */
+    leaveOff() {
+      stopPlanting();
+      if (driving()) dismount();
+      if (ploughing()) {
+        finishFurrow(true);
+        unhitchPlough();
+      }
+    },
     get near() { return near; },
     step,
     dropPole,

@@ -27,6 +27,8 @@ export interface MapOptions {
   dots?: (P2 & { color: string })[];
   /** Corner map: centre on the player and zoom in. */
   zoom?: number;
+  /** The guide line for a drive, and the name of where it ends. `sure` once it has been agreed on. */
+  route?: { line: P2[]; name: [string, string]; sure: boolean } | null;
   /** The whole land instead of the trip's half of it. */
   whole?: boolean;
 }
@@ -39,6 +41,14 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   if (o.zoom && o.player) {
     const half = ZOOM_BASE / 2 / o.zoom;
     view = { x0: o.player.x - half, x1: o.player.x + half, z0: o.player.z - half * H / W, z1: o.player.z + half * H / W };
+  }
+  if (o.whole && o.route?.sure && o.player) {
+    // the big map closes in on the drive
+    const xs = [o.player, ...o.route.line].map((q) => q.x);
+    const zs = [o.player, ...o.route.line].map((q) => q.z);
+    const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+    const half = Math.max(150, (Math.max(...xs) - Math.min(...xs)) * 0.62, (Math.max(...zs) - Math.min(...zs)) * 0.62);
+    view = { x0: mid.x - half, x1: mid.x + half, z0: mid.z - half, z1: mid.z + half };
   }
   const sx = W / (view.x1 - view.x0);
   const sz = H / (view.z1 - view.z0);
@@ -170,6 +180,11 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   c.fillRect(X(BRIDGE.x0), Z(BRIDGE.z) - 4, (BRIDGE.x1 - BRIDGE.x0) * sx, 8);
   // ferry
   line([{ x: SPOT.villageJetty.x1, z: 0 }, { x: SPOT.cityJetty.x0, z: 0 }], o.highlight === 'ferry' ? '#7ff0ff' : '#9fe0ea', o.highlight === 'ferry' ? 4 : 2.5, [8, 6]);
+  if (o.route) {
+    const { line: way, sure } = o.route;
+    const k = o.zoom ? 1.7 : 1; // the corner map is shown at less than half size
+    if (sure) { line(way, '#0b2540', 11 * k); line(way, '#35b6ff', 7 * k); } else line(way, '#ff9a4a', 5 * k, [10 * k, 9 * k]);
+  }
   // places
   const dot = (p: P2, color: string, label: string, sub: string, align: CanvasTextAlign = 'left', dy = 0) => {
     c.fillStyle = color;
@@ -257,6 +272,33 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.beginPath();
     c.arc(X(o.marker.x), Z(o.marker.z), 9, 0, Math.PI * 2);
     c.stroke();
+  }
+  if (o.route?.sure) {
+    // a pin where the drive ends; off the corner map's edge it waits on the rim
+    const end = o.route.line[o.route.line.length - 1];
+    let x = X(end.x);
+    let y = Z(end.z);
+    if (o.zoom) {
+      const far = Math.hypot(x - W / 2, y - H / 2);
+      const rim = Math.min(W, H) / 2 - 22;
+      if (far > rim) { x = W / 2 + (x - W / 2) * rim / far; y = H / 2 + (y - H / 2) * rim / far; }
+    }
+    c.fillStyle = '#ff4fa0';
+    c.strokeStyle = '#fff';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(x, y, 11, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    if (!o.zoom) {
+      c.textAlign = 'center';
+      c.font = "700 16px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
+      c.lineWidth = 4;
+      c.strokeStyle = '#1b2219';
+      c.strokeText(o.route.name[0], x, y - 18);
+      c.fillStyle = '#fff';
+      c.fillText(o.route.name[0], x, y - 18);
+    }
   }
   for (const g of o.garage ?? []) {
     c.fillStyle = '#7fd0ff';

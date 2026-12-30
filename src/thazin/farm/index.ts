@@ -316,6 +316,8 @@ export function createFarm(env: FarmEnv) {
     /** While someone sleeps, the night passes at the end of it and not before. */
     get holdsClock() { return pendingSleep !== null || task !== null; },
     cancel: () => { assist.close(); assist.cancel(false); },
+    /** Down from the cart, away from the plough and out of the stall, wherever they are. */
+    leaveOff() { assist.close(); assist.cancel(false); closeShop(); story.leaveOff(); },
     /** Dev: chapter 2 from a finished tutorial. */
     devStart: () => story.devStart(),
 

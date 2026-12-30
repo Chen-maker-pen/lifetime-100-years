@@ -319,5 +319,13 @@ export class TripUI {
     setTimeout(() => el.remove(), 3800);
   }
 
+  /** In bed: the rest of the screen clears, and only waking up is on offer. */
+  sleeping(on: boolean, saved = true) {
+    const box = $('#sleeping');
+    box.hidden = !on;
+    box.querySelector<HTMLElement>('.kept')!.hidden = !saved;
+    document.body.classList.toggle('asleep', on);
+  }
+
   fade(on: boolean) { this.fadeEl.classList.toggle('on', on); }
 }
