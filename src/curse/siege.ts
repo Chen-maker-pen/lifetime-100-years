@@ -2,7 +2,7 @@ import { audio } from '../audio';
 import type { MoodHost } from '../mood/types';
 import type { P2 } from '../trip/layout';
 import type { Fort } from './fort';
-import { FENCE_R, GAPS, omenOf, SIEGE, SITES, type CurseState, type Omen } from './rules';
+import { FENCE_R, GAPS, grade, omenOf, SIEGE, SITES, type CurseState, type Omen } from './rules';
 import { GREEN } from './scene';
 import { type Pack, type Turned } from './turned';
 
@@ -32,6 +32,7 @@ export function createSiege(o: SiegeHost) {
   let wave = 0;
   let rest = 0;
   let lamps = 100;
+  let low = 100;
   let t = 0;
   let sent: Turned[] = [];
   let scorch = 0;
@@ -43,7 +44,7 @@ export function createSiege(o: SiegeHost) {
     wave++;
     t = 0;
     const all = free().sort(() => Math.random() - 0.5);
-    const n = Math.min(all.length, SIEGE.most, SIEGE.size + omen.more + wave - 1 + Math.floor(s.heldNights / OMEN_GROWS) + Math.round(o.helpers() * 0.75));
+    const n = Math.min(all.length, SIEGE.most, SIEGE.size + omen.more + wave - 1 + Math.floor(s.heldNights / OMEN_GROWS) + Math.round(o.helpers() * 0.75) + (wave > 1 || s.heldNights ? grade(s).wave : 0));
     const first = Math.random() * Math.PI * 2;
     sent = [];
     for (let i = 0; i < n; i++) {
@@ -93,13 +94,13 @@ export function createSiege(o: SiegeHost) {
       omen = omenOf(s);
       wave = 0;
       rest = 5;
-      lamps = 100;
+      lamps = low = 100;
       sent = [];
       fort.fallen.clear();
       fort.arm(omen.fire);
     },
     stop() { if (on) end(); },
-    smite() { lamps = Math.max(0, lamps - SIEGE.smite); },
+    smite() { lamps = Math.max(0, lamps - grade(s).smite); low = Math.min(low, lamps); },
     update(dt: number, frozen: boolean) {
       if (!on || frozen) return;
       t += dt;
@@ -134,6 +135,8 @@ export function createSiege(o: SiegeHost) {
       if (t > 70) { t = 40; for (const z of left) if (Math.hypot(z.t.x - GREEN.x, z.t.z - GREEN.z) > FENCE_R + 4 && z.mode === 'siege') { const g = GAPS[Math.floor(Math.random() * 4)]; const q = host.clear({ x: GREEN.x + Math.cos(g) * 16, z: GREEN.z + Math.sin(g) * 16 }); pack.send(z, q, g, z.kind); } }
       if (lamps <= 0) { end(); o.onLost(); }
     },
+    /** The least light there was tonight, 0 to 1. */
+    get low() { return low / 100; },
     /** For checks. */
     get sent() { return sent; },
   };
