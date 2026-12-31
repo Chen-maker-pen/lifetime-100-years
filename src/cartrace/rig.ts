@@ -20,7 +20,7 @@ export class Rig {
   readonly driver: Avatar | null;
   private time = Math.random() * 9;
 
-  constructor(woods: Woods, color: string, hides: [string, string][], look: Look | null) {
+  constructor(woods: Woods, color: string, hides: [string, string][], look: Look | null, name = '') {
     const cloth = bareMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
     const gold = bareMaterial({ color: '#e6b94a', roughness: 0.5, metalness: 0.3 });
     this.cart = new Cart(woods);
@@ -52,6 +52,7 @@ export class Rig {
     });
     this.root.add(this.lean);
     this.driver = look && new Avatar(look);
+    if (this.driver) this.driver.who = name;
     if (this.driver) { this.driver.work = 'sit'; this.root.add(this.driver.root); this.driver.root.position.set(0, CART.seat.y - 0.06, CART.seat.z + 0.35); }
   }
 

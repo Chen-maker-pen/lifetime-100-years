@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gestures</title>
+<style>body { margin: 0; background: #cfd8d2; } canvas { display: block; } p { position: fixed; margin: 6px; font: 12px system-ui; }</style>
+<p>Every gesture people make while they talk (src/thazin/gestures.ts), and the street people below. ?t=0.6 holds a moment, ?face looks closer, &amp;say makes them talk.</p>
+<script type="module">
+  import * as THREE from 'three';
+  import { Avatar } from '/src/thazin/avatar.ts';
+  import { GESTURES } from '/src/thazin/gestures.ts';
+  import { Crowd, dress } from '/src/living/crowd.ts';
+  import { mime } from '/src/audio/acting.ts';
+
+  const q = new URLSearchParams(location.search);
+  const face = q.has('face');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#cfd8d2');
+  scene.add(new THREE.HemisphereLight('#ffffff', '#8a7a60', 2.2));
+  const sun = new THREE.DirectionalLight('#fff', 2.5);
+  sun.position.set(-3, 5, -6);
+  scene.add(sun);
+  const names = Object.keys(GESTURES);
+  const looks = [{ model: 'man', shirt: '#c8321e' }, { model: 'woman', shirt: '#1f8a8a' }, { old: true, shirt: '#dfe3e6' }, { model: 'auntie', shirt: '#d86a9a' }, { model: 'farmer', shirt: '#d9a21e' }];
+  const across = 8;
+  const people = names.map((g, i) => {
+    const a = new Avatar({ outfit: 'longyi', hat: false, longyi: '#3a4a5c', ...looks[i % looks.length] });
+    a.root.position.set((i % across - (across - 1) / 2) * -1.15, -Math.floor(i / across) * 2.1, 0);
+    scene.add(a.root);
+    return a;
+  });
+  const crowd = new Crowd(scene);
+  const street = Array.from({ length: 8 }, (_, i) => dress(i + 1, { x: (i - 3.5) * -1.15, y: -4.2, z: 0, hat: i === 3, body: ['man', 'farmer', 'woman', 'auntie'][i % 4], arm: [0, 0.4, 1, 0.55, 0, 0, 0.5, 0][i], hand: [0, 1.1, 0.25, 1.6, 0, 0, 1.2, 0][i], turn: [0, 0, 0, 0, 0.9, -0.9, 0.5, 0][i], nod: [0, 0, 0, 0, 0, 0, 0, -0.3][i], sit: false }));
+  const camera = new THREE.PerspectiveCamera(face ? 9 : 34, innerWidth / innerHeight, 0.1, 50);
+  camera.position.set(0, face ? 1.5 : -1.2, -10.5);
+  camera.lookAt(0, face ? 1.5 : -1.2, 0);
+  const hold = Number(q.get('t') ?? 0);
+  let time = 0;
+  window.step = (dt) => {
+    time += dt;
+    people.forEach((a, i) => { if (q.has('say')) { a.who = `p${i}`; if (time <= dt) mime(a.who, [{ say: 'x'.repeat(90), mark: '' }]); } else a.react(names[i], 1e6); a.update(dt, 0, 0, false); });
+    crowd.draw(street, 0, -6);
+    renderer.render(scene, camera);
+  };
+  window.ready = () => people.every((a) => a.model);
+  window.people = people;
+  Object.assign(window, { scene, camera, renderer });
+  window.mime = mime;
+  if (hold) { const wait = setInterval(() => { if (!window.ready()) return; clearInterval(wait); setTimeout(() => { for (let s = 0; s < 1 + hold; s += 0.05) window.step(0.05); window.done = true; }, 1500); }, 200); } else renderer.setAnimationLoop(() => window.step(1 / 60));
+</script>

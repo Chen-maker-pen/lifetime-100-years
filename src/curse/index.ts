@@ -687,6 +687,7 @@ export function createCurse(host: MoodHost): MoodRun {
 
   const daughterAt = ubeinAt(46);
   const thet = new Avatar({ outfit: 'longyi', model: 'auntie', shirt: '#dfe7ea', longyi: '#5b3a6e' });
+  thet.who = 'မသက်ထား';
   const thetPos = new THREE.Vector3(daughterAt.x - daughterAt.uz * 0.75, 0, daughterAt.z + daughterAt.ux * 0.75);
   thetPos.y = world.surface(thetPos.x, thetPos.z);
   thet.root.position.copy(thetPos);

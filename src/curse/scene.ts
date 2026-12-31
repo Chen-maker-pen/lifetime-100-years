@@ -158,6 +158,8 @@ export function createScene(host: MoodHost) {
   }
   // ----- The Sayadaw: bound among the ashes with red thread, then at the pagoda
   const monk = new Avatar({ outfit: 'longyi', old: true, shirt: '#7a2415', longyi: '#7a2415', jacket: '#8c2f1a' });
+  monk.who = 'ဆရာတော် ဦးဝိမလ';
+  monk.lounging = true;
   monk.root.visible = false;
   scene.add(monk.root);
   const bonds = new THREE.Group();
@@ -307,6 +309,7 @@ export function createScene(host: MoodHost) {
 
   // ----- The witch
   const witch = new Avatar({ outfit: 'longyi', model: 'grandmother', old: true, shirt: '#17120f', longyi: '#3a0d10', skin: '#7f6a58' });
+  witch.who = 'စုန်းမကြီး';
   witch.root.visible = false;
   witch.root.userData.moves = true;
   scene.add(witch.root);

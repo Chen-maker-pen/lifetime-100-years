@@ -103,16 +103,17 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
 
   // -------------------------------------------------------------------
   // Buyers: Ma Mya at the village market, U Kyaw by the riverside market in town
-  const makeBuyer = (look: ConstructorParameters<typeof Avatar>[0], at: P2, face: number) => {
+  const makeBuyer = (name: string, look: ConstructorParameters<typeof Avatar>[0], at: P2, face: number) => {
     const spot = host.clear(at);
     const a = new Avatar(look);
+    a.who = name;
     a.root.position.set(spot.x, host.world.surface(spot.x, spot.z), spot.z);
     a.root.rotation.y = face;
     host.scene.add(a.root);
     return { a, face, at: a.root.position };
   };
-  const mya = makeBuyer({ outfit: 'longyi', model: 'auntie', shirt: '#5f9a6a', longyi: '#6a2a3a', hat: false }, F(-4.2, -47.6), 0);
-  const kyaw = makeBuyer({ outfit: 'longyi', model: 'farmer', shirt: '#e6ddc6', longyi: '#2f3f5a', hat: false }, { x: 95.5, z: 9.6 }, 0);
+  const mya = makeBuyer('မမြ', { outfit: 'longyi', model: 'auntie', shirt: '#5f9a6a', longyi: '#6a2a3a', hat: false }, F(-4.2, -47.6), 0);
+  const kyaw = makeBuyer('ဦးကျော်', { outfit: 'longyi', model: 'farmer', shirt: '#e6ddc6', longyi: '#2f3f5a', hat: false }, { x: 95.5, z: 9.6 }, 0);
   /** Baskets of what they deal in, on a mat beside them. */
   function display(at: THREE.Vector3, dx: number, dz: number) {
     const g = new THREE.Group();
