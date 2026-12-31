@@ -18,3 +18,10 @@
 }
 #drive button small { display: block; font-weight: 500; font-size: 11px; color: #d8cfae; }
 #drive button:hover, #drive button:focus-visible { background: #2b4636ee; outline: none; border-color: #ffd27a; }
+/* the street's name moves up from beside the left door mirror, and nothing lies on the driver's buttons */
+body.at-wheel #road { top: 136px; bottom: auto; }
+body.at-wheel.racing #road { top: 232px; }
+body.at-wheel .race-home { bottom: calc(var(--bar, 34px) + 94px); }
+@media (max-width: 1100px) { body:has(#drive:not([hidden])) .race-home { bottom: calc(var(--bar, 34px) + 94px); } }
+/* in a low window the round map would cover the left mirror; the car has the same map on its own screen */
+@media (max-height: 640px) { body.at-wheel #minimap:not(.big) { visibility: hidden; } }

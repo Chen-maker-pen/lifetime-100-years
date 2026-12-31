@@ -452,6 +452,9 @@ function setFov(want: number, dt: number) {
   camera.updateProjectionMatrix();
 }
 
+/** From the driver's seat the view is as wide as it takes to have both door mirrors in it, whatever the window's shape. */
+const seat = () => (chapter.drive.riding?.kind === 'car' ? Math.min(84, Math.max(68, 2 * Math.atan(1.3 / camera.aspect) * 180 / Math.PI)) : 68);
+
 /** How fast the player is being driven along, 0..1: the view widens and trembles with it. */
 function rush() {
   const st = chapter.drive.state;
@@ -524,7 +527,7 @@ function updateCamera(dt: number) {
     look.set(-Math.sin(y) * Math.cos(pch), Math.sin(pch), -Math.cos(y) * Math.cos(pch));
     camera.lookAt(look.add(camera.position));
     me.root.visible = false;
-    if (chapter.drive.riding) { setFov(68 + rush() * 11, dt); shudder(0.4); } else setFov(70, 1);
+    if (chapter.drive.riding) { setFov(seat() + rush() * 11, dt); shudder(0.4); } else setFov(70, 1);
     return;
   }
   if (mode.kind === 'still') {
