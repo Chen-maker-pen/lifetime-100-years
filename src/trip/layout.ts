@@ -312,15 +312,23 @@ export function groundHeight(x: number, z: number) {
     const k = strandBed(x, z);
     if (k > 0) h += (BANK_Y + Math.max(rise(STRAND_SOUTH, x, z, 60), rise(LINK_END, x, z, 26)) - h) * k;
   }
-  // road beds
+  // road beds: the stretch that is nearest decides, so that the ground under a bend or the foot
+  // of a ramp is level with the road drawn there and not dragged down by the next stretch
+  let bed = 0;
+  let sum = 0;
+  let most = 0;
   for (const s of roadSegments) {
     if (x < Math.min(s.a.x, s.b.x) - 16 || x > Math.max(s.a.x, s.b.x) + 16 || z < Math.min(s.a.z, s.b.z) - 16 || z > Math.max(s.a.z, s.b.z) + 16) continue;
     const { d, t } = segDistance({ x, z }, s.a, s.b);
     if (d > 16) continue;
     const y = s.a.y + (s.b.y - s.a.y) * t;
     const k = smooth(16, s.w, d);
-    h = h * (1 - k) + y * k;
+    const near = k / (d + 0.3) ** 3;
+    bed += y * near;
+    sum += near;
+    most = Math.max(most, k);
   }
+  if (sum > 0) h += (bed / sum - h) * most;
   // bridge abutments: the banks meet the deck
   const ax = Math.abs(x - RIVER.cx);
   if (ax > RIVER.half + 4 && Math.abs(z - BRIDGE.z) < 30 && x > BRIDGE.x0 - 30 && x < BRIDGE.x1 + 30) {

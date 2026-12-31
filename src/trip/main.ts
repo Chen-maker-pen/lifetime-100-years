@@ -7,7 +7,7 @@ import { nextWeather, override, overrideFrom, sky } from '../sky/state';
 import type { FarmHost } from '../thazin/farm/host';
 import '../thazin/thazin.css';
 import '../thazin/farm/farm.css';
-import { START } from '../thazin/terrain';
+import { HOUSE, START } from '../thazin/terrain';
 import { lawnVersion } from '../thazin/lawn';
 import { LIGHT_HOURS, lightFor, LIGHTS, Lighting, type LightName } from '../thazin/lighting';
 import { STEP_UP } from '../thazin/physics';
@@ -18,10 +18,11 @@ import { voices } from '../audio/voices';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
 import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
-import { BUS_ROUTE, F, homeField, inFarm, VILLAGE } from './layout';
+import { BUS_ROUTE, F, homeField, inFarm, toFarm, VILLAGE } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
 import { DetailCuller } from '../city/detail';
+import { placeAll, rememberPlaces } from '../city/still';
 import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
 import { MoodMenu } from '../mood/menu';
@@ -31,6 +32,8 @@ import { setGrowth } from '../thazin/farm/rules';
 // The one page of the game: Thazin with the player's farm, five more villages,
 // the river and Mandalay on one map, one body, one clock and one save. The
 // camera orbits by dragging; a click without a drag is "act on this".
+
+rememberPlaces();
 
 const params = new URLSearchParams(location.search);
 const dev = params.has('dev');
@@ -394,6 +397,19 @@ function shudder(share: number) {
   camera.rotateZ(Math.sin(elapsed * 39 + 0.4) * k * 0.25);
 }
 
+/**
+ * How far back the camera may stand when it would look through the family house's door:
+ * in the doorway, or a step behind it, not deep in the room with the wall filling the view.
+ */
+function doorwayReach() {
+  if (chapter.riding || !inFarm(player.x, player.z)) return Infinity;
+  const f = toFarm(player.x, player.z);
+  if (f.x < HOUSE.x0 || f.x > HOUSE.x1 + 3 || f.z < HOUSE.z0 || f.z > HOUSE.z1) return Infinity;
+  // farm coordinates lie turned half round, so the way back from the player is -back.x
+  const cross = (HOUSE.wallX - f.x) / -back.x;
+  return cross > 0 ? Math.max(1.9, cross - 0.2) : Infinity;
+}
+
 function updateCamera(dt: number) {
   const mode = chapter.camera();
   const aim = aiming();
@@ -448,7 +464,7 @@ function updateCamera(dt: number) {
   }
   lastFollowHeading = player.heading;
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
-  camDist += ((aim ? 1.7 : mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * (aim ? 12 : 2)));
+  camDist += ((aim ? 1.7 : Math.min(mode.distance ?? distance, doorwayReach())) - camDist) * (1 - Math.exp(-dt * (aim ? 12 : 2)));
   const p = pitch - camLift * 0.35;
   // taking aim, the camera comes in over the right shoulder
   const shoulder = aim ? 0.55 : 0;
@@ -479,6 +495,11 @@ const turbo = dev && params.has('turbo') ? Number(params.get('turbo')) || 6 : 1;
 const statsEl = document.querySelector<HTMLElement>('#stats')!;
 let frameAvg = 16.7;
 let resTimer = 0;
+/** Turns of two seconds in a row at the screen's full speed. */
+let calm = 0;
+/** The sharpness that this computer keeps up with, once found, and for how many more turns that holds. */
+let ceiling = Infinity;
+let ceilingFor = 0;
 let statsTimer = 0;
 let last: number | undefined;
 let elapsed = 0;
@@ -544,16 +565,24 @@ function frame(now: number) {
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
+  placeAll(scene);
   world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   renderer.render(scene, camera);
-  // dynamic resolution keeps Safari near 60 fps
-  frameAvg += (raw - frameAvg) * 0.05;
+  // dynamic resolution keeps Safari near 60 fps. A hitch, such as something loading, counts as one slow frame, no more.
+  frameAvg += (Math.min(raw, 60) - frameAvg) * 0.05;
   resTimer += dt;
-  if (resTimer > 2) {
+  if (resTimer > 2 && elapsed > 6) {
     resTimer = 0;
+    calm = frameAvg < 17.6 ? calm + 1 : 0;
     let next = pixelRatio;
-    if (frameAvg > 21 && pixelRatio > 0.75) next = Math.max(0.75, pixelRatio - 0.25);
-    else if (frameAvg < 13 && pixelRatio < maxRatio) next = Math.min(maxRatio, pixelRatio + 0.25);
+    if (frameAvg > 21) {
+      if (pixelRatio > 0.75) next = Math.max(0.75, pixelRatio - 0.25);
+      // still slow a moment later: fewer of the small things in the distance as well
+      if (pixelRatio <= 1) detail.strict = 1.7;
+      // what turned out too much is not tried again for a good while
+      ceiling = next;
+      ceilingFor = 45;
+    } else if (calm > (frameAvg < 13 ? 0 : 3) && pixelRatio < maxRatio && (pixelRatio < ceiling || --ceilingFor < 0)) { next = Math.min(maxRatio, pixelRatio + 0.25); calm = 0; if (next > 1) detail.strict = 1; }
     if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); renderer.render(scene, camera); } // resizing empties the canvas
   }
   statsTimer += dt;

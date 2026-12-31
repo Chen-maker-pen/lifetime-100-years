@@ -526,12 +526,13 @@ export class Avatar {
     const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles
     const box = new THREE.Box3().setFromObject(feet);
     model.position.y = -box.min.y - 0.01;
+    const whole: THREE.SkinnedMesh[] = [];
     model.traverse((o) => {
-      const m = o as THREE.Mesh;
+      const m = o as THREE.SkinnedMesh;
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      m.frustumCulled = false;
+      whole.push(m);
       const mat = (m.material as THREE.MeshStandardMaterial).clone();
       m.material = mat;
       const name = m.name.replace(/_\d+$/, '');
@@ -557,6 +558,10 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     });
     this.body.add(model);
     this.body.updateMatrixWorld(true);
+    // bones move the skin where the shape's own bounds do not follow, so a roomy ball
+    // round the whole body says whether anyone is in view, standing, sitting or lying down
+    const middle = this.body.localToWorld(new THREE.Vector3(0, 0.8, 0));
+    for (const m of whole) m.boundingSphere = new THREE.Sphere(m.worldToLocal(middle.clone()), 2.2 / m.matrixWorld.getMaxScaleOnAxis());
     const side = (s: number) => (s < 0 ? 'L' : 'R');
     const pairs: ConstructorParameters<typeof Retarget>[3] = [
       { bone: 'spine05', driver: this.upper, share: 0.25 }, { bone: 'spine04', driver: this.upper, share: 0.5 },

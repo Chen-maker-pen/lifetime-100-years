@@ -7,7 +7,7 @@ import { trackAt, type Junction, type Lane, type Point, type RoadNet, type Track
 // the player. Only the stretch of road round the player is ever populated.
 // No three.js here either.
 
-export interface Obstacle { x: number; z: number; r: number; /** Its velocity, if it moves. */ vx?: number; vz?: number; /** The player, on foot or driving, or something of theirs. */ player?: boolean; }
+export interface Obstacle { x: number; z: number; r: number; /** Its velocity, if it moves. */ vx?: number; vz?: number; /** The player, on foot or driving, or something of theirs. */ player?: boolean; /** One of the drivers. */ driver?: boolean; }
 
 export interface Driver {
   id: number;
@@ -23,6 +23,8 @@ export interface Driver {
   braking: boolean; think: number;
   /** At a junction, with a clear way through and out of it. */
   ready: boolean;
+  /** Seconds since it last got going properly. */
+  idle: number;
   /** Seconds stuck, seconds until it may honk again, seconds to sit after a bump. */
   stuck: number; hush: number; stunned: number; ghost: number;
   woman: boolean; pillion: boolean; look: number;
@@ -50,6 +52,9 @@ export function rush(hour: number) {
   return Math.min(1, 0.22 + (hour > 5 && hour < 21 ? 0.38 : 0) + 0.45 * bump(7.5, 1.6) + 0.45 * bump(17, 2));
 }
 
+/** The room two of them need to pass: two motorbikes slip by where two cars could not. */
+const wheels = (a: Driver, b: Driver) => (a.wide < 0.5 && b.wide < 0.5 ? 1.3 : a.wide < 0.5 || b.wide < 0.5 ? 1.8 : 2.3);
+
 export const MOST = 64;
 const NEAR = 105;
 const FAR = 240;
@@ -60,6 +65,8 @@ export class Traffic {
   readonly drivers: Driver[] = [];
   /** Things in the road besides the drivers themselves, refreshed by the page each frame. */
   obstacles: Obstacle[] = [];
+  /** The roads are closed: everyone has gone home. */
+  closed = false;
   hour = 12;
   wet = 0;
   onHorn: (h: Horn) => void = () => {};
@@ -98,7 +105,12 @@ export class Traffic {
     for (let i = this.drivers.length - 1; i >= 0; i--) {
       const d = this.drivers[i];
       const k = Math.hypot(d.at.x - x, d.at.z - z);
-      if (k > DROP || (d.stuck > 25 && k > 60)) { this.release(d); this.drivers.splice(i, 1); }
+      if (k > DROP || (d.idle > 40 && k > 60)) { this.release(d); this.drivers.splice(i, 1); }
+    }
+    if (this.closed) {
+      for (const d of this.drivers.splice(0)) this.release(d);
+      this.fresh = true;
+      return;
     }
     const near = this.fresh ? 25 : NEAR;
     let road = 0;
@@ -129,7 +141,7 @@ export class Traffic {
     const d: Driver = {
       id: ++this.made, kind, color: COLORS[kind][Math.floor(this.rnd() * COLORS[kind].length)], half, wide, track: lane, lane, s, next: this.choose(lane, kind), turning: null,
       v: lane.limit * PACE[kind] * 0.7, want: 5, pace: PACE[kind] * (0.88 + this.rnd() * 0.24), side: home, aim: home, home,
-      at: { x: 0, z: 0, y: 0, h: 0, pitch: 0, v: 0 }, vx: 0, vz: 0, braking: false, ready: false, think: this.rnd() * 0.1, stuck: 0, hush: 1 + this.rnd() * 2, stunned: 0, ghost: 0,
+      at: { x: 0, z: 0, y: 0, h: 0, pitch: 0, v: 0 }, vx: 0, vz: 0, braking: false, ready: false, think: this.rnd() * 0.1, idle: 0, stuck: 0, hush: 1 + this.rnd() * 2, stunned: 0, ghost: 0,
       woman: this.rnd() < 0.4, pillion: this.rnd() < 0.3, look: Math.floor(this.rnd() * 1000),
     };
     trackAt(lane, s, d.side, d.at);
@@ -173,9 +185,13 @@ export class Traffic {
       const dz = o.at.z - d.at.z;
       if (dx * dx + dz * dz > range * range) continue;
       const n = o.half > 1.2 ? 1 : 0;
-      for (let k = -n; k <= n; k++) this.close.push({ x: o.at.x - Math.sin(o.at.h) * k * (o.half - o.wide), z: o.at.z - Math.cos(o.at.h) * k * (o.half - o.wide), r: o.wide, vx: o.vx, vz: o.vz });
+      for (let k = -n; k <= n; k++) this.close.push({ x: o.at.x - Math.sin(o.at.h) * k * (o.half - o.wide), z: o.at.z - Math.cos(o.at.h) * k * (o.half - o.wide), r: o.wide, vx: o.vx, vz: o.vz, driver: true });
     }
-    for (const o of this.obstacles) if (Math.hypot(o.x - d.at.x, o.z - d.at.z) < range) this.close.push(o);
+    for (const o of this.obstacles) {
+      // held up for long by something parked: past it at last
+      if (d.ghost > 0 && o.r > 0.5 && this.still(o)) continue;
+      if (Math.hypot(o.x - d.at.x, o.z - d.at.z) < range) this.close.push(o);
+    }
     // what is already alongside is somebody else's to mind
     const fx = -Math.sin(d.at.h);
     const fz = -Math.cos(d.at.h);
@@ -203,11 +219,13 @@ export class Traffic {
       const behind = this.close.some((o) => Math.hypot(o.x - (d.at.x + Math.cos(d.at.h) * (d.home - d.side)), o.z - (d.at.z - Math.sin(d.at.h) * (d.home - d.side))) < d.half + o.r + 0.5);
       if ((!back.o && !behind) || !free) d.aim = d.home;
     }
+    if (c.o && c.gap < 14 && this.still(c.o)) { const side = this.around(d, reach, c); if (side !== null) { d.aim = side; c = this.clear(d, reach, side); } }
     want = Math.min(want, safe(c));
     // still moving across: mind what is in front of the bumper now, too
     if (Math.abs(d.side - d.aim) > 0.35) {
       const now = this.clear(d, reach, d.side);
-      if (now.o && now.gap < 1.3) { d.aim = d.home; want = 0; c = now; }
+      // edging round something that stands there needs less room than changing lanes
+      if (now.o && now.gap < (this.still(now.o) && d.aim > -1.4 ? 0.25 : 1.3)) { d.aim = d.home; want = 0; c = now; }
       else want = Math.min(want, Math.max(now.gap > 2.4 ? 2.2 : 0.8, safe(now)));
     }
 
@@ -223,25 +241,29 @@ export class Traffic {
 
     // one stream at a time through a junction
     const junction = d.lane.to;
+    d.ready = false;
     if (!d.turning && junction.roads > 1 && left < 16) {
       let set = this.holding.get(junction);
       if (!set) this.holding.set(junction, set = new Set());
       if (!set.has(d)) {
         const clash = [...set].some((o) => {
           const way = o.turning ?? o.next;
-          if (o.lane !== d.lane) return !this.apart(way, d.next);
+          // whoever is past the place where the two ways meet is in nobody's way
+          if (o.lane !== d.lane) return !(o.turning && o.s - o.half > this.meet(way, d.next)) && !this.apart(way, d.next, wheels(o, d));
           // side by side out of one lane, but going different ways
           return way !== d.next && (!o.turning || o.s < o.half + d.half + 1);
         });
         // only with room to get right out of it again, so that nobody blocks the crossing
-        const exit = this.clear(d, left + d.next.track.len + d.half * 2 + 1.5, d.aim);
+        const room = left + d.next.track.len + d.half * 2 + 1.5;
+        let exit = this.clear(d, room, d.aim);
+        if (exit.o && this.still(exit.o)) { const side = this.around(d, room, exit); if (side !== null) { d.aim = side; exit = this.clear(d, room, side); } }
         d.ready = left < 5 + d.v * 1.4 && (!exit.o || exit.along > 2.5);
         // whoever has waited longest at the line goes first
-        const after = this.drivers.some((o) => o !== d && o.ready && !o.turning && o.lane.to === junction && o.lane !== d.lane && o.stuck > 4 && o.stuck > d.stuck
-          && !set.has(o) && !this.apart(o.next, d.next));
+        const after = this.drivers.some((o) => o !== d && o.ready && !o.turning && o.lane.to === junction && o.lane !== d.lane && o.lane.len - o.s < 3 && o.idle > 4 && o.idle > d.idle
+          && !set.has(o) && !this.apart(o.next, d.next, wheels(o, d)));
         if (!clash && !after && d.ready) set.add(d);
       }
-      else if (d.stuck > 3 && left > 1.5) set.delete(d); // give the place up while held back
+      else if (d.stuck > 1.2 && left > 1.5) set.delete(d); // give the place up while held back
       if (!set.has(d)) want = Math.min(want, Math.sqrt(2 * brake * Math.max(0, left - 0.6)));
     }
 
@@ -249,6 +271,7 @@ export class Traffic {
     const mine = c.o?.player && c.gap < 10 && want < cruise * 0.5;
     const held = want < 0.6 && d.v < 0.8;
     d.stuck = held ? d.stuck + dt : 0;
+    d.idle = d.v > 2 ? 0 : d.idle + dt;
     if (d.hush <= 0) {
       const closing = c.o?.player && c.gap < d.v * 1.1 && d.v > 4;
       if (closing || (mine && d.stuck > 0.7)) { this.honk(d); d.hush = closing ? 2.6 : 2 + this.rnd() * 3; }
@@ -258,19 +281,54 @@ export class Traffic {
     }
     // two drivers each waiting for the other: one squeezes past
     // (in a plain queue everybody just waits)
-    if (d.stuck > 8 && !c.o?.player && (d.turning || left < 3 || c.gap < 0.5)) { d.ghost = 1.6; d.stuck = 0; }
+    if (d.stuck > 8 && !c.o?.player && (d.turning || left < 3 || c.gap < 0.5 || d.side < -1.4)) {
+      if (!d.turning && d.side < -1.4) d.aim = d.home; // face to face with someone while passing: back in
+      d.ghost = 1.6;
+      d.stuck = 0;
+    }
     d.want = Math.max(0, want);
   }
 
-  private apart(a: Turn, b: Turn) {
-    const key = a.track as Track & { free?: Map<Track, boolean> };
-    key.free ??= new Map();
-    let free = key.free.get(b.track);
-    if (free === undefined) {
-      free = !a.track.pts.some((p) => b.track.pts.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 2.3));
-      key.free.set(b.track, free);
+  /** Something parked, or somebody standing about: not a driver, and not the player. */
+  private still(o: Obstacle) { return !o.driver && !o.player && Math.abs(o.vx ?? 0) + Math.abs(o.vz ?? 0) < 0.1; }
+
+  /** A line past something that stands in the way, without leaving the lane; null if there is none. */
+  private around(d: Driver, reach: number, c: { gap: number }) {
+    let best: number | null = null;
+    let far = c.gap + 3;
+    for (const side of [0, -0.7, -1.3]) {
+      if (Math.abs(side - d.aim) < 0.2) continue;
+      const k = this.clear(d, reach, side);
+      if (!k.o) return side;
+      if (k.gap > far) { far = k.gap; best = side; }
     }
-    return free;
+    return best;
+  }
+
+  /** How far along turn `a` the way of turn `b` is behind it for good. */
+  private meet(a: Turn, b: Turn) {
+    const key = a.track as Track & { meets?: Map<Track, number> };
+    key.meets ??= new Map();
+    let s = key.meets.get(b.track);
+    if (s === undefined) {
+      s = 0;
+      a.track.pts.forEach((p, i) => { if (b.track.pts.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 2.3)) s = (i + 1) * a.track.step; });
+      key.meets.set(b.track, s);
+    }
+    return s;
+  }
+
+  /** Whether two ways through a junction leave room for both. `room` is how wide the two of them are: see `wheels`. */
+  private apart(a: Turn, b: Turn, room: number) {
+    const key = a.track as Track & { free?: Map<Track, number> };
+    key.free ??= new Map();
+    let gap = key.free.get(b.track);
+    if (gap === undefined) {
+      gap = Infinity;
+      for (const p of a.track.pts) for (const q of b.track.pts) gap = Math.min(gap, Math.hypot(p.x - q.x, p.z - q.z));
+      key.free.set(b.track, gap);
+    }
+    return gap >= room;
   }
 
   private honk(d: Driver) {

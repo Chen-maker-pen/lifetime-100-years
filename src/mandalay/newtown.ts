@@ -321,6 +321,7 @@ function names(site: Site, m: Mats) {
     const plate = new THREE.Mesh(first.geometry, first.material);
     plate.position.set(x, y + 2.75, z);
     plate.rotation.y = turn;
+    plate.userData.reach = 110; // nobody can read it from further
     site.scene.add(plate);
     p.box(m.white, 2.16, 0.64, 0.04, x + ux * 0.04, y + 2.43, z + uz * 0.04, turn);
     p.add(m.dark, new THREE.CylinderGeometry(0.045, 0.045, 3.1, 7), x + ux * 0.09, y + 1.55, z + uz * 0.09);

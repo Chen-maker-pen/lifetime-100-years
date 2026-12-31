@@ -5,7 +5,7 @@ import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
 import { F, TOWN_STREETS, inFarm, type P2 } from '../trip/layout';
 import { at, ease, Jolt, pose, Puppet, Ragdoll, STAND, type Blow, type Key } from './body';
-import { FENCE_R, GAPS, FIGHT, menace, type CurseState } from './rules';
+import { FENCE_R, GAPS, FIGHT, grade, menace, type CurseState } from './rules';
 import { MUTTER } from './story';
 
 // The villagers at night. They are the same people, in the same bodies: when
@@ -316,7 +316,7 @@ export function createPack(o: PackHost) {
     /** Whoever it is after: the player, unless a companion is nearer. */
     const q: Prey | typeof p = prey ?? p;
     const d = Math.hypot(t.x - q.x, t.z - q.z);
-    const level = Math.abs(t.y - q.y) < 1.1;
+    const level = Math.abs(t.y - q.y) < 1.25;
     const safe = () => !prey && o.safe();
     z.c += dt;
     z.hurt += dt;
@@ -382,7 +382,7 @@ export function createPack(o: PackHost) {
         }
         if (d < FIGHT.lunge && level && !safe()) {
           const warn = KIND[z.kind].warn;
-          if (prey || Math.random() < KIND[z.kind].claw) { z.clawed = false; set(z, 'claw', 1.15); } else set(z, 'windup', FIGHT.windup * warn);
+          if (prey || Math.random() < KIND[z.kind].claw) { z.clawed = false; set(z, 'claw', 1.15); } else set(z, 'windup', FIGHT.windup * warn * grade(o.s()).warn);
           audio.play('curse.groan', { x: t.x, y: t.y + 1.5, z: t.z }, { level: 1.4, rate: z.kind === 'heavy' ? 0.9 : 1.25 });
           break;
         }
@@ -443,10 +443,10 @@ export function createPack(o: PackHost) {
           const a = Math.atan2(-(q.x - t.x), -(q.z - t.z)) - t.heading;
           if (d < 1.45 && Math.cos(a) > 0.4 && level && !safe()) { if (prey) prey.struck(z); else o.onClaw(z); }
         }
-        if (z.c > z.last) { set(z, 'chase'); rest(z, 1.2 + Math.random()); }
+        if (z.c > z.last) { set(z, 'chase'); rest(z, (1.2 + Math.random()) * (prey ? 1 : grade(o.s()).rest)); }
         break;
       case 'stagger':
-        if (z.c > z.last) { set(z, 'chase'); z.cool = Math.max(z.cool, 0.35); }
+        if (z.c > z.last) { set(z, 'chase'); z.cool = Math.max(z.cool, grade(o.s()).daze); }
         break;
       case 'hold':
         face(t, p, dt);
@@ -656,6 +656,8 @@ export function createPack(o: PackHost) {
       z.vz = b.z * b.power * give;
       // the big ones come on through a light blow, until they have had enough
       if (z.kind === 'heavy' && was > 3 && dmg < 2) return false;
+      // one already swinging may come on through a light blow: step aside, or hit it harder
+      if (!z.prey && dmg < 2 && (z.mode === 'claw' ? z.c > 0.22 && !z.clawed : z.mode === 'windup' && z.c > z.last * 0.4) && Math.random() < grade(o.s()).grit) { z.vx *= 0.3; z.vz *= 0.3; return false; }
       rest(z, 0.2);
       if (z.mode !== 'hold' && z.mode !== 'turning') set(z, 'stagger', 0.5 + dmg * 0.12);
       return false;

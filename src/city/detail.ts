@@ -1,13 +1,17 @@
 import * as THREE from 'three';
+import { thin, thinned } from './thin';
 
 // Skips whatever is too small on screen to see. Standing in Mandalay, every
 // fence post, grass tuft and window bar of Thazin across the river is still
 // in front of the camera; together they cost more than the town itself.
 
+/** People further off than this are drawn from their simpler shape. */
+const PERSON = 13;
+
 /** Smallest angular radius worth drawing: about three pixels on a 720-line screen. */
 const LEAST = 0.0042;
 
-interface Entry { mesh: THREE.Mesh; centre: THREE.Vector3; /** Of the whole mesh. */ spread: number; /** Of one copy of it. */ size: number; /** Beyond this it never shows, whatever its size: many small things drawn as one. */ reach: number; }
+interface Entry { mesh: THREE.Mesh; centre: THREE.Vector3; /** Of the whole mesh. */ spread: number; /** Of one copy of it. */ size: number; /** Beyond this it never shows, whatever its size: many small things drawn as one. */ reach: number; /** Nearer than this something finer stands in its place. */ from: number; /** A person's full shape. */ full?: THREE.BufferGeometry; }
 
 export class DetailCuller {
   private list: Entry[] = [];
@@ -15,6 +19,9 @@ export class DetailCuller {
   private wait = 0;
   private rescan = 0;
   private last = new THREE.Vector3(Infinity, 0, 0);
+
+  /** Above 1 on a slow computer: more of the small things in the distance are left out. */
+  strict = 1;
 
   constructor(private root: THREE.Object3D) {}
 
@@ -26,7 +33,7 @@ export class DetailCuller {
       if (!mesh.isMesh || this.seen.has(mesh)) return;
       if ((mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) { // a person, wherever the pose has put them
         this.seen.add(mesh);
-        this.list.push({ mesh, centre: new THREE.Vector3(), spread: 0, size: 0.9, reach: Infinity });
+        this.list.push({ mesh, centre: new THREE.Vector3(), spread: 0, size: 0.9, reach: Infinity, from: 0, full: mesh.geometry });
         return;
       }
       if (!mesh.frustumCulled) return;
@@ -45,7 +52,7 @@ export class DetailCuller {
         size *= k;
       }
       const scale = mesh.matrixWorld.getMaxScaleOnAxis();
-      this.list.push({ mesh, centre: sphere.center.clone(), spread: inst.isInstancedMesh ? sphere.radius * scale : 0, size: size * scale, reach: (mesh.userData.reach as number | undefined) ?? Infinity });
+      this.list.push({ mesh, centre: sphere.center.clone(), spread: inst.isInstancedMesh ? sphere.radius * scale : 0, size: size * scale, reach: (mesh.userData.reach as number | undefined) ?? Infinity, from: (mesh.userData.from as number | undefined) ?? 0 });
     });
   }
 
@@ -57,10 +64,17 @@ export class DetailCuller {
     this.wait = 0.4;
     if (--this.rescan < 0) { this.rescan = 12; this.scan(); } // models load late, and cars and people come and go
     const c = new THREE.Vector3();
+    let cut = false;
     for (const e of this.list) {
       const d = c.copy(e.centre).applyMatrix4(e.mesh.matrixWorld).distanceTo(eye) - e.spread;
       // its own layer, so it never fights with code that sets `visible`
-      if (d > 30 && e.size < d * LEAST || d - e.size > e.reach) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
+      if (d > 30 && e.size < d * LEAST * this.strict || d - e.size > e.reach || e.from > 0 && d - e.size < e.from) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
+      if (e.full) {
+        const far = d > PERSON;
+        // cut one new shape at a time, so that a crowd coming into view does not make a hitch
+        if (far && !thinned(e.full)) { if (cut) continue; cut = true; }
+        e.mesh.geometry = far ? thin(e.full, 1 / 75) : e.full;
+      }
     }
   }
 }

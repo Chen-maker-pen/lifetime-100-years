@@ -222,6 +222,23 @@ export function createWorld(tex: Textures) {
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.receiveShadow = true;
   scene.add(ground);
+  // from across the river, every fourth point of it is plenty
+  {
+    const cols = (GROUND.x1 - GROUND.x0) * 2, rows = (GROUND.z1 - GROUND.z0) * 2, index: number[] = [];
+    for (let j = 0; j < rows; j += 4) for (let i = 0; i < cols; i += 4) {
+      const at = (dj: number, di: number) => Math.min(rows, j + dj) * (cols + 1) + Math.min(cols, i + di);
+      index.push(at(0, 0), at(4, 0), at(0, 4), at(4, 0), at(4, 4), at(0, 4));
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(groundGeometry.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(index);
+    const far = new THREE.Mesh(g, groundMaterial);
+    far.receiveShadow = true;
+    // the culler measures from the middle: well outside the village and its fields
+    ground.userData.reach = 122;
+    far.userData.from = 120;
+    scene.add(far);
+  }
 
   const horizon = new THREE.Mesh(new THREE.PlaneGeometry(940, 1800).rotateX(-Math.PI / 2).translate(RIVER.x + RIVER.half + 2.5 + 470, 0, 0),
     new THREE.MeshStandardMaterial({ color: '#4b5d33', roughness: 1 }));
@@ -349,9 +366,13 @@ export function createWorld(tex: Textures) {
       const padTop = high + 0.09;
       const padBottom = low - 0.14;
       addRod(house, stone, new THREE.Vector3(x, padBottom, z), new THREE.Vector3(x, padTop, z), 0.36, 0.28, 0.5, 9);
-      addRod(house, wood, new THREE.Vector3(x, padTop - 0.02, z), new THREE.Vector3(x, eave, z), 0.12, 0.105, 0.6, 10);
+      // the middle row runs through the bed, the doorway and the head of the stairs: there the posts stop under the floor
+      const top = z === -4 && x !== H.x0 ? H.floor - 0.06 : eave;
+      addRod(house, wood, new THREE.Vector3(x, padTop - 0.02, z), new THREE.Vector3(x, top, z), 0.12, 0.105, 0.6, 10);
     }
   }
+  // Slimmer posts on either side of the stairs carry the veranda roof instead.
+  for (const z of [STAIRS.z0 - 0.1, STAIRS.z1 + 0.1]) addRod(house, wood, new THREE.Vector3(H.x1, H.floor - 0.06, z), new THREE.Vector3(H.x1, eave, z), 0.08, 0.07, 0.6, 10);
   // Floor beams, joists and boards.
   for (const x of postXs) addBox(house, wood, x, H.floor - 0.21, (H.z0 + H.z1) / 2, 0.16, 0.24, H.z1 - H.z0 + 0.3, 0.7);
   for (let z = H.z0; z <= H.z1 + 0.01; z += 0.875) addBox(house, darkWood, (H.x0 + H.x1) / 2, H.floor - 0.1, z, H.x1 - H.x0 + 0.2, 0.1, 0.09, 0.7);
@@ -477,9 +498,9 @@ export function createWorld(tex: Textures) {
   const houseMeshes = house.build(scene);
   occluders.push(...houseMeshes);
 
-  // Lanterns: one on the veranda, one inside.
+  // Lanterns: one on the veranda, one inside, clear of the line through the door.
   const lanterns: { light: THREE.PointLight; base: number }[] = [];
-  for (const [x, y, z, base] of [[H.x1 - 0.5, 3.55, -2.1, 6], [-14.2, 3.35, -4, 4]] as const) {
+  for (const [x, y, z, base] of [[H.x1 - 0.5, 3.55, -2.1, 6], [-14.2, 3.35, -5.9, 4]] as const) {
     const light = new THREE.PointLight('#ffb35c', 0, 11, 2);
     light.position.set(x, y - 0.12, z);
     scene.add(light);

@@ -36,6 +36,8 @@ const KEY = keyFor('garage.solo');
 const NAMES: Record<RideKind, [string, string]> = { moto: ['ဆိုင်ကယ်', 'Motorbike'], trishaw: ['ဆိုက်ကား', 'Trishaw'], car: ['ကား', 'Car'] };
 /** A shared, well-used vehicle is slower than one's own. */
 const TIRED = 0.9;
+/** Seconds of pulling at the same spot before a wedged vehicle is let out. */
+const STUCK = 4;
 
 /** Free to borrow from the first day: [id, kind, colour, about where, heading]. */
 const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
@@ -79,6 +81,8 @@ export function createDriving(host: DriveHost) {
   beam.visible = false;
   scene.add(beam, beam.target);
   const rides: Ride[] = [];
+  /** Vehicles that someone else is driving in earnest, such as the others in a race (src/race). They are moved by whoever put them here. */
+  const guests: Ride[] = [];
   const listeners: ((h: Horn) => void)[] = [];
   const obstacles: (() => Obstacle[])[] = [];
   let now: Ride | null = null;
@@ -119,16 +123,40 @@ export function createDriving(host: DriveHost) {
       return world.walkable(qx, qz, y) && Math.abs(world.surface(qx, qz, y) - y) < step + Math.hypot(lx, lz) * 0.42;
     });
   }
+  /** The outline of a vehicle, closely enough that no lamp post or parked bicycle slips between two points of it. */
+  const rims = new Map<Spec, [number, number][]>();
+  function rim(s: Spec) {
+    let list = rims.get(s);
+    if (!list) {
+      list = [];
+      const nx = Math.max(1, Math.ceil(s.hw * 2 / 0.4));
+      const nz = Math.ceil(s.hl * 2 / 0.4);
+      for (let i = 0; i <= nx; i++) for (const e of [-1, 1]) list.push([(i / nx * 2 - 1) * s.hw, e * s.hl]);
+      if (s.hw > 0.4) for (let i = 1; i < nz; i++) for (const e of [-1, 1]) list.push([e * s.hw, (i / nz * 2 - 1) * s.hl]);
+      rims.set(s, list);
+    }
+    return list;
+  }
+  /** How much of the outline is in something solid, and on which side of the vehicle: -1 left to 1 right. */
+  function touching(s: Spec, x: number, z: number, h: number, y: number) {
+    const c = Math.cos(h);
+    const n = Math.sin(h);
+    let hits = 0;
+    let side = 0;
+    for (const [lx, lz] of rim(s)) if (!world.walkable(x + lx * c + lz * n, z - lx * n + lz * c, y)) { hits++; side += lx / s.hw; }
+    return { hits, side: hits ? side / hits : 0 };
+  }
   /** A clear parking place as near as can be, off the carriageway. */
   function place(kind: RideKind, x: number, z: number, h: number) {
     const s = SPECS[kind];
-    for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
+    // two-wheelers keep to the edge of the lane, so clear of them too; failing that, just clear of the cars
+    for (const clear of [2, 1.25]) for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
       const a = i / 14 * Math.PI * 2;
       const qx = x + Math.cos(a) * r;
       const qz = z + Math.sin(a) * r;
-      if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + 1.25))) continue;
+      if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + clear))) continue;
       if (rides.some((o) => o !== now && Math.hypot(o.body.x - qx, o.body.z - qz) < s.hl + SPECS[o.kind].hl * 0.6)) continue;
-      for (const turn of [h, h + Math.PI / 2]) if (fits(s, qx, qz, turn, world.surface(qx, qz, world.surface(qx, qz)), 0.2)) return { x: qx, z: qz, h: turn };
+      for (const turn of [h, h + Math.PI / 2]) if (fits(s, qx, qz, turn, world.surface(qx, qz, world.surface(qx, qz)), 0.2) && !touching(s, qx, qz, turn, world.surface(qx, qz)).hits) return { x: qx, z: qz, h: turn };
     }
     return { x, z, h };
   }
@@ -252,13 +280,37 @@ export function createDriving(host: DriveHost) {
   function step(r: Ride, dt: number, others: Obstacle[]) {
     const b = r.body;
     const own = SPECS[r.kind];
-    const s = r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
+    const s = r.tune ? { ...own, top: own.top * r.tune.top, pull: own.pull * r.tune.pull, corner: own.corner * r.tune.corner } : r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
     const from = { ...b };
     const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
-    const free = (x: number, z: number, h: number) => fits(own, x, z, h, r.y) && !host.someone(x - Math.sin(h) * own.hl * 0.8, z - Math.cos(h) * own.hl * 0.8);
+    // something it is already up against does not hold it, so long as it gets no deeper in
+    const pressed = touching(own, from.x, from.z, from.h, r.y).hits;
+    const free = (x: number, z: number, h: number) => fits(own, x, z, h, r.y) && touching(own, x, z, h, r.y).hits <= pressed && !host.someone(x - Math.sin(h) * own.hl * 0.8, z - Math.cos(h) * own.hl * 0.8);
     const caught = !fits(own, from.x, from.z, from.h, r.y);
     let crash = 0;
-    if (free(next.x, next.z, b.h) || (caught && world.walkable(next.x, next.z, r.y))) { b.x = next.x; b.z = next.z; }
+    // wedged between things with no room to turn: it may brush past them, but only back towards the road
+    const squeezed = () => {
+      if (jammed < STUCK) return false;
+      const kerb = (x: number, z: number) => { let d = Infinity; for (const l of net.lanes) for (const q of l.pts) d = Math.min(d, (q.x - x) ** 2 + (q.z - z) ** 2); return Math.sqrt(d); };
+      if (Math.abs(world.surface(next.x, next.z, r.y) - r.y) > 0.32) return false;
+      const d = kerb(next.x, next.z);
+      return d < kerb(from.x, from.z) || (d < 1.6 && world.walkable(next.x, next.z, r.y));
+    };
+    // caught by a corner of the nose or tail on a post: eased round it
+    const ease = () => {
+      const { hits, side } = touching(own, next.x, next.z, b.h, r.y);
+      if (!hits || Math.abs(side) < 0.45) return false;
+      const k = -Math.sign(side) * Math.min(0.14, 0.05 + Math.abs(b.v) * dt * 0.5);
+      const x = next.x + Math.cos(b.h) * k;
+      const z = next.z - Math.sin(b.h) * k;
+      if (!free(x, z, b.h)) return false;
+      b.x = x;
+      b.z = z;
+      b.v *= Math.exp(-dt * 4);
+      return true;
+    };
+    if (free(next.x, next.z, b.h) || (caught && world.walkable(next.x, next.z, r.y) && touching(own, next.x, next.z, b.h, r.y).hits <= pressed) || squeezed()) { b.x = next.x; b.z = next.z; }
+    else if (ease()) { /* round it */ }
     else if (free(next.x, next.z, from.h)) { b.x = next.x; b.z = next.z; b.h = from.h; }
     else {
       // scrape along the wall, or stop dead against it
@@ -308,7 +360,13 @@ export function createDriving(host: DriveHost) {
         crash = Math.max(crash, shove(dx / L, dz / L, deep, o.vx ?? 0, o.vz ?? 0));
       }
     }
+    // pulling, or rocking to and fro, without getting anywhere
+    if (Math.hypot(b.x - anchor.x, b.z - anchor.z) > 3.5) {
+      if (jammed < STUCK || !touching(own, b.x, b.z, b.h, r.y).hits) { jammed = 0; anchor = { x: b.x, z: b.z }; }
+    } else if (controls.go) jammed += dt;
     const moved = Math.hypot(b.x - from.x, b.z - from.z) * (b.v < 0 ? -1 : 1);
+    // up and down with the slope at once; the springs only smooth out what is left
+    r.y += moved * Math.sin(r.pitch);
     tilt(r, own, Math.min(1, dt * 11));
     const yaw = Math.atan2(Math.sin(b.h - from.h), Math.cos(b.h - from.h)) / Math.max(dt, 1e-3);
     const lean = own.leans ? (Math.abs(b.v) < 0.5 ? 0.05 : Math.max(-0.75, Math.min(0.75, b.v * yaw / 9.8))) : -Math.max(-0.065, Math.min(0.065, b.v * yaw * 0.007));
@@ -319,6 +377,9 @@ export function createDriving(host: DriveHost) {
     r.pose(moved);
   }
   let bump = 0;
+  /** Seconds the engine has pulled without getting anywhere, and where that began. */
+  let jammed = 0;
+  let anchor = { x: 0, z: 0 };
   /** A shake of the view after a knock, dying away. */
   let jolt = 0;
   /** How dark it was last time: lamps are on at 1. */
@@ -331,7 +392,14 @@ export function createDriving(host: DriveHost) {
   let far = 0;
 
   return {
-    rides, traffic, net, obstacles, hud,
+    rides, guests, traffic, net, obstacles, hud,
+    /** Sets a guest down on the road where its body now is, `moved` metres on from last time. */
+    carry(r: Ride, dt: number, moved: number) {
+      if (dt > 0) tilt(r, SPECS[r.kind], Math.min(1, dt * 11)); else settle(r);
+      tyres.roll(r, SPECS[r.kind], traffic.wet, true);
+      r.pose(moved);
+      r.lamps(lamps, true, false);
+    },
     /** Called with each vehicle as it joins the world (and for all there are now). */
     set onRide(fn: (r: Ride) => void) { onNew = fn; rides.forEach(fn); },
     get riding() { return now; },
@@ -399,6 +467,7 @@ export function createDriving(host: DriveHost) {
       const list: Obstacle[] = [];
       for (const b of buses) if (b.visible) for (const k of [-3.6, -1.2, 1.2, 3.6]) list.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, r: 1.3 });
       for (const r of rides) if (r !== now && Math.hypot(r.body.x - p.x, r.body.z - p.z) < 300) list.push(...circles(r));
+      for (const r of guests) list.push(...circles(r));
       const people = obstacles.flatMap((fn) => fn());
       if (now) step(now, dt, list);
       pin();

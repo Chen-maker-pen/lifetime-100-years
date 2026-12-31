@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tipped, type Tumble } from './tumble';
 import { loadBaked, LONGYIS, SHIRTS, SKINS, type Slot } from '../trip/people';
+import { thin } from '../city/thin';
 
 // People on the move, cheaply. The Blender-made still figures are instanced,
 // and the vertex shader swings their legs, arms and longyi hem, so forty
@@ -29,6 +30,8 @@ const BODIES: Body[] = ['man', 'farmer', 'woman', 'auntie'];
 const ROOM = 48;
 /** People further off than this cast no shadow, in metres. */
 const SHADE = 32;
+/** Further than this from the player, a passer-by is drawn from the simpler shape. */
+const PLAIN = 11;
 /** How far a foot swings either side of the hips at full stride, in metres. */
 export const REACH = 0.27;
 
@@ -122,6 +125,8 @@ interface Layer { mesh: THREE.InstancedMesh; slot: Slot | 'robe' | 'bowl' | 'bar
 
 export class Crowd {
   private kinds = new Map<string, Layer[]>();
+  /** The same people in simpler shapes, for the far side of the street. */
+  private far = new Map<string, Layer[]>();
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
@@ -134,8 +139,13 @@ export class Crowd {
       loadBaked(`${pose}-${body}`).then((b) => {
         if (!b) return;
         this.kinds.set(`${pose}-${body}`, Object.entries(b.slots).map(([slot, s]) => this.layer(s.geometry, s.material.clone(), slot as Slot)));
+        const plain = (g: THREE.BufferGeometry, slot: string) => slot === 'eyes' ? g : thin(g, 1 / 60);
+        this.far.set(`${pose}-${body}`, Object.entries(b.slots).map(([slot, s]) => this.layer(plain(s.geometry, slot), s.material.clone(), slot as Slot)));
         const skin = b.slots.skin;
-        if (pose === 'stand' && skin && (body === 'man' || body === 'farmer')) this.kinds.get(`stand-${body}`)!.push(this.layer(skin.geometry, skin.material.clone(), 'bare'));
+        if (pose === 'stand' && skin && (body === 'man' || body === 'farmer')) {
+          this.kinds.get(`stand-${body}`)!.push(this.layer(skin.geometry, skin.material.clone(), 'bare'));
+          this.far.get(`stand-${body}`)!.push(this.layer(plain(skin.geometry, 'skin'), skin.material.clone(), 'bare'));
+        }
       });
     }
     const cloth = new THREE.MeshStandardMaterial({ color: '#6b1a10', roughness: 0.92, side: THREE.DoubleSide });
@@ -175,10 +185,10 @@ export class Crowd {
 
   /** Draws exactly these people this frame, seen from (px, pz); nearest first. */
   draw(list: Extra[], px = 0, pz = 0) {
-    const far = (e: Extra) => (e.x - px) ** 2 + (e.z - pz) ** 2;
-    const order = list.map((e) => ({ e, d: far(e) })).sort((a, b) => a.d - b.d);
+    const gap = (e: Extra) => (e.x - px) ** 2 + (e.z - pz) ** 2;
+    const order = list.map((e) => ({ e, d: gap(e) })).sort((a, b) => a.d - b.d);
     const all = [...this.robes];
-    for (const layers of this.kinds.values()) all.push(...layers);
+    for (const layers of [...this.kinds.values(), ...this.far.values()]) all.push(...layers);
     for (const l of all) l.n = l.lit = 0;
     for (const { e, d } of order) {
       const near = d < SHADE * SHADE;
@@ -186,7 +196,7 @@ export class Crowd {
       this.q.setFromAxisAngle(this.up, e.heading);
       if (e.fall) tipped(e.fall, e.scale, this.at, this.q);
       this.m4.compose(this.at, this.q, this.size.setScalar(e.scale));
-      for (const l of this.kinds.get(`${e.sit ? 'sit' : 'stand'}-${e.body}`) ?? []) {
+      for (const l of (d < PLAIN * PLAIN ? this.kinds : this.far).get(`${e.sit ? 'sit' : 'stand'}-${e.body}`) ?? []) {
         if (e.monk ? l.slot !== 'bare' && l.slot !== 'eyes' : l.slot === 'bare' || (l.slot === 'hat' && !e.hat)) continue;
         this.put(l, e, near);
       }

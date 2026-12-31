@@ -4,6 +4,7 @@ import type { Walker } from '../trip/chapter';
 import type { P2 } from '../trip/layout';
 import type { TripUI } from '../trip/ui';
 import type { TripWorld } from '../trip/world';
+import type { Driving } from '../drive';
 import type { Game } from '../game';
 import type { RingGame } from '../living/games';
 import type { JournalRow } from '../living/journal';
@@ -41,6 +42,8 @@ export interface MoodHost {
   /** The player's body. Write to it to push them about. */
   p: Walker;
   folk: Townsfolk;
+  /** Vehicles, roads and traffic. */
+  drive: Driving;
   ui: TripUI;
   sound: TripSound;
   /** The timing game (Space, E or a click as the ring closes). */
@@ -103,6 +106,8 @@ export interface MoodRun {
   bag?(): OwnRow[];
   /** Dots on the corner map. */
   dots?(): { x: number; z: number; color: string }[];
+  /** A line to follow on the corner map. */
+  route?(): { line: P2[]; name: T2; sure: boolean } | null;
   /** Keys come here before the rest of the game, unless someone is speaking. True when used. */
   key?(code: string): boolean;
   keyUp?(code: string): void;

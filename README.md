@@ -62,6 +62,13 @@ reach the public demo in a later release.
   differently. A night held leaves iron behind and wakes one villager, who joins
   you: a blacksmith, a healer, a carpenter and fighters. `Z` tells them to follow
   you or guard the pagoda.
+- **Race in the Kings of the Moat Road mood.** Friends who never stop arguing,
+  a garage on the moat road, and six races through Mandalay: three on
+  motorbikes, three in cars. A bet over the tea bill turns into a race for the
+  garage itself, and on the wet road to Pathein Gyi you choose between a friend
+  and the win. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
+  drift, **R** back on the road, **Esc** give up. U Sein Win sells better engines
+  and tyres. After the story, start a new quarrel and race any course again.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
   plots along the village path and plough, sow, water, weed, and harvest nine
   crops, alone or with hired neighbors. Sell in the village or for more in
@@ -140,8 +147,8 @@ How the parts fit together:
 - `src/game.ts` opens the save once and hands the same `Game` (player, village,
   money, clock, `save()`) to everything else.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
-  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life
-  and `src/curse/` is the Cursed Village.
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
+  `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

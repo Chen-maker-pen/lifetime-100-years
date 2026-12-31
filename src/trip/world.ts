@@ -88,6 +88,36 @@ function box(material: THREE.Material, w: number, h: number, d: number, x: numbe
   return m;
 }
 
+/** Every strip of road as it is drawn, by 8 m squares: wheels and feet go on the road itself, not on the ground under it. */
+const strips = new Map<string, { a: THREE.Vector3; b: THREE.Vector3; half: number }[]>();
+const CELL = 8;
+function lay(a: THREE.Vector3, b: THREE.Vector3, half: number) {
+  for (let i = Math.floor((Math.min(a.x, b.x) - half) / CELL); i <= Math.floor((Math.max(a.x, b.x) + half) / CELL); i++) {
+    for (let j = Math.floor((Math.min(a.z, b.z) - half) / CELL); j <= Math.floor((Math.max(a.z, b.z) + half) / CELL); j++) {
+      const key = `${i},${j}`;
+      const list = strips.get(key);
+      if (list) list.push({ a, b, half }); else strips.set(key, [{ a, b, half }]);
+    }
+  }
+}
+/** How high the drawn road is here, or -Infinity off it. */
+function roadTop(x: number, z: number) {
+  let top = -Infinity;
+  let near = Infinity;
+  for (const { a, b, half } of strips.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+    if (d > half || d > near + 0.01) continue;
+    // straight across from the nearest piece; of two strips on the same line, the upper one
+    const y = a.y + (b.y - a.y) * t;
+    top = d < near - 0.01 ? y : Math.max(top, y);
+    near = Math.min(near, d);
+  }
+  return top;
+}
+
 /** A flat strip laid along a path, following the ground (or the given heights). */
 function ribbon(path: (P2 & { y?: number })[], width: number, material: THREE.Material, lift = 0.05, step = 2) {
   const pts: THREE.Vector3[] = [];
@@ -120,6 +150,7 @@ function ribbon(path: (P2 & { y?: number })[], width: number, material: THREE.Ma
     pos.push(p.x + nx, p.y, p.z + nz, p.x - nx, p.y, p.z - nz);
     uv.push(0, run / width, 1, run / width);
     if (i > 0) {
+      lay(o, p, width / 2);
       const k = i * 2;
       idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
@@ -889,8 +920,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     const max = 4600, more = 4400;
     const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6).translate(0, 0.5, 0);
     // a clumpy crown: several lumpy blobs, so it reads as leaves, not a ball
-    const blob = (r0: number, x: number, y: number, z: number, seed: number) => {
-      const g = new THREE.IcosahedronGeometry(r0, 1);
+    const blob = (r0: number, x: number, y: number, z: number, seed: number, detail = 1) => {
+      const g = new THREE.IcosahedronGeometry(r0, detail);
       const p = g.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
         const vx = p.getX(i);
@@ -905,6 +936,11 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       blob(1, 0, 1.15, 0, 1), blob(0.78, 0.62, 0.72, 0.3, 2), blob(0.74, -0.58, 0.78, -0.35, 3), blob(0.62, -0.05, 0.68, 0.62, 5),
     ])!.deleteAttribute('normal').deleteAttribute('uv'));
     crownG.computeVertexNormals();
+    const PLAIN = 170;
+    const farCrownG = mergeVertices(mergeGeometries([
+      blob(1.12, 0, 1.15, 0, 1, 0), blob(0.88, 0.62, 0.72, 0.3, 2, 0), blob(0.84, -0.58, 0.78, -0.35, 3, 0), blob(0.7, -0.05, 0.68, 0.62, 5, 0),
+    ])!.deleteAttribute('normal').deleteAttribute('uv'));
+    farCrownG.computeVertexNormals();
     const frondG = (() => {
       const parts: THREE.BufferGeometry[] = [];
       for (let i = 0; i < 8; i++) {
@@ -1037,7 +1073,20 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     plantTrees(scene, 'rain', rain, rainTint);
     plantTrees(scene, 'tamarind', tamarind, tamarindTint);
     plantTrees(scene, 'toddy', toddy);
-    for (const m of [trunks, crowns, palms, palmTrunks]) { m.castShadow = true; m.receiveShadow = true; scene.add(...bySquare(m, 220)); m.dispose(); }
+    // further off a crown is a rounder, plainer shape: a quarter of the triangles
+    const farCrowns = new THREE.InstancedMesh(farCrownG, crowns.material, n);
+    farCrowns.instanceMatrix = crowns.instanceMatrix;
+    farCrowns.instanceColor = crowns.instanceColor;
+    for (const m of [trunks, crowns, palms, palmTrunks, farCrowns]) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      for (const part of bySquare(m, 220)) {
+        if (m === crowns) part.userData.reach = PLAIN + 2;
+        if (m === farCrowns) part.userData.from = PLAIN;
+        scene.add(part);
+      }
+      m.dispose();
+    }
   }
 
   // Solid things by 16 m square, so a step only looks at its neighbours.
@@ -1071,10 +1120,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       return farmSurface(f.x, f.z, feet - VILLAGE.y).h + VILLAGE.y;
     }
     const built = landmarks.surface(x, z);
-    if (built !== null) return built;
+    if (built !== null) return Math.max(built, roadTop(x, z));
     // the bridge deck and its approaches
     if (Math.abs(z - BRIDGE.z) < 4.2 && x > BRIDGE.x0 && x < BRIDGE.x1) return BRIDGE.y + 0.06;
-    return Math.max(city.kerb(x, z) ?? groundHeight(x, z), homeField.surface(x, z, feet));
+    return Math.max(city.kerb(x, z) ?? groundHeight(x, z), roadTop(x, z), homeField.surface(x, z, feet));
   }
 
   function walkable(x: number, z: number, feet = 0) {

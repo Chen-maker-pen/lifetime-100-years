@@ -1,0 +1,57 @@
+.race-hud[hidden], .race-shout[hidden], .race-note[hidden], .race-page[hidden], .race-home[hidden], .race-hud .bend[hidden] { display: none; }
+body.racing #next, body.racing #bag, body.racing footer, body.racing #mood, body.racing #sleep, body.racing #cargo, body.racing .place, body.racing .hud-top, body.racing #dev { display: none; }
+.race-hud .order { position: fixed; left: 18px; top: 16px; z-index: 14; min-width: 190px; pointer-events: none; }
+.race-hud .rank { display: block; font: 800 3.4rem/1 Georgia, serif; color: #ffe2a0; text-shadow: 0 3px 14px #000b; font-variant-numeric: tabular-nums; }
+.race-hud ol { list-style: none; margin: 8px 0 0; padding: 6px; border-radius: 10px; background: #0f1711cc; }
+.race-hud li { display: grid; grid-template-columns: 1rem 12px 1fr auto; align-items: center; gap: 8px; padding: 2px 8px; border-radius: 6px; font-size: .92rem; line-height: 1.75; }
+.race-hud li.me { background: #ffd27a33; color: #ffe9b8; font-weight: 700; }
+.race-hud li i, .race-page li i { width: 11px; height: 11px; border-radius: 50%; }
+.race-hud li .n { opacity: .7; font-variant-numeric: tabular-nums; }
+.race-hud li small { font-variant-numeric: tabular-nums; opacity: .85; }
+.race-hud .clock { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 14; width: 230px; padding: 6px 14px 8px; border-radius: 12px; background: #0f1711cc; text-align: center; pointer-events: none; }
+.race-hud .clock b { font: 700 1.7rem/1.15 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff6dc; }
+.race-hud .clock small { display: block; min-height: 1em; font-size: .72rem; opacity: .85; }
+.race-hud .way { height: 5px; margin: 3px 0 4px; border-radius: 3px; background: #ffffff2b; overflow: hidden; }
+.race-hud .way i { display: block; height: 100%; background: #38e08a; transform-origin: left; }
+.race-hud .bend { position: fixed; right: 22px; top: 16px; z-index: 14; display: grid; justify-items: center; padding: 6px 16px 10px; border-radius: 12px; background: #1d4f9ae0; border: 2px solid #fff; color: #fff; pointer-events: none; }
+.race-hud .bend b { font: 800 3rem/1 system-ui, sans-serif; }
+.race-hud .bend span { font-size: .82rem; }
+.race-hud .bend.sharp { background: #b3261ae8; }
+.race-acts { position: fixed; right: 18px; bottom: 18px; z-index: 14; display: flex; gap: 8px; }
+.race-acts button, .race-home, .race-page button { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; text-align: left; padding: 6px 12px; border-radius: 9px; background: #14211ad9; border: 1px solid #ffffff33; color: #fff6dc; }
+.race-acts button kbd, .race-home kbd, .race-page button kbd { grid-row: span 2; }
+.race-acts button span, .race-home span, .race-page button span { font-size: .86rem; line-height: 1.6; }
+.race-acts button small, .race-home small, .race-page button small { font-size: .7rem; opacity: .8; }
+.race-home { position: fixed; right: 18px; bottom: calc(var(--bar, 34px) + 26px); z-index: 12; }
+.race-shout { position: fixed; left: 50%; top: 104px; z-index: 15; display: flex; align-items: center; gap: 12px; max-width: min(620px, 72vw); padding: 8px 18px 9px 9px; border-radius: 32px; background: #0f1711e6; pointer-events: none; transform: translateX(-50%); }
+.race-shout.on { animation: race-shout .22s ease-out; }
+.race-shout > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; font: 800 1.25rem system-ui, sans-serif; color: #fff; }
+.race-shout b { font-size: .74rem; }
+.race-shout p { margin: 0; font-size: 1.05rem; line-height: 1.6; }
+.race-shout small { font-size: .76rem; opacity: .82; }
+@keyframes race-shout { from { transform: translateX(-50%) scale(.86); opacity: 0; } }
+.race-big { position: fixed; left: 50%; top: 36%; z-index: 16; display: grid; justify-items: center; opacity: 0; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+.race-big b { font: 800 6.4rem/1.35 Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; text-shadow: 0 4px 24px #000d; }
+.race-big span { font: 600 1.2rem system-ui, sans-serif; color: #fff; text-shadow: 0 2px 10px #000; }
+.race-big.go b { color: #6cf0a8; }
+.race-big.small b { font-size: 2.5rem; line-height: 1.6; }
+.race-big.on { animation: race-big 1s ease-out; }
+.race-big.title.on { animation-duration: 3.6s; }
+@keyframes race-big { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } 14%, 70% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.94); } }
+.race-note { position: fixed; left: 50%; bottom: 112px; z-index: 15; max-width: 86vw; padding: 9px 18px; border-radius: 10px; background: #b3261aeb; color: #fff; font-weight: 600; line-height: 1.6; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.race-note.calm { background: #0f1711e0; font-weight: 500; }
+.race-page { position: fixed; left: 50%; top: 50%; z-index: 30; width: min(560px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; padding: 22px 28px 24px; border-radius: 16px; background: #14110cf5; border: 1px solid #ffffff3a; box-shadow: 0 20px 70px #000d; transform: translate(-50%, -50%); text-align: center; }
+.race-page.good { border-color: #ffd27a; }
+.race-page h2 { margin: 0; font: 700 2rem/1.6 Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
+.race-page h3 { margin: 0 0 8px; font: 500 1rem system-ui, sans-serif; opacity: .85; }
+.race-page p { margin: 0; line-height: 1.75; }
+.race-page p.en { font-size: .82rem; opacity: .78; }
+.race-page .rows { list-style: none; margin: 14px 0; padding: 0; }
+.race-page li { display: grid; grid-template-columns: 1.4rem 12px 1fr auto; align-items: center; gap: 10px; padding: 5px 12px; border-radius: 8px; text-align: left; }
+.race-page li.me { background: #ffd27a2b; }
+.race-page li b { font-variant-numeric: tabular-nums; }
+.race-page .facts { font-size: .88rem; color: #ffe2a0; }
+.race-page .acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.race-page button { background: #2f5a3b; border-color: #8fd0a0; }
+.race-page button:hover, .race-acts button:hover, .race-home:hover { background: #3f7650; }
+@media (max-width: 760px) { .race-hud .order { min-width: 140px; } .race-hud .rank { font-size: 2.4rem; } .race-hud .clock { width: 140px; } .race-shout { top: 128px; } .race-big b { font-size: 4rem; } }
