@@ -27,6 +27,7 @@ const G = await load(`
   export { BELL } from './living/bell';
   export { CROPS } from './farmlife/crops';
   export { FRIENDS } from './race/friends';
+  export { CARTERS } from './cartrace/people';
   export { TAXI_PLACES } from './drive/places';
   export { BAMBOO, BLADE } from './curse/rules';
   export { PYI_TRIP } from './trip/deal';
@@ -34,8 +35,8 @@ const G = await load(`
 `);
 
 const people = Object.fromEntries([...Object.values(G.RESIDENTS).flat(), ...G.VILLAGERS, ...G.TOWNSPEOPLE].map((r) => [r.id, castOf(r.name[0]).sex]));
-const friends = Object.fromEntries(Object.entries(G.FRIENDS).map(([id, f]) => [id, castOf(f.name[0]).sex]));
-friends.you = castOf('ကိုယ်တိုင်').sex;
+/** The two races, on the road and at the village festival, are written the same way. */
+const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex }]));
 const BOTH = ['m', 'f'];
 /** What a gap in a line can hold, where that is a short list of words. */
 const crops = Object.values(G.CROPS).map((c) => c.name[0]);
@@ -105,6 +106,7 @@ const SAID = {
 for (const file of ts.sys.readDirectory(path.join(root, 'src'), ['.ts'])) {
   const rel = path.relative(path.join(root, 'src'), file);
   const src = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const friends = RACERS[Object.keys(RACERS).find((dir) => rel.startsWith(dir))];
   const consts = {};
   (function find(n) { if (ts.isVariableDeclaration(n) && n.initializer && ts.isStringLiteral(n.initializer)) consts[n.name.getText()] = n.initializer.text; ts.forEachChild(n, find); })(src);
   const named = (n) => (ts.isIdentifier(n) ? consts[n.text] : value(n)[0]?.replaceAll(GAP, ''));
@@ -134,14 +136,14 @@ for (const file of ts.sys.readDirectory(path.join(root, 'src'), ['.ts'])) {
         const sex = inside(n, (q) => { const id = ts.isObjectLiteralExpression(q) && q.properties.find((p) => p.name?.getText() === 'id'); return id ? [people[id.initializer.text]] : undefined; });
         line(a[0], sex, { wrap: true });
       } else if (/^(say|sub)$/.test(fn) && a.length >= 3 && isText(a[1]) && (ts.isStringLiteral(a[0]) || (ts.isIdentifier(a[0]) && consts[a[0].text]))) by(named(a[0]), a[1]);
-      else if (fn === 'say' && a.length >= 2 && isText(a[0]) && !rel.startsWith('race/')) line(a[0], asked(n), { wrap: true });
+      else if (fn === 'say' && a.length >= 2 && isText(a[0]) && !friends) line(a[0], asked(n), { wrap: true });
       else if (fn === 'tell' && rel === 'farmlife/village.ts' && isText(a[0])) line(a[0], ['m'], { wrap: true });
       else if (fn === 'remark') line(a[2], ['m'], { wrap: true });
       else if (/^(host\.shout|bubbles\.say)$/.test(fn) && a[1]) (function each(q) { if (pair(q)) line(q.elements[0], BOTH, { wrap: true }); else ts.forEachChild(q, each); })(a[1]);
     }
     // [who, my, en]
     if (ts.isArrayLiteralExpression(n) && n.elements.length === 3 && rel.startsWith('curse/') && isText(n.elements[1]) && n.elements[1].getText().includes('“')) by(named(n.elements[0]), n.elements[1]);
-    if (rel.startsWith('race/')) {
+    if (friends) {
       // [friend, my, en], and [how far round, friend, my, en]; without speech marks it is said on the road or told
       if (ts.isArrayLiteralExpression(n)) {
         const at = n.elements.findIndex((e) => ts.isStringLiteral(e) && friends[e.text]);

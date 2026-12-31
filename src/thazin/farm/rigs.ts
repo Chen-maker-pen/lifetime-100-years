@@ -28,7 +28,7 @@ function box(material: THREE.Material, w: number, h: number, d: number, x = 0, y
 }
 
 /** Joins the still parts of each moving group into one mesh per material: the same animal in far fewer draws. */
-function fuse(root: THREE.Object3D, keep: THREE.Object3D[]) {
+export function fuse(root: THREE.Object3D, keep: THREE.Object3D[]) {
   const groups: THREE.Object3D[] = [];
   root.traverse((o) => { if (!(o as THREE.Mesh).isMesh) groups.push(o); });
   for (const group of groups) {
@@ -83,6 +83,8 @@ export class Ox {
   private bell: THREE.Mesh;
   private phase = Math.random() * 6;
   private graze = 0;
+  /** At a gallop the body rises and pitches; otherwise its place is the owner's to set. */
+  private bounding = false;
   private time = Math.random() * 10;
   /** World point of the bell, for the sound. */
   readonly bellWorld = new THREE.Vector3();
@@ -183,18 +185,25 @@ export class Ox {
     r.traverse((o) => { o.castShadow = [hide, horn].includes((o as THREE.Mesh).material as THREE.MeshStandardMaterial); });
   }
 
-  /** speed in m/s; grazing lowers the head to the grass and chews. */
-  update(dt: number, speed: number, grazing: boolean) {
+  /** speed in m/s; grazing lowers the head to the grass and chews. `run` from 0 to 1 is how far a walk has become a gallop. */
+  update(dt: number, speed: number, grazing: boolean, run = 0) {
     this.time += dt;
-    this.phase += dt * speed * 3.4;
+    this.phase += dt * (speed * 3.4 * (1 - run) + 15 * run);
     const swing = Math.min(1, speed / 0.8);
     for (const leg of this.legs) {
-      const s = Math.sin(this.phase + leg.phase);
-      leg.hip.rotation.x = s * 0.38 * swing;
-      leg.knee.rotation.x = Math.max(0, -Math.cos(this.phase + leg.phase)) * 0.55 * swing;
+      // at a gallop the fore legs reach out together as the hind legs gather
+      const at = this.phase + leg.phase * (1 - run) + run * (leg.hip.position.z > 0 ? 2.5 : 0) + run * (leg.hip.position.x > 0 ? 0.5 : 0);
+      const s = Math.sin(at);
+      leg.hip.rotation.x = s * (0.38 + run * 0.34) * swing;
+      leg.knee.rotation.x = Math.max(0, -Math.cos(at)) * (0.55 + run * 0.5) * swing;
     }
     this.graze += ((grazing ? 1 : 0) - this.graze) * Math.min(1, dt * 2.2);
-    this.neck.rotation.x = -0.15 + this.graze * -0.95 + Math.sin(this.phase * 2) * 0.03 * swing;
+    this.neck.rotation.x = -0.15 + this.graze * -0.95 + Math.sin(this.phase * 2) * 0.03 * swing * (1 - run) + run * (0.05 + Math.sin(this.phase + 1) * 0.12);
+    if (run > 0 || this.bounding) {
+      this.root.rotation.x = run * Math.sin(this.phase) * 0.055;
+      this.root.position.y = run * Math.max(0, Math.cos(this.phase)) * 0.09;
+      this.bounding = run > 0;
+    }
     this.head.rotation.x = this.graze * 0.35;
     this.jaw.rotation.x = this.graze * Math.max(0, Math.sin(this.time * 7)) * 0.18;
     this.tail.rotation.z = Math.sin(this.time * 1.7) * 0.25;
