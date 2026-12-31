@@ -4,7 +4,7 @@
 // south. No three.js here, and nothing imported from places.ts, which reads
 // this file.
 
-import { AXIS, type P2, type Rect } from './east';
+import { AXIS, TOWN_GATE, type P2, type Rect } from './east';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const smooth = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
@@ -84,8 +84,17 @@ export function strandAt(z: number): P2 {
 // ---------------------------------------------------------------------------
 // The road to Pathein Gyi
 
-export const HIGHWAY_WIDTH = 9;
+/** Where Kan Lal Road comes out from between the lakes, and three wide roads set off. */
+export const LAKES_END = 772;
+export const HIGHWAY_WIDTH = 14;
 /** From the lakes to the town's arch, in two long easy bends between the rice fields. */
-export const HIGHWAY_LINE = curve([{ x: 760, z: AXIS }, { x: 830, z: AXIS }, { x: 930, z: AXIS - 24 }, { x: 1020, z: AXIS - 30 }, { x: 1110, z: AXIS + 2 }, { x: 1200, z: AXIS + 26 }, { x: 1285, z: AXIS + 6 }, { x: 1330, z: AXIS }, { x: 1360, z: AXIS }], 5);
+export const HIGHWAY_LINE = curve([{ x: LAKES_END, z: AXIS }, { x: 830, z: AXIS }, { x: 930, z: AXIS - 24 }, { x: 1020, z: AXIS - 30 }, { x: 1110, z: AXIS + 2 }, { x: 1200, z: AXIS + 26 }, { x: 1275, z: AXIS + 6 }, { x: 1312, z: AXIS }, { x: TOWN_GATE, z: AXIS }], 5);
+/**
+ * The ring road, the widest in the city: a northern and a southern half through the rice fields, both from the
+ * lakes to the town's arch. With the highway between them there are long wide rounds to drive, and to race.
+ */
+export const RING_WIDTH = 16;
+export const RING_NORTH = curve([{ x: LAKES_END, z: AXIS }, { x: 786, z: AXIS - 40 }, { x: 793, z: AXIS - 92 }, { x: 810, z: AXIS - 146 }, { x: 852, z: AXIS - 184 }, { x: 920, z: AXIS - 192 }, { x: 990, z: AXIS - 172 }, { x: 1056, z: AXIS - 126 }, { x: 1124, z: AXIS - 116 }, { x: 1186, z: AXIS - 154 }, { x: 1240, z: AXIS - 180 }, { x: 1294, z: AXIS - 160 }, { x: 1326, z: AXIS - 108 }, { x: 1337, z: AXIS - 50 }, { x: TOWN_GATE, z: AXIS }], 5);
+export const RING_SOUTH = curve([{ x: LAKES_END, z: AXIS }, { x: 784, z: AXIS + 38 }, { x: 806, z: AXIS + 82 }, { x: 850, z: AXIS + 110 }, { x: 930, z: AXIS + 114 }, { x: 1010, z: AXIS + 88 }, { x: 1090, z: AXIS + 78 }, { x: 1170, z: AXIS + 104 }, { x: 1240, z: AXIS + 114 }, { x: 1298, z: AXIS + 96 }, { x: 1329, z: AXIS + 52 }, { x: TOWN_GATE, z: AXIS }], 5);
 /** The tea house half way. */
 export const HALFWAY: P2 = { x: 1062, z: AXIS - 38 };

@@ -237,7 +237,7 @@ export function createRace(host: MoodHost): MoodRun {
       garage.covered = false;
       const rivals = field(id, chapter);
       const gap = c.kind === 'car' ? 6.5 : 4;
-      const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? -2.3 : 0.2 });
+      const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? (placeOn(c, 2).lo < -5 ? -4 : -2.3) : 0.2 });
       const pack = createPack(host.scene, drive, c, rivals.map((r) => ({ ...r, heat: s.heat[r.id], color: c.kind === 'car' ? { bobo: '#c8321e', chaw: '#1f8a8a', thiha: '#f0c419', ye: '#2b2e34', lone: '#d9a21e', sein: '#8a8f96' }[r.id] : undefined })), spot);
       const slot = spot(rivals.length);
       putAt(ride, c, slot.s, slot.side);
@@ -423,7 +423,8 @@ export function createRace(host: MoodHost): MoodRun {
 
     // ----- off the road, or the wrong way along it
     const m = placeOn(c, h.s);
-    h.lost = at.off > 9 ? h.lost + dt : 0;
+    const edge = placeOn(c, h.s);
+    h.lost = at.off > 9 && (at.side < edge.lo - 5 || at.side > edge.hi + 5 || at.off > 20) ? h.lost + dt : 0;
     h.wrong = me.v > 3 && Math.cos(b.h - m.h) < -0.3 ? h.wrong + dt : Math.max(0, h.wrong - dt * 3);
     h.stopped = me.v < 0.8 && h.clock > 4 ? h.stopped + dt : 0;
 

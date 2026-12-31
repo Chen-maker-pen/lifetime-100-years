@@ -315,10 +315,10 @@ export const CHAPTERS: Chapter[] = [
     ],
     cues: [
       [0.12, 'thiha', 'အဲ့ဒီသံတိုသံစ ငါ့မှန်ထဲမှာ ဘာလုပ်နေတာလဲ!', 'What’s that heap of scrap doing in my mirror?'],
-      [0.4, 'chaw', 'ကျုံးမြောက်ဘက်! အရှိန်ထိန်း၊ ကွေ့ကြီးလာမယ်!', 'North side of the moat! Steady, there’s a big bend coming!'],
-      [0.58, 'lone', 'ကမ်းနားလမ်း ရောက်ပြီ! ကြာဆံကြော်သည်ကိုပါ နှုတ်ဆက်ပေး!', 'You’re on Strand Road! Say hello to the noodle seller!'],
-      [0.8, 'sein', 'အခုပဲ။ သူ့ကို လွှတ်ပေးလိုက်။', 'Now. Let her run.'],
-      [0.92, 'chaw', 'ဂိုဒေါင်မီးတွေ မြင်ရပြီ! နင်း! နင်း!', 'I can see the garage lights! Go! Go!'],
+      [0.6, 'sein', 'အခုပဲ။ သူ့ကို လွှတ်ပေးလိုက်။', 'Now. Let her run.'],
+      [0.7, 'chaw', 'ကျုံးမြောက်ဘက်! အရှိန်ထိန်း၊ ကွေ့ကြီးလာမယ်!', 'North side of the moat! Steady, there’s a big bend coming!'],
+      [0.86, 'lone', 'ကမ်းနားလမ်း ရောက်ပြီ! ကြာဆံကြော်သည်ကိုပါ နှုတ်ဆက်ပေး!', 'You’re on Strand Road! Say hello to the noodle seller!'],
+      [0.955, 'chaw', 'ဂိုဒေါင်မီးတွေ မြင်ရပြီ! နင်း! နင်း!', 'I can see the garage lights! Go! Go!'],
     ],
     after: (c) => tell([
       ['lone', `“ကျုံးဘုရင်က… ${c.name()}!!! ငါ ဘက်လိုက်ပြီ! ဂရုမစိုက်ဘူး!”`, `“The King of the Moat is… ${c.name()}!!! I’m taking sides! I don’t care!”`],

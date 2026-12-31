@@ -37,6 +37,7 @@ const BY_ID: Partial<Record<(typeof NEW_ROADS)[number]['id'], [string, string]>>
   yankin: ['ရန်ကင်းတောင် လမ်း', 'Yankin Hill Road'],
   strand: ['ကမ်းနားလမ်း', 'Strand Road'],
   link: ['ကမ်းနားလမ်းသွယ်', 'Strand Lane'],
+  ring: ['မန္တလေး မြို့ပတ်လမ်း', 'Mandalay Ring Road'],
   highway: ['မန္တလေး–ပုသိမ်ကြီး လမ်း', 'Mandalay–Pathein Gyi Road'],
 };
 const named = (line: P2[], w: number, [my, en]: [string, string]): NamedRoad => ({ line, w, my, en });

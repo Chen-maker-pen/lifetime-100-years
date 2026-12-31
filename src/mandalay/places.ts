@@ -6,7 +6,7 @@
 // No three.js here, so the map, the roads and the ground can all read it.
 
 import { AXIS, eastKept, eastPlain, eastShape, MARKETS, YANKIN_FOOT, YANKIN_ROAD, YANKIN_ROAD_WIDTH, YANKIN_STAIR, yankinHeight } from './east';
-import { curve, HALFWAY, HIGHWAY_LINE, HIGHWAY_WIDTH, LINK_END, STRAND_LINES, STRAND_LINK, STRAND_WIDTH, strandAt, SUNSET } from './riverside';
+import { curve, HALFWAY, HIGHWAY_LINE, HIGHWAY_WIDTH, LAKES_END, LINK_END, RING_NORTH, RING_SOUTH, RING_WIDTH, STRAND_LINES, STRAND_LINK, STRAND_WIDTH, strandAt, SUNSET } from './riverside';
 
 export interface P2 { x: number; z: number; }
 export interface Rect { x0: number; x1: number; z0: number; z1: number; }
@@ -292,7 +292,7 @@ export const SHRINES: { kuthodaw: Shrine[]; sandamuni: Shrine[] } = (() => {
 // ---------------------------------------------------------------------------
 // Roads
 
-export interface NewRoad { id: 'moat' | 'hill' | 'lake' | 'gate' | 'court' | 'kanlal' | 'yankin' | 'strand' | 'link' | 'highway'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
+export interface NewRoad { id: 'moat' | 'hill' | 'lake' | 'gate' | 'court' | 'kanlal' | 'yankin' | 'strand' | 'link' | 'highway' | 'ring'; line: P2[]; w: number; limit: number; /** Out of town: fewer cars, no trishaws. */ country: boolean; }
 /** The end of Palace Boulevard is carried on to here. */
 export const BOULEVARD_END: P2 = { x: PALACE.x, z: -108 };
 const corner = (cx: number, cz: number, r: number, a0: number): P2[] => Array.from({ length: 7 }, (_, i) => ({ x: cx + Math.cos(a0 + i / 6 * Math.PI / 2) * r, z: cz + Math.sin(a0 + i / 6 * Math.PI / 2) * r }));
@@ -315,8 +315,9 @@ export const NEW_ROADS: NewRoad[] = [
     const side = { x: PALACE.x + sx * COURT.x, z: PALACE.z }, end = { x: PALACE.x, z: PALACE.z + sz * COURT.z };
     return { id: 'court', w: 5.6, limit: 5.5, country: true, line: k % 2 ? [end, ...bend, side] : [side, ...bend, end] };
   }),
-  { id: 'kanlal', w: 10, limit: 11, country: false, line: [{ x: 640, z: AXIS }, { x: 760, z: AXIS }] },
+  { id: 'kanlal', w: 10, limit: 11, country: false, line: [{ x: 640, z: AXIS }, { x: LAKES_END, z: AXIS }] },
   { id: 'highway', w: HIGHWAY_WIDTH, limit: 16, country: true, line: HIGHWAY_LINE },
+  ...[RING_NORTH, RING_SOUTH].map((line): NewRoad => ({ id: 'ring', w: RING_WIDTH, limit: 16, country: true, line })),
   ...STRAND_LINES.map((line, i): NewRoad => ({ id: 'strand', w: STRAND_WIDTH, limit: i === 2 ? 13 : 11, country: i === 2, line })),
   { id: 'link', w: 6.4, limit: 8, country: false, line: [STRAND_LINK, LINK_END] },
   { id: 'yankin', w: 8, limit: 11, country: false, line: [{ x: 1530, z: AXIS }, YANKIN_FOOT] },
