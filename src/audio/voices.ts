@@ -40,6 +40,9 @@ export class Voices {
   /** Something said in a conversation is still being heard, or is about to be. */
   get speaking() { return this.busyTurn === this.turn && this.turn > 0; }
 
+  /** Someone nearby is calling out. */
+  get calling() { return this.calls > 0; }
+
   toggle() {
     this.on = !this.on;
     try { localStorage.setItem(KEY, this.on ? 'on' : 'off'); } catch { /* private window */ }
@@ -52,11 +55,11 @@ export class Voices {
     this.turn++;
     this.talk?.stop();
     this.talk = null;
-    audio.duck(false);
+    audio.duck(1);
   }
 
-  /** A line of a conversation; whatever was being said before it stops. */
-  say(who: string, my: string) {
+  /** A line of a conversation; whatever was being said before it stops. `under` is how loud the world outside stays. */
+  say(who: string, my: string, under = 0.45) {
     this.hush();
     const cast = castOf(who);
     // what the player only thinks or sees is not in speech marks
@@ -64,11 +67,11 @@ export class Voices {
     const turn = this.turn;
     if (!this.on || audio.muted || !audio.ctx) return;
     this.busyTurn = turn;
-    const over = () => { if (this.busyTurn === turn) this.busyTurn = 0; if (this.turn === turn) { this.talk = null; audio.duck(false); } };
+    const over = () => { if (this.busyTurn === turn) this.busyTurn = 0; if (this.turn === turn) { this.talk = null; audio.duck(1); } };
     void this.perform(who, cast, my, null, () => this.turn === turn, over).then((p) => {
       if (!p) return;
       this.talk = p;
-      audio.duck(true);
+      audio.duck(under);
     }, over);
   }
 

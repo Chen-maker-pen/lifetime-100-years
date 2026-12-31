@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
+import { voices } from '../audio/voices';
 import type { Game } from '../game';
 import { Bubbles } from '../living/journal';
 import type { T2 } from '../living/missions';
@@ -186,7 +187,7 @@ export function createRace(host: MoodHost): MoodRun {
     guide.close();
     hud.racing(false);
     hud.close();
-    hud.shout(null);
+    silence();
     drive.traffic.closed = false;
   }
   /** Back at the garage when a race is over. */
@@ -307,15 +308,22 @@ export function createRace(host: MoodHost): MoodRun {
   // ----- Shouting
   let hush = 0;
   let queue: { id: FriendId; line: T2 }[] = [];
+  /** Somebody is still being read or heard. */
+  const shouting = () => hush > 0 || (voices.speaking && hush > -5);
   function shout(id: FriendId, line: T2, now = false) {
-    if (hush > 0 && !now) { return; }
-    if (hush > 0.8 && now) { if (queue.length < 2) queue.push({ id, line }); return; }
+    if (shouting() && !now) { return; }
+    if (shouting() && now && (hush > 0.8 || hush <= 0)) { if (queue.length < 2) queue.push({ id, line }); return; }
+    aloud(id, line);
+  }
+  function aloud(id: FriendId, line: T2) {
     hud.shout(id, line);
+    voices.say(called(id), `“${line[0]}”`, 0.7);
     hush = 3.1;
   }
+  function silence() { queue = []; hud.shout(null); voices.hush(); }
   /** One of `who` has something to say about it. */
   function jeer(moment: Moment, who: FriendId[], odds = 1) {
-    if (hush > 0 || Math.random() > odds) return;
+    if (shouting() || Math.random() > odds) return;
     const can = who.filter((id) => SHOUTS[id][moment]);
     if (can.length) { const id = pick(can); shout(id, pick(SHOUTS[id][moment]!)); }
   }
@@ -330,19 +338,19 @@ export function createRace(host: MoodHost): MoodRun {
     if (drive.riding !== ride && !moving && h.phase !== 'page' && h.phase !== 'aid') { giveUp(); return; }
     h.t += dt;
     hush -= dt;
-    if (hush <= 0) { if (queue.length) { const q = queue.shift()!; hud.shout(q.id, q.line); hush = 3.1; } else hud.shout(null); }
+    if (!shouting()) { if (queue.length) { const q = queue.shift()!; aloud(q.id, q.line); } else hud.shout(null); }
     const me = { s: h.s, side: h.side, v: Math.max(0, b.v) };
 
     if (h.phase === 'grid') {
       pack.update(dt, 0, me, false, () => {});
       hud.note(h.t > 1 ? ['ကျော်မယ် — Space', 'Space to skip'] : null, true);
       const grid = h.chapter === null ? [] : CHAPTERS[h.chapter].grid;
-      if (h.t > 1.4 + h.lines * 3.3 && h.lines < grid.length) {
+      if (h.t > 1.4 + h.lines * 3.3 && h.lines < grid.length && !shouting()) {
         const [who, my, en] = grid[h.lines++];
         hush = 0;
         shout(who as FriendId, [my, en]);
       }
-      if (h.t > 2.4 + grid.length * 3.3) { hud.note(null); h.phase = 'count'; h.t = 0; h.tick = 4; }
+      if (h.t > 2.4 + grid.length * 3.3 && h.lines >= grid.length && !shouting()) { hud.note(null); h.phase = 'count'; h.t = 0; h.tick = 4; }
       return;
     }
     if (h.phase === 'count') {
@@ -434,7 +442,7 @@ export function createRace(host: MoodHost): MoodRun {
           s.races++;
           teller.trust('bobo', 4);
           hud.racing(false);
-          hud.shout(null);
+          silence();
           host.say(ch!.after(teller, 'helped'));
           return;
         }
@@ -490,7 +498,7 @@ export function createRace(host: MoodHost): MoodRun {
     cam.position.copy(eye);
     cam.lookAt(look);
   }
-  const skipGrid = () => { if (heat?.phase !== 'grid' || moving || heat.t < 0.6) return false; heat.phase = 'count'; heat.t = 0; heat.tick = 4; hud.shout(null); hud.note(null); return true; };
+  const skipGrid = () => { if (heat?.phase !== 'grid' || moving || heat.t < 0.6) return false; heat.phase = 'count'; heat.t = 0; heat.tick = 4; silence(); hud.note(null); return true; };
 
   // ----- At the garage
   let gossip = 6;
@@ -509,13 +517,13 @@ export function createRace(host: MoodHost): MoodRun {
       return;
     }
     talkers.t -= dt;
-    if (talkers.t > 0) return;
+    if (talkers.t > 0 || (voices.calling && talkers.t > -6)) return;
     const line = talkers.lines.shift();
     if (!line) { talkers = null; return; }
     talkers.t = 2.6;
     const m = garage.crew.get(line[0])!;
     garage.speak(line[0], 2.4);
-    bubbles.say(() => (m.here ? new THREE.Vector3(m.x, m.y + (m.sit ? 1.6 : 2), m.z) : null), [line[1], line[2]], 3);
+    bubbles.say(() => (m.here ? new THREE.Vector3(m.x, m.y + (m.sit ? 1.6 : 2), m.z) : null), [line[1], line[2]], 3, called(line[0]));
   }
 
   const things: MoodThing[] = [...garage.crew.values()].map((m) => ({

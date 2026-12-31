@@ -35,7 +35,8 @@ export const called = (id: FriendId | 'you' | '') => (id === '' ? '' : (id === '
 /** Lines one after another, then the choices, or an end. */
 export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine {
   const [[id, my, en], ...rest] = parts;
-  const line = { who: called(id), my, en };
+  // without speech marks it is what is seen, not what they say
+  const line = { who: called(id), my, en, voice: my.includes('“') ? undefined : null };
   if (rest.length) return { ...line, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => tell(rest, end) }] };
   return { ...line, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
 }

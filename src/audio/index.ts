@@ -238,8 +238,8 @@ export class AudioWorld {
     return this.muted;
   }
 
-  /** Lets a conversation be heard over the street. */
-  duck(on: boolean) { this.under?.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx!.currentTime, on ? 0.12 : 0.5); }
+  /** Turns the world outside down to this share, so that a conversation can be heard over the street. */
+  duck(to: number) { this.under?.gain.setTargetAtTime(to, this.ctx!.currentTime, to < 1 ? 0.12 : 0.5); }
 
   /** Once a frame: where the player's ears are, which way the camera looks (0 is -z), and how far indoors (0..1). */
   listen(dt: number, x: number, y: number, z: number, yaw: number, roof = 0) {
