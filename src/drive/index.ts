@@ -7,7 +7,7 @@ import { isStyle, specOf, type Style } from './cars';
 import { Fleet } from './fleet';
 import { drive as roll, IDLE, SPECS, type Controls, type RideKind, type Spec } from './handling';
 import { DriveHud } from './hud';
-import { RoadSense } from './lead';
+import { RoadSense, type Laid } from './lead';
 import { RearView } from './rearview';
 import { Ride } from './ride';
 import { buildRoads } from './roads';
@@ -404,6 +404,8 @@ export function createDriving(host: DriveHost) {
 
   return {
     rides, guests, traffic, net, obstacles, hud,
+    /** Has the player's vehicle led along this way, not by the roads, when it is at speed; null for the roads again. */
+    follow(way: Laid | null) { sense.laid = way; },
     /** Sets a guest down on the road where its body now is, `moved` metres on from last time. */
     carry(r: Ride, dt: number, moved: number) {
       if (dt > 0) tilt(r, r.spec, Math.min(1, dt * 11)); else settle(r);

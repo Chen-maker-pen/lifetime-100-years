@@ -64,9 +64,9 @@ reach the public demo in a later release.
   you or guard the pagoda.
 - **Race in the Kings of the Moat Road mood.** Friends who never stop arguing,
   a garage on the moat road, and six races through Mandalay: three on
-  motorbikes, three in cars. A bet over the tea bill turns into a race for the
-  garage itself, and on the wet road to Pathein Gyi you choose between a friend
-  and the win. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
+  motorbikes, three in cars on the wide ring road through the rice fields. A bet
+  over the tea bill turns into a race for the garage itself, and on the wet road
+  to Pathein Gyi you choose between a friend and the win. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
   drift, **R** back on the road, **Esc** give up. U Sein Win sells better engines
   and tyres. After the story, start a new quarrel and race any course again.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven

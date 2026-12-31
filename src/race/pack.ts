@@ -101,7 +101,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     r.wander += dt;
     const { lo, hi } = course.marks[i];
     // the wider the road, the further apart they run
-    let aim = r.broken ? hi - 0.2 : r.lane * (0.55 + Math.min(1.6, Math.max(0, hi - lo - 5) * 0.2)) + Math.sin(r.wander * 0.31) * 0.5;
+    let aim = r.broken ? hi + 1.7 : r.lane * (0.55 + Math.min(1.6, Math.max(0, hi - lo - 5) * 0.2)) + Math.sin(r.wander * 0.31) * 0.5;
     if (Math.abs(course.marks[i].k) > 0.03) aim *= 0.4;
     const others: Rival[] = [me, ...all.filter((o) => o !== r)];
     const need = spec.hw * 2 + 0.35;
@@ -113,9 +113,11 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
       }
       if (ahead > 0 && ahead < spec.hl * 2 + 1.2 + Math.max(0, r.v - o.v) * 0.5 && Math.abs(o.side - r.side) < spec.hw * 2) want = Math.min(want, o.v * 0.97);
     }
-    r.aim = Math.max(lo, Math.min(hi, aim));
+    r.aim = r.broken ? hi + 1.7 : Math.max(lo, Math.min(hi, aim)); // with a dead engine, right off the road
     const across = Math.max(-1, Math.min(1, (r.aim - r.side) * 1.4)) * Math.min(3.2, r.v * 0.22);
     r.side += across * dt;
+    // the edge may come in faster than they move across
+    if (!r.broken) r.side = Math.max(lo - 0.2, Math.min(hi + 0.2, r.side));
     const grip = spec.pull * 1.12 * Math.max(0.16, 1 - (r.v / (TOP[course.kind] * 1.12)) ** 1.8);
     r.v = Math.max(0, r.v + Math.max(-9.5 * dt, Math.min(grip * dt, want - r.v)));
     const moved = r.v * dt;
@@ -158,7 +160,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
         if (Math.hypot(dx, dz) > spec.hw * 2 + 0.25) continue;
         const c = Math.cos(b.h), n = Math.sin(b.h);
         const { lo, hi } = placeOn(course, r.s);
-        r.side = Math.max(lo - 0.2, Math.min(hi + 0.2, r.side + Math.sign(dx * c - dz * n || 1) * dt * 2.4));
+        r.side = Math.max(lo - 0.2, Math.min(hi + (r.broken ? 1.9 : 0.2), r.side + Math.sign(dx * c - dz * n || 1) * dt * 2.4));
       }
     },
     clear() {

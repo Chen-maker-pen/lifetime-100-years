@@ -186,6 +186,7 @@ export function createRace(host: MoodHost): MoodRun {
     if (!heat) return;
     heat.pack.clear();
     heat = null;
+    drive.follow(null);
     guide.close();
     hud.racing(false);
     hud.close();
@@ -245,6 +246,7 @@ export function createRace(host: MoodHost): MoodRun {
       drive.mount(ride);
       if (drive.inside) drive.toggleView();
       guide.open(c);
+      drive.follow({ pts: c.marks, at: () => heat?.s ?? 0 });
       hud.racing(true);
       hud.big(c.name[0], c.name[1], 'small title');
       heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9 };
@@ -439,7 +441,7 @@ export function createRace(host: MoodHost): MoodRun {
       } else {
         const gap = bobo.s - h.s;
         if (gap > -30 && gap < 130) word = ['ဘိုဘို့ကား ပျက်သွားပြီ! ဘေးမှာ ရပ်ပြီး ကူမလား၊ ဆက်မောင်းမလား', 'Bo Bo has broken down! Pull up beside him, or drive on?'];
-        if (Math.abs(gap) < 14 && me.v < 1.2) {
+        if (Math.abs(gap) < 14 && h.stopped > 0.7) {
           h.phase = 'aid';
           s.helped = true;
           s.races++;

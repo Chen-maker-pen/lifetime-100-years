@@ -17,7 +17,13 @@ interface Spot { track: Track; lane: Lane | null; /** For a turn, the lane it le
 const swing = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** A way laid out beforehand, such as a race's: points two metres apart, with the room to the left (below 0) and right of each. */
+export interface Laid { pts: { x: number; z: number; h: number; lo: number; hi: number }[]; /** How many metres along it they have got. */ at(): number; }
+
 export class RoadSense {
+  /** Followed instead of the roads while there is one: nobody in a race means to turn off into a side street. */
+  laid: Laid | null = null;
+
   private grid = new Map<string, Spot[]>();
   private on: Spot | null = null;
   private held = 0;
@@ -36,7 +42,7 @@ export class RoadSense {
   reset() { this.on = null; this.held = this.was = 0; this.active = false; }
 
   /** How far (x, z) is to the right of the line at `p`. */
-  private side(p: Point, x: number, z: number) { return (x - p.x) * Math.cos(p.h) - (z - p.z) * Math.sin(p.h); }
+  private side(p: { x: number; z: number; h: number }, x: number, z: number) { return (x - p.x) * Math.cos(p.h) - (z - p.z) * Math.sin(p.h); }
 
   private find(x: number, z: number, course: number): Spot | null {
     let best: Spot | null = null;
@@ -71,6 +77,15 @@ export class RoadSense {
     this.held = turn && turn === this.was ? this.held + dt : 0;
     this.was = turn;
     if (!s.loose || b.v < (this.active ? UNTIL : FROM)) { this.on = null; this.active = false; return null; }
+    if (this.laid) {
+      const { pts, at } = this.laid;
+      let i = Math.max(0, Math.min(pts.length - 2, Math.round(at() / 2)));
+      const gap = (k: number) => Math.hypot(pts[k].x - b.x, pts[k].z - b.z);
+      while (i < pts.length - 2 && gap(i + 1) <= gap(i)) i++;
+      const p = pts[i], side = this.side(p, b.x, b.z);
+      this.active = side > p.lo - 3 && side < p.hi + 3 && gap(i) < Math.abs(side) + 4 && Math.abs(swing(p.h, course)) < 1.25;
+      return this.active ? this.steer(b, course, speed, turn, s, pts.slice(i, i + 60), p.lo, p.hi) : null;
+    }
     // where on the line it has got to
     let on = this.on;
     if (on) {
@@ -108,6 +123,14 @@ export class RoadSense {
       lane = go.out;
     }
 
+    const road = on.lane;
+    const spare = s.hw + 0.3;
+    return this.steer(b, course, speed, turn, s, line, road ? -(road.width / 2 + road.off) + spare : -2.4, road ? road.width / 2 - road.off - spare : 0.4);
+  }
+
+  /** How to turn so as to run along `line`, staying between `lo` and `hi` to the side of it. */
+  private steer(b: { x: number; z: number; drift: number }, course: number, speed: number, turn: number, s: Spec, line: { x: number; z: number; h: number }[], lo: number, hi: number): Lead | null {
+    const brake = s.brake * 1.1;
     // how fast the bends ahead can be taken with the tail out
     const bear = s.corner * 1.5;
     let cap = Infinity;
@@ -120,13 +143,12 @@ export class RoadSense {
     // between the edges, with room for the tail when it hangs out
     const p = line[0];
     const side = this.side(p, b.x, b.z);
-    const road = on.lane;
-    const spare = s.hw + 0.3 + b.drift * 0.7;
+    const tail = b.drift * 0.7;
     // in a bend the wheel is for the bend: only a little of the road's width goes to its inside, or the car would cut the corner over the pavement
     const ahead = line[Math.min(line.length - 1, Math.ceil(speed * 0.45))];
     const inside = swing(p.h, ahead.h) * turn > 0.15 ? 0.3 : 1;
-    const right = (road ? road.width / 2 - road.off - spare : 0.4) * (turn < 0 ? inside : 1);
-    const left = (road ? -(road.width / 2 + road.off) + spare : -2.4) * (turn > 0 ? inside : 1);
+    const right = (hi - tail) * (turn < 0 ? inside : 1);
+    const left = (lo + tail) * (turn > 0 ? inside : 1);
     let to = clamp(side, Math.min(left, 0), Math.max(right, 0));
     if (turn) to = turn > 0 ? Math.max(Math.min(left, 0), to - speed * 0.14) : Math.min(Math.max(right, 0), to + speed * 0.14);
     // steer for a place on the line a little way on

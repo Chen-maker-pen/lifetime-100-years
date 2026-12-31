@@ -158,7 +158,7 @@ export function layCourse(spec: CourseSpec, net: RoadNet): Course {
   const beside = line.map((q) => {
     for (let i = near; i < Math.min(n, near + 12); i++) if (gap(p[i], q) < gap(p[near], q)) near = i;
     const { left, right } = room[near];
-    return left > LEFT ? { lo: Math.min(STREET.lo, -left - off[near]), hi: Math.max(0.6, right - off[near]) } : STREET;
+    return left > LEFT ? { lo: Math.min(-0.6, -left - off[near]), hi: Math.max(0.6, right - off[near]) } : STREET;
   });
   const marks: Mark[] = line.map((q, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)]; return { ...q, h: Math.atan2(a.x - b.x, a.z - b.z), k: 0, ...beside[i] }; });
   marks.forEach((m, i) => { const a = marks[Math.max(0, i - 2)], b = marks[Math.min(marks.length - 1, i + 2)]; m.k = swing(a.h, b.h) / (4 * step); });
