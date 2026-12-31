@@ -28,7 +28,7 @@ const POSTS: Record<FriendId, Post> = {
   ye: { at: { x: GARAGE.x + 7.5, z: FRONT - 2.7 } },
 };
 
-export interface Member { id: FriendId; body: Avatar; x: number; z: number; y: number; h: number; sit: boolean; here: boolean; talk: number; }
+export interface Member { id: FriendId; body: Avatar; x: number; z: number; y: number; h: number; sit: boolean; here: boolean; }
 
 export function createGarage(host: MoodHost) {
   const { scene, world, p } = host;
@@ -138,26 +138,20 @@ export function createGarage(host: MoodHost) {
   for (const id of Object.keys(POSTS) as FriendId[]) {
     const { at, sit, face } = POSTS[id];
     const body = new Avatar(FRIENDS[id].look);
+    body.who = FRIENDS[id].name[0];
+    body.lounging = !!sit;
     body.root.visible = false;
     scene.add(body.root);
-    crew.set(id, { id, body, x: at.x, z: at.z, y: world.surface(at.x, at.z), h: facing(at, face ?? TABLE), sit: !!sit, here: false, talk: 0 });
+    crew.set(id, { id, body, x: at.x, z: at.z, y: world.surface(at.x, at.z), h: facing(at, face ?? TABLE), sit: !!sit, here: false });
   }
-  const wave = (m: Member, time: number): NonNullable<Avatar['act']> => ({ head, arms }) => {
-    head.rotation.y = Math.sin(time * 3.1) * 0.16;
-    head.rotation.x = Math.sin(time * 5.3) * 0.07;
-    const a = arms[m.id.length % 2];
-    a.shoulder.rotation.x = 1.0 + Math.sin(time * 7) * 0.35;
-    a.elbow.rotation.x = 0.9 + Math.sin(time * 7 + 1) * 0.4;
-  };
-
   return {
     crew,
     /** Who is at the garage now; the rest are elsewhere. */
     muster(ids: FriendId[]) { for (const m of crew.values()) m.here = ids.includes(m.id); },
     set covered(v: boolean) { sheet.visible = v; },
-    speak(id: FriendId, seconds: number) { const m = crew.get(id); if (m) m.talk = seconds; },
+    speak(id: FriendId, seconds: number) { const m = crew.get(id); m?.body.react('talk', seconds); },
     /** Someone here stands in the way. */
-    update(dt: number, time: number, lamps: number, near: boolean) {
+    update(dt: number, _time: number, lamps: number, near: boolean) {
       root.visible = Math.hypot(p.x - GARAGE.x, p.z - GARAGE.z) < 260;
       bulb.color.set(lamps > 0.3 ? '#ffd890' : '#8a7a58');
       for (const m of crew.values()) {
@@ -166,9 +160,7 @@ export function createGarage(host: MoodHost) {
         if (!m.body.root.visible) continue;
         const want = !m.sit && d < 3.2 ? facing(m, p) : facing(m, POSTS[m.id].face ?? TABLE);
         m.h += Math.atan2(Math.sin(want - m.h), Math.cos(want - m.h)) * Math.min(1, dt * 5);
-        m.talk -= dt;
         m.body.work = m.sit ? 'sit' : 'none';
-        m.body.act = m.talk > 0 && !m.sit ? wave(m, time) : null;
         m.body.root.position.set(m.x, m.y + (m.sit ? 0.12 : m.id === 'sein' ? 0.08 : 0), m.z);
         m.body.root.rotation.y = m.h;
         m.body.update(dt, 0, 0, false);

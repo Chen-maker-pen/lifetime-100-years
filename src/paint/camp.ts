@@ -48,19 +48,20 @@ export function createCamp(host: MoodHost, bodyOf: (id: MateId) => Avatar) {
 
   const facing = (a: P2, b: P2) => Math.atan2(a.x - b.x, a.z - b.z);
   const ref = new Avatar(FRIENDS.sein.look);
+  ref.who = FRIENDS.sein.name[0];
   ref.root.visible = false;
   scene.add(ref.root);
-  interface One { body: Avatar; x: number; y: number; z: number; h: number; talk: number; id: MateId | 'sein' }
+  interface One { body: Avatar; x: number; y: number; z: number; h: number; id: MateId | 'sein' }
   const people = new Map<MateId | 'sein', One>();
-  const stand = (id: MateId | 'sein', at: P2, body: Avatar) => people.set(id, { id, body, ...at, y: world.surface(at.x, at.z), h: facing(at, FRONT), talk: 0 });
+  const stand = (id: MateId | 'sein', at: P2, body: Avatar) => people.set(id, { id, body, ...at, y: world.surface(at.x, at.z), h: facing(at, FRONT) });
   stand('sein', REF, ref);
   MATE_IDS.forEach((id, i) => { const left = i < 5, k = left ? i : i - 5; stand(id, host.clear({ x: CAMP.x + (left ? -1 : 1) * (3.9 + (k % 2) * 1.2), z: CAMP.z - 0.6 - k * 1.35 }), bodyOf(id)); });
 
   return {
     people,
-    speak(id: MateId | 'sein', seconds: number) { const o = people.get(id); if (o) o.talk = seconds; },
+    speak(id: MateId | 'sein', seconds: number) { const o = people.get(id); o?.body.react('talk', seconds); },
     /** `here`: nobody is out on the ground. */
-    update(dt: number, time: number, here: boolean) {
+    update(dt: number, _time: number, here: boolean) {
       const away = Math.hypot(p.x - CAMP.x, p.z - CAMP.z);
       root.visible = away < 220;
       for (const o of people.values()) {
@@ -71,9 +72,8 @@ export function createCamp(host: MoodHost, bodyOf: (id: MateId) => Avatar) {
         const near = Math.hypot(p.x - o.x, p.z - o.z) < 5;
         const want = near ? facing(o, p) : facing(o, FRONT);
         o.h += Math.atan2(Math.sin(want - o.h), Math.cos(want - o.h)) * Math.min(1, dt * 4);
-        o.talk -= dt;
         o.body.work = 'none';
-        o.body.act = o.talk > 0 ? ({ head, arms }) => { head.rotation.y = Math.sin(time * 3.1) * 0.16; arms[1].shoulder.rotation.x = 1 + Math.sin(time * 7) * 0.3; arms[1].elbow.rotation.x = 0.9 + Math.sin(time * 6) * 0.35; } : null;
+        o.body.act = null;
         o.body.root.position.set(o.x, o.y, o.z);
         o.body.root.rotation.set(0, o.h, 0);
         o.body.update(dt, 0, 0, false);

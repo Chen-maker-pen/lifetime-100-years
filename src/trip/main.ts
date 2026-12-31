@@ -27,6 +27,7 @@ import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
 import { MoodMenu } from '../mood/menu';
 import { playing } from '../mood/moods';
+import { Guide } from '../guide';
 import { setGrowth } from '../thazin/farm/rules';
 
 // The one page of the game: Thazin with the player's farm, five more villages,
@@ -61,6 +62,9 @@ if (playing.grow) setGrowth(playing.grow);
 const game = openGame({ x: START.x, z: START.z, y: 0, heading: START.heading });
 if (game.fresh) playing.begin?.(game);
 const me = new Avatar(PLAYER_LOOK);
+me.who = 'ကိုယ်တိုင်';
+Avatar.me = me;
+Avatar.eye = new THREE.Vector3();
 scene.add(me.root);
 const world = createWorld(scene, textures, me);
 const lighting = new Lighting(renderer, scene, world.farm.lanterns, world.farm.lanternGlow, world.waterMaterial, { near: 36, far: 230, haze: 0.0019 });
@@ -303,8 +307,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   sound.unlock();
-  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
   if (e.repeat) return;
+  if (!chapter.asleep && !moodMenu.isOpen && guide.key(e.code)) return;
   if (!chapter.asleep && moodMenu.key(e.code)) return;
   if (armed && e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
   if (armed && e.code === 'KeyF') { chapter.shooter?.sights(true); return; }
@@ -354,6 +359,14 @@ const moodMenu = new MoodMenu({
   save: () => chapter.persist(), forget: () => game.freeze(), restart: () => game.restart(),
   onOpen: () => keys.clear(),
 });
+const guide = new Guide({
+  camera, fresh: game.fresh, force: params.has('guide'), never: dev,
+  ground: (x, z) => world.surface(x, z),
+  way: (to) => chapter.wayTo(to),
+  held: (code) => keys.has(code),
+  onOpen: () => keys.clear(),
+});
+press('#guide', () => guide.open());
 let sure = 0;
 press('#new', (b) => {
   if (performance.now() - sure < 4000) { game.restart(); return; }
@@ -616,10 +629,12 @@ function frame(now: number) {
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
   wind.value = elapsed;
-  chapter.pause(moodMenu.isOpen);
+  chapter.pause(moodMenu.isOpen || guide.isOpen);
   const sx = player.x;
   const sz = player.z;
   walk(dt);
+  // what people look at when they look at the player
+  Avatar.eye!.set(player.x, player.y + (chapter.riding ? 1.3 : 1.55), player.z);
   let autoWalked = chapter.update(dt, elapsed);
   // ?dev&turbo runs the simulation several steps a frame (for slow test machines)
   for (let i = 1; i < turbo; i++) { elapsed += dt; autoWalked = chapter.update(dt, elapsed) || autoWalked; }
@@ -669,6 +684,7 @@ function frame(now: number) {
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
+  guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
   world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
@@ -742,4 +758,5 @@ let shotCam: number[] | null = null;
   audio,
   voices,
   ui,
+  guide,
 };

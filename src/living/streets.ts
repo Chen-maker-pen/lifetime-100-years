@@ -3,6 +3,7 @@ import type { P2 } from '../open/homefield';
 import { WALKS } from '../mandalay/places';
 import { STREETS } from '../trip/layout';
 import { ALMS, laneLife, marketShoppers, marketTraders, streetLife } from './routines';
+import { acting, clock } from '../audio/acting';
 import { Crowd, dress, REACH, type Extra } from './crowd';
 import { fling, struck, tumble, type Striker } from './tumble';
 
@@ -15,6 +16,8 @@ export interface Ground { surface(x: number, z: number, feet?: number): number; 
 
 export interface Passer extends Extra {
   id: number;
+  /** The name they speak under, if they have one. */
+  who?: string;
   /** Where they belong: decides what they say. */
   where: 'market' | 'trader' | 'town' | 'village' | 'field' | 'donor' | 'keeper';
   path: P2[] | null;
@@ -429,6 +432,7 @@ export class StreetPeople {
       }
     }
     const list: Passer[] = [];
+    this.eyes = { x: px, z: pz };
     for (const s of this.stills) {
       if (Math.hypot(s.x - px, s.z - pz) > s.see || s.gone) continue;
       if (s.home) this.back(s, dt); else s.stride = 0;
@@ -442,8 +446,46 @@ export class StreetPeople {
     }
     this.alms(dt, px, pz, minutes, list);
     for (const e of this.extras) this.falling(e, dt);
+    for (const w of list) this.lively(w, dt);
     this.near = list;
     this.crowd.draw(this.extras.length ? [...list, ...this.extras] : list, px, pz);
+  }
+
+  private eyes: P2 = { x: 0, z: 0 };
+  /** Heads turn to the player going by, and hands go with what is said. */
+  private lively(w: Passer, dt: number) {
+    const dx = this.eyes.x - w.x, dz = this.eyes.z - w.z;
+    const d = Math.hypot(dx, dz);
+    let turn = 0, nod = 0, arm = 0, hand = 0;
+    if (d < 14 && !w.fall && !w.monk) {
+      const now = acting(w.who ?? `${w.body}#${w.id}`);
+      const t = clock() + w.id * 1.7;
+      const yaw = Math.atan2(-dx, -dz) - w.heading;
+      const to = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      // a look, and back to their own business
+      if (d < 7 && d > 0.3 && Math.abs(to) < 1.9 && (now || w === this.talking || t * 0.13 % 1 < 0.5)) turn = Math.max(-1.1, Math.min(1.1, to));
+      if (now) {
+        const g = now.gesture;
+        nod = now.open * -0.12 + (g === 'yes' ? -0.12 * Math.max(0, Math.sin(now.t * 8)) : 0);
+        if (g === 'no') turn += Math.sin(now.t * 7) * 0.25;
+        if (!w.sit && now.t < now.long) {
+          const up = g === 'point' || g === 'spirited' ? 1 : g === 'bow' ? 0.55 : 0.4;
+          arm = up + Math.sin(now.t * 2.6) * 0.12;
+          hand = (g === 'point' ? 0.25 : g === 'bow' ? 1.6 : 1.05) + now.open * 0.35;
+        }
+      }
+    }
+    const e = Math.min(1, dt * 7);
+    w.turn = (w.turn ?? 0) + (turn - (w.turn ?? 0)) * e;
+    w.nod = (w.nod ?? 0) + (nod - (w.nod ?? 0)) * Math.min(1, dt * 16);
+    w.arm = (w.arm ?? 0) + (arm - (w.arm ?? 0)) * e;
+    w.hand = (w.hand ?? 0) + (hand - (w.hand ?? 0)) * e;
+  }
+
+  /** The trader standing here has a name, and looks the part. */
+  name(at: P2, who: string, body: Passer['body']) {
+    const p = this.stills.filter((s) => s.where === 'trader' || s.where === 'keeper').map((s) => ({ s, d: Math.hypot(s.x - at.x, s.z - at.z) })).sort((a, b) => a.d - b.d)[0];
+    if (p && p.d < 2.2) { p.s.who = who; p.s.body = body; }
   }
 
   /** The closest unnamed person within reach, not a monk and not behind a counter. */

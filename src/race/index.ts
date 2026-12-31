@@ -11,7 +11,7 @@ import { toFarm, VILLAGE } from '../trip/layout';
 import { override, type Weather } from '../sky/state';
 import { COURSES, courseOf, findOn, GARAGE, layCourse, placeOn, type Course, type CourseId } from './courses';
 import { FRIENDS, type FriendId } from './friends';
-import { BIKE_AT, CAR_AT, createGarage, FORECOURT } from './garage';
+import { BIKE_AT, CAR_AT, createGarage, FORECOURT, TABLE } from './garage';
 import { createGuide } from './guide';
 import { createRaceHud, lapTime, type ResultRow } from './hud';
 import { BAY, createNight, type Trail } from './night';
@@ -620,9 +620,9 @@ export function createRace(host: MoodHost): MoodRun {
     things,
     next() {
       if (heat) return { my: heat.course.name[0], en: heat.course.name[1] };
-      if (s.step >= STORY) return { my: 'သူငယ်ချင်းတွေနဲ့ ငြင်းပြီး ပြိုင်ပါ', en: 'Argue with your friends, and race for it', at: GARAGE };
+      if (s.step >= STORY) return { my: 'သူငယ်ချင်းတွေနဲ့ ငြင်းပြီး ပြိုင်ပါ', en: 'Argue with your friends, and race for it', at: TABLE };
       const ch = CHAPTERS[s.step];
-      return { my: `ဂိုဒေါင်မှာ သူငယ်ချင်းတွေနဲ့ စကားပြောပါ — ${ch.title[0]}`, en: `Talk to your friends at the garage: ${ch.title[1]}`, at: GARAGE };
+      return { my: `ဂိုဒေါင်မှာ သူငယ်ချင်းတွေနဲ့ စကားပြောပါ — ${ch.title[0]}`, en: `Talk to your friends at the garage: ${ch.title[1]}`, at: TABLE };
     },
     journal() {
       if (s.step >= STORY) return [{ title: ['ကျုံးဘုရင်', 'King of the Moat'], text: [`ပွဲ ${s.races} ပွဲ၊ နိုင် ${s.wins} ပွဲ။ ${s.end === 'tea' ? 'သီဟလည်း အခု လက်ဖက်ရည်ဝိုင်းထဲမှာ။' : 'သီဟတော့ မပေါ်လာသေးဘူး။'}`, `${s.races} races, ${s.wins} won. ${s.end === 'tea' ? 'Thiha has a stool at the tea table now.' : 'Thiha has not been back.'}`], main: true }];

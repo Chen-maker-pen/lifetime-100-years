@@ -170,6 +170,7 @@ export function createChapter(env: ChapterEnv) {
   const passenger = person({ outfit: 'longyi', shirt: '#a8c0d8', longyi: '#6a4a3a', old: true }, 0, 0, 0);
   const boatman = person({ outfit: 'longyi', hat: true, shirt: '#c9d2c0', longyi: '#4a3a5a' }, SPOT.boatman.x, SPOT.boatman.z, Math.PI / 2);
   const dawMyint = person({ outfit: 'longyi', shirt: '#f3e2ea', longyi: '#7a2a4a', skin: '#9a6440' }, SPOT.dawmyint.x, SPOT.dawmyint.z, Math.PI * 0.75, true);
+  for (const [a, who] of [[utun, 'ဦးထွန်း'], [bahla, 'ဦးဘလှ'], [busDriver, 'ကားဆရာ'], [passenger, 'ခရီးသည်'], [boatman, 'လှေဆရာ'], [dawMyint, 'ဒေါ်မြင့်']] as const) a.who = who;
   busDriver.work = 'sit';
   passenger.work = 'sit';
 
@@ -2513,6 +2514,17 @@ export function createChapter(env: ChapterEnv) {
     get seat() { return roam.bike ? SADDLE : me.work === 'sit' && !ride && !farm.driving ? 0.4 : 0; },
     /** Someone is standing there (never traps a player already too close). */
     inTheWay: (x: number, z: number) => (roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z)) || (drive.blocks(x, z) && !drive.blocks(p.x, p.z)),
+    /** What the new player's guide (src/guide) watches. */
+    get seen() {
+      const talking = beats.length > 0 || farm.talking;
+      return {
+        goal: nextStep(), mapOpen: mapBig, journalOpen: living.journalOpen(),
+        engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
+        away: !talking && (asleep || !!run.alarm || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
+      };
+    },
+    /** The way there on foot, round houses and fences; null when it is too far to say. */
+    wayTo: (at: P2) => footpath(p, at, (x, z) => world.walkable(x, z, p.y) && world.walkable(x + 0.3, z, p.y) && world.walkable(x - 0.3, z, p.y)),
     persist,
     sleep,
     wake,

@@ -42,6 +42,9 @@ reach the public demo in a later release.
 
 ## Features
 
+- **Learn as you go.** A first-time player gets a short guide: one key at a time, a
+  gold arrow that leads round houses to the place to go, and a page with every key.
+  Skip it at any time; **/** or the **Guide** button brings it back.
 - **Pick a Game Mood.** The **Game Mood** button (or **N**) chooses the story
   line to live in. Each mood has its own goals and its own save. *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
@@ -168,6 +171,7 @@ purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
 | **J**, **M**, **B** | Journal, map, bag |
 | **K** | Sleep Mode: home and to bed from anywhere, and wake up again |
 | **L** | Light: by the clock, or held at day, sunset or night |
+| **/** | Guide: every key, driving, and where each Game Mood begins |
 
 How the parts fit together:
 
@@ -180,6 +184,10 @@ How the parts fit together:
   roofs, which are there in every mood.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
+- `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,
+  `index.ts` watches the game (`chapter.seen`) and moves on when a thing has been
+  done. It starts by itself only where nobody has played before; `?guide` starts it
+  for a look, and `?dev` keeps it away.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).
@@ -527,8 +535,12 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
 #### Voices
 
 People say their lines aloud in Burmese. `src/audio/voices.ts` plays recordings
-from `public/voices`, one per sentence, in the voice `src/audio/speech.ts` gives
-each person: a man's or a woman's, faster or slower by who they are.
+from `public/voices`, one per sentence: a man's and a woman's. Nobody is heard
+in either as it is. `src/audio/speech.ts` gives each person a throat of their
+own (height, size, pace, lilt, breath, age, edge) by name and age, the main
+characters by hand in `KNOWN`, and `timbre.ts` reshapes the recording to it in a
+worker while it loads. A new character needs no new files for this, only a name
+starting with ဦး, ဒေါ်, ကို, မောင် or မ, or a line in `KNOWN`.
 
 ```ts
 voices.say('ဦးဘလှ · U Ba Hla', '“…”');             // a conversation; dialogs and subtitles do this themselves
@@ -545,6 +557,16 @@ voices.call('auntie#12', '…', () => ({ x, y, z })); // a word in passing (the 
   Nilar, reached through the unofficial `edge-tts`. **Check their licence before a
   commercial release.** A person's recording can replace any of them: save it
   under the same file name, which `tools/voices/lines.json` lists with its text.
+- Bodies speak too. `src/audio/acting.ts` picks a gesture for every sentence from
+  its words (thanks, a question, a refusal, a direction, a price) and tells the
+  body when the mouth is open; with voices off people still mime. Give an
+  `Avatar` its owner's Burmese name (`avatar.who = 'မဝေဝေ'`) and it talks with
+  its mouth and hands, looks at the player when close, and turns to whoever
+  speaks nearby. `avatar.react('wave')` makes one gesture; `lounging` frees the
+  hands of someone seated. The shapes are in `src/thazin/gestures.ts`;
+  `tools/gestures.html` shows them all on the dev server. Residents greet,
+  start and wave goodbye in `src/open/people.ts`, passers-by in
+  `src/living/streets.ts`.
 - The **Voices** button at the foot of the page turns them off and on.
 
 #### Sky, weather and ground

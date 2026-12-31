@@ -87,7 +87,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   sniperMesh.rotation.set(0, 0.7, Math.PI / 2 - 0.1);
   scene.add(sniperMesh);
 
-  const bodyOf = (id: MateId) => { let b = bodies.get(id); if (!b) { b = new Avatar(MATES[id].look); b.root.visible = false; scene.add(b.root); bodies.set(id, b); } return b; };
+  const bodyOf = (id: MateId) => { let b = bodies.get(id); if (!b) { b = new Avatar(MATES[id].look); b.who = MATES[id].name[0]; b.root.visible = false; scene.add(b.root); bodies.set(id, b); } return b; };
   const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
   const far = (a: P3, b: P3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const eyes = (c: Player): P3 => ({ x: c.x, y: c.y + (c.ride ? 1.3 : 1.55 - c.low * 0.5), z: c.z });
