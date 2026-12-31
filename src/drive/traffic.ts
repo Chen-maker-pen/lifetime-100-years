@@ -1,4 +1,4 @@
-import type { Kind } from './models';
+import type { Kind } from './machine';
 import { trackAt, type Junction, type Lane, type Point, type RoadNet, type Track, type Turn } from './roads';
 
 // Drivers. Each follows its lane, keeps its distance, slows for bends, takes

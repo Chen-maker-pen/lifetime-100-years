@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bareMaterial } from '../sky/bare';
+import { Machine } from '../drive/machine';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // The three rides of the chapter: the country bus, the river ferry and the
@@ -286,53 +287,26 @@ export class Ferry {
 }
 
 export class Trishaw {
-  readonly root = new THREE.Group();
-  private wheels: THREE.Group[] = [];
-  /** Local: driver saddle, passenger seat and the rack behind it. */
+  private machine: Machine;
+  readonly root: THREE.Group;
+  /** Local: driver saddle, passenger seat, and the arm rails behind it that sacks lie across. */
   readonly saddle = v3(0, 0.95, 0.15);
   readonly seat = v3(0.95, 0.62, 0.1);
-  readonly rack = [v3(0.95, 0.72, 0.62), v3(0.95, 1.05, 0.62)];
-  private roll = 0;
+  readonly rack = [v3(0.92, 0.95, 0.53), v3(0.92, 1.29, 0.53)];
+  private rolled = 0;
 
   constructor(color = '#2f7a4a') {
-    const r = this.root;
-    const frame = mat(color, 0.5, { metalness: 0.3 });
-    const tyre = mat('#1c1c1c', 0.9);
-    const spoke = mat('#c9c9c4', 0.3, { metalness: 0.8 });
-    const seatM = mat('#7a2a2a', 0.7);
-    const front = wheel(0.33, 0.05, tyre, spoke, 8);
-    front.position.set(0, 0.33, -0.65);
-    const rear = wheel(0.33, 0.05, tyre, spoke, 8);
-    rear.position.set(0, 0.33, 0.45);
-    const side = wheel(0.28, 0.05, tyre, spoke, 8);
-    side.position.set(1.25, 0.28, 0.1);
-    r.add(front, rear, side);
-    this.wheels.push(front, rear, side);
-    rod(frame, v3(0, 0.33, 0.45), v3(0, 0.95, 0.12), 0.025, r);
-    rod(frame, v3(0, 0.95, 0.12), v3(0, 0.98, -0.55), 0.025, r);
-    rod(frame, v3(0, 0.98, -0.55), v3(0, 0.33, -0.65), 0.025, r);
-    rod(frame, v3(0, 0.55, 0.0), v3(0, 0.95, 0.12), 0.02, r);
-    rod(frame, v3(-0.25, 1.15, -0.55), v3(0.25, 1.15, -0.55), 0.018, r);
-    rod(frame, v3(0, 0.98, -0.55), v3(0, 1.15, -0.55), 0.02, r);
-    box(mat('#222', 0.6), 0.14, 0.05, 0.26, 0, 0.98, 0.15, r);
-    // sidecar: a boxy seat with a backrest, a little roof and the rack behind
-    box(frame, 0.85, 0.08, 1.2, 0.95, 0.42, 0.1, r);
-    box(seatM, 0.7, 0.14, 0.45, 0.95, 0.55, -0.05, r);
-    box(frame, 0.8, 0.55, 0.06, 0.95, 0.78, 0.25, r);
-    box(frame, 0.06, 0.32, 1.2, 1.37, 0.6, 0.1, r);
-    box(frame, 0.06, 0.32, 1.2, 0.53, 0.6, 0.1, r);
-    rod(frame, v3(0.55, 0.42, -0.1), v3(0, 0.45, -0.1), 0.025, r);
-    rod(frame, v3(0.55, 0.42, 0.5), v3(0, 0.45, 0.45), 0.025, r);
-    box(mat('#6b4a2a', 0.9), 0.8, 0.05, 0.5, 0.95, 0.5, 0.62, r);
-    for (const z of [-0.45, 0.5]) rod(frame, v3(1.35, 0.7, z), v3(1.35, 1.55, z), 0.015, r);
-    box(mat('#d9cfb0', 0.8, { side: THREE.DoubleSide }), 0.95, 0.04, 1.1, 0.95, 1.58, 0.02, r);
-    compact(r, this.wheels);
+    this.machine = new Machine('trishaw', color);
+    this.root = this.machine.root;
   }
 
-  update(rolled: number) {
-    this.roll += rolled / 0.33;
-    for (const w of this.wheels) w.rotation.x = -this.roll;
+  update(rolled: number, steer = 0) {
+    this.rolled += rolled;
+    this.machine.pose(this.rolled, steer, this.rolled / 0.95, false);
   }
+
+  /** How far off it is seen from, in metres. */
+  seen(from: number) { this.machine.seen(from); }
 }
 
 /**

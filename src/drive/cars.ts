@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { modelLoader } from '../thazin/villager';
 import { floats } from '../trip/people';
 import { SPECS, type Spec } from './handling';
+import type BUILT from './built.json';
 import SHAPES from './shapes.json';
 
 // The cars. tools/cars shapes them ahead of time: public/models/car-<style>.glb
@@ -13,6 +14,8 @@ import SHAPES from './shapes.json';
 // its size before the model has arrived.
 
 export type Style = keyof typeof SHAPES;
+/** Anything with a full and a light model: the cars, and what machine.ts has. */
+type Named = Style | keyof typeof BUILT;
 export interface Shape {
   length: number; width: number; height: number;
   /** Wheel radius and tyre width; axles along the car, front first; half the track of each. */
@@ -87,9 +90,9 @@ async function parts(file: string): Promise<Parts> {
   return out;
 }
 
-const full = new Map<Style, Promise<Parts | null>>();
+const full = new Map<Named, Promise<Parts | null>>();
 /** Every part of the full model, by name. */
-export function loadCar(style: Style) {
+export function loadCar(style: Named) {
   let p = full.get(style);
   if (!p) {
     p = parts(`car-${style}`).catch((e) => { console.warn('car model', style, e); full.delete(style); return null; });
@@ -98,12 +101,17 @@ export function loadCar(style: Style) {
   return p;
 }
 
-const light = new Map<Style, Promise<THREE.BufferGeometry | null>>();
-/** The light model as a single piece; `aPart` says what is bodywork, headlamp and tail lamp. */
-export function loadLight(style: Style) {
-  let p = light.get(style);
+const light = new Map<string, Promise<THREE.BufferGeometry | null>>();
+/**
+ * The light model as a single piece; `aPart` says what is bodywork, headlamp
+ * and tail lamp. The motorbikes have a lighter one still, `row`, for the
+ * hundreds parked along the kerbs.
+ */
+export function loadLight(style: Named, make: 'low' | 'row' = 'low') {
+  const file = `${make}-${style}`;
+  let p = light.get(file);
   if (!p) {
-    p = parts(`low-${style}`).then((all) => {
+    p = parts(file).then((all) => {
       const list = [...all].map(([name, g]) => {
         const n = g.attributes.position.count;
         const a = new Uint8Array(n * 3);
@@ -112,8 +120,8 @@ export function loadLight(style: Style) {
         return g.setAttribute('aPart', new THREE.BufferAttribute(a, 3, true));
       });
       return mergeGeometries(list);
-    }).catch((e) => { console.warn('car model', style, e); light.delete(style); return null; });
-    light.set(style, p);
+    }).catch((e) => { console.warn('car model', file, e); light.delete(file); return null; });
+    light.set(file, p);
   }
   return p;
 }
@@ -121,7 +129,7 @@ export function loadLight(style: Style) {
 // ---------------------------------------------------------------------------
 // The light model: a whole kind of car in one draw call, lamps and all
 
-const LIGHT = bareMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+export const LIGHT = bareMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
 LIGHT.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 aPart;\nattribute vec2 aLamp;\nvarying vec3 vGlow;\nvarying float vPaint;')
@@ -168,27 +176,33 @@ export const MATS: Record<string, THREE.Material> = {
 /** Lacquer over the colour, so that the sky lies along the car's flanks. */
 export const lacquer = (color: string) => bare(new THREE.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.15 }));
 
-/** A number plate: white on black for a private car, on red for a taxi. */
-export function numberPlate(id: string, hire: boolean) {
+const plateNumber = (id: string) => {
   let n = 7;
   for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  const text = `${1 + n % 9}${'ABCDEFGHJKLMNPQR'[(n >> 4) % 16]}-${1000 + (n >> 8) % 9000}`;
+  n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d) >>> 8; // names that differ by a letter get numbers far apart
+  return [`${1 + n % 9}${'ABCDEFGHJKLMNPQR'[(n >> 4) % 16]}`, `${1000 + (n >> 8) % 9000}`];
+};
+function plate(w: number, h: number, hire: boolean, lines: [text: string, y: number, font: string][]) {
   const e = document.createElement('canvas');
-  e.width = 256;
-  e.height = 74;
+  e.width = w;
+  e.height = h;
   const c = e.getContext('2d')!;
   c.fillStyle = hire ? '#a81d16' : '#0c0d0f';
-  c.fillRect(0, 0, 256, 74);
+  c.fillRect(0, 0, w, h);
   c.fillStyle = '#f4f2ea';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = '600 15px system-ui, sans-serif';
-  c.fillText('MANDALAY', 128, 13);
-  c.font = '800 46px system-ui, sans-serif';
-  c.fillText(text, 128, 47);
+  for (const [text, y, font] of lines) {
+    c.font = `${font} system-ui, sans-serif`;
+    c.fillText(text, w / 2, y);
+  }
   const t = new THREE.CanvasTexture(e);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return bareMaterial({ map: t, roughness: 0.45 });
 }
+/** A number plate: white on black for a private car, on red for a taxi. */
+export const numberPlate = (id: string, hire: boolean) => plate(256, 74, hire, [['MANDALAY', 13, '600 15px'], [plateNumber(id).join('-'), 47, '800 46px']]);
+/** A motorbike's, in two lines. */
+export const bikePlate = (id: string, hire: boolean) => plate(128, 94, hire, [['MANDALAY', 13, '600 13px'], [plateNumber(id)[0], 37, '800 30px'], [plateNumber(id)[1], 71, '800 40px']]);
 export const plateGeometry = new THREE.PlaneGeometry(0.335, 0.094);

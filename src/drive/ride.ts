@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import { bare, bareMaterial } from '../sky/bare';
-import { Trishaw } from '../trip/vehicles';
+import { bareMaterial } from '../sky/bare';
 import { Cabin, LINING } from './cabin';
 import { lacquer, lightCars, loadCar, loadLight, MATS, numberPlate, plateGeometry, shapeOf, specOf, type Shape, type Style } from './cars';
 import { poolGeometry, poolMaterial } from './fleet';
 import { SPECS, type Body, type RideKind, type Spec } from './handling';
-import { lensGeometry, MOTO, modelOf, PAINT, TRIM, wheelGeometry } from './models';
+import { bikeFor, Machine } from './machine';
 
 // A vehicle the player can take, with wheels that turn and steer, working
-// lamps and, in a car, a cabin to look out from. A motorbike or trishaw is the
-// same model as the traffic's; a car is a full model close to, and the
-// traffic's light one further off.
+// lamps and, in a car, a cabin to look out from. Each is a full model close to,
+// and the traffic's light one further off; the motorbikes and the trishaw are
+// Machines (machine.ts).
 
 let pool: { g: THREE.BufferGeometry; m: THREE.MeshBasicMaterial } | null = null;
 /** Nearer than this a car shows its full model, m. */
@@ -34,9 +33,10 @@ export class Ride {
   style: Style;
   private rolled = 0;
   private wheels: { o: THREE.Object3D; r: number; steers: boolean }[] = [];
-  private trishaw: Trishaw | null = null;
-  private heads: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
-  private tails: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  /** The motorbike or trishaw, if that is what it is. */
+  private machine: Machine | null = null;
+  private heads = bareMaterial({ vertexColors: true, emissive: '#fff0cc', emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 });
+  private tails = bareMaterial({ vertexColors: true, emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 });
   /** The red glass over the tail lamps, which lights up with them. */
   private ruby = MATS.ruby.clone() as THREE.MeshPhysicalMaterial;
   private pool: THREE.Mesh;
@@ -60,44 +60,10 @@ export class Ride {
     this.pool.renderOrder = 3;
     this.pool.visible = false;
     this.root.add(this.pool);
-    if (kind === 'car') {
-      this.heads = bareMaterial({ vertexColors: true, emissive: '#fff0cc', emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 });
-      this.tails = bareMaterial({ vertexColors: true, emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 });
-      this.dress(style);
-      return;
-    }
-    const m = modelOf(kind);
-    this.pool.position.z = -m.length / 2;
-    if (kind === 'trishaw') {
-      this.trishaw = new Trishaw(color);
-      this.root.add(this.trishaw.root);
-    } else {
-      const paint = bare(PAINT.clone());
-      paint.color.set(color);
-      for (const [g, mat] of [[m.paint, paint], [m.trim, TRIM]] as const) {
-        const o = new THREE.Mesh(g, mat);
-        o.castShadow = o.receiveShadow = true;
-        this.root.add(o);
-      }
-      const shared = new Map<string, THREE.BufferGeometry>();
-      for (const w of m.wheels) {
-        const key = `${w.r}-${w.w}`;
-        if (!shared.has(key)) shared.set(key, wheelGeometry(w.r, w.w, kind === 'moto'));
-        const o = new THREE.Mesh(shared.get(key)!, TRIM);
-        o.castShadow = true;
-        o.position.set(w.x, w.y, w.z);
-        o.rotation.order = 'YXZ';
-        this.root.add(o);
-        this.wheels.push({ o, r: w.r, steers: w.steers });
-      }
-    }
-    this.heads = new THREE.MeshBasicMaterial();
-    this.tails = new THREE.MeshBasicMaterial();
-    for (const [list, size, mat] of [[m.head, m.lens, this.heads], [m.tail, m.tailLens ?? m.lens, this.tails]] as const) for (const at of list) {
-      const o = new THREE.Mesh(lensGeometry(true).scale(size[0], size[1], 0.06), mat);
-      o.position.set(at.x, at.y, at.z);
-      this.root.add(o);
-    }
+    if (kind === 'car') { this.dress(style); return; }
+    this.machine = new Machine(kind === 'trishaw' ? 'trishaw' : bikeFor(id), color, id, !owned);
+    this.pool.position.z = -this.machine.plan.length / 2;
+    this.root.add(this.machine.root);
     this.lamps(0, false, false);
   }
 
@@ -133,6 +99,7 @@ export class Ride {
   respray(color: string) {
     this.color = color;
     this.paint?.color.set(color);
+    this.machine?.respray(color);
     if (!this.light) return;
     this.light.mesh.setColorAt(0, new THREE.Color(color));
     this.light.mesh.instanceColor!.needsUpdate = true;
@@ -147,7 +114,7 @@ export class Ride {
 
   /** How far off it is seen from, in metres. Close to, the full model takes the light one's place. */
   seen(from: number) {
-    if (this.kind !== 'car') return;
+    if (this.machine) { this.machine.seen(from); return; }
     this.close = from < (this.indoors ? 20 : CLOSE) + (this.close ? 4 : 0);
     if (this.close && !this.asked) {
       this.asked = true;
@@ -213,17 +180,15 @@ export class Ride {
   live(dt: number, o: { wet: number; light: number; driven: boolean; hired?: boolean }) { this.cabin?.live(dt, this.body, o); }
 
   lamps(level: number, on: boolean, braking: boolean) {
-    if (this.heads instanceof THREE.MeshStandardMaterial && this.tails instanceof THREE.MeshStandardMaterial) {
-      this.heads.emissiveIntensity = on ? 0.12 + level * 3 : 0;
-      this.tails.emissiveIntensity = braking ? 4 : on ? 0.1 + level * 1.7 : 0;
-      this.ruby.emissiveIntensity = this.tails.emissiveIntensity * 0.7;
-      if (this.light) {
-        this.light.lamp.setXY(0, this.heads.emissiveIntensity, this.tails.emissiveIntensity * 0.6);
-        this.light.lamp.needsUpdate = true;
-      }
-    } else {
-      (this.heads as THREE.MeshBasicMaterial).color.set('#fff3d2').multiplyScalar(on ? 0.8 + level * 3 : 0.7);
-      (this.tails as THREE.MeshBasicMaterial).color.set('#c81a10').multiplyScalar(braking ? 2.6 : on ? 0.45 + level * 0.8 : 0.4);
+    this.heads.emissiveIntensity = on ? 0.12 + level * 3 : 0;
+    this.tails.emissiveIntensity = braking ? 4 : on ? 0.1 + level * 1.7 : 0;
+    this.ruby.emissiveIntensity = this.tails.emissiveIntensity * 0.7;
+    // a trishaw's lamp is for show, and it has no brake light
+    if (this.kind === 'trishaw') this.machine!.lamps(0, on ? level * 0.8 : 0);
+    else this.machine?.lamps(this.heads.emissiveIntensity, this.tails.emissiveIntensity);
+    if (this.light) {
+      this.light.lamp.setXY(0, this.heads.emissiveIntensity, this.tails.emissiveIntensity * 0.6);
+      this.light.lamp.needsUpdate = true;
     }
     this.pool.visible = on && level > 0.05 && this.kind !== 'trishaw';
     if (this.pool.visible) pool!.m.opacity = level * 0.75;
@@ -238,12 +203,12 @@ export class Ride {
     const counter = b.drift > 0.05 ? Math.atan2(b.slide, Math.max(4, b.v)) * Math.min(1, b.drift * 1.6) : 0;
     this.rolled += moved;
     this.crank += moved / 0.95;
-    this.trishaw?.update(moved);
-    for (const w of this.wheels) w.o.rotation.set(-this.rolled / w.r, w.steers ? (b.steer - counter) * (this.kind === 'moto' ? 0.4 : 1) : 0, 0);
+    this.machine?.pose(this.rolled, (b.steer - counter) * (this.kind === 'moto' ? 0.4 : 0.7), this.crank, this.lean > 0.12 && Math.abs(b.v) < 0.1);
+    for (const w of this.wheels) w.o.rotation.set(-this.rolled / w.r, w.steers ? b.steer - counter : 0, 0);
   }
 
   /** Where the rider's body goes, in the vehicle's own space. */
-  readonly saddle = () => (this.kind === 'moto' ? new THREE.Vector3(0, MOTO.seat - 0.06, MOTO.seatZ + 0.02) : new THREE.Vector3(0, 0.83, 0.15));
+  readonly saddle = () => (this.kind === 'moto' ? new THREE.Vector3(0, 0.71, 0.22) : new THREE.Vector3(0, 0.83, 0.15));
   /** The driver's eyes. */
   readonly eye = () => (this.kind === 'car' ? Cabin.eye(this.style) : this.kind === 'moto' ? new THREE.Vector3(0, 1.5, 0.02) : new THREE.Vector3(0, 1.62, 0.05));
 }

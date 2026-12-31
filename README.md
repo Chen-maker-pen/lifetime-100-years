@@ -421,9 +421,12 @@ choice of eight colours. A bought car waits on the forecourt and stays the playe
 - `rearview.ts` draws what is behind for the car's three mirrors, only in the
   driver's-seat view, every other frame, and only what has the `BEHIND` layer
   (`src/city/detail.ts`).
-- `models.ts` builds the vehicles and `fleet.ts` draws all the traffic instanced:
-  two draw calls per kind of vehicle, however many there are.
-  `tools/vehicles.html` (on the dev server) shows the models up close.
+- `machine.ts` is the two motorbikes, the trishaw and the truck, shaped by
+  `tools/cars/bikes.py` (which also writes `built.json`), and `fleet.ts` draws all
+  the traffic instanced: one draw call per kind of vehicle, however many there are.
+  The rows of motorbikes at the kerb (`src/city/`) are the same two models, with a
+  lighter `row-*.glb` further off. `tools/shapes.html` (on the dev server) shows the
+  models up close.
 - Other code uses `chapter.drive`: `give({ id, kind, at })` hands the player a
   vehicle of their own (kept in the browser), `state` is what they are driving,
   `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
