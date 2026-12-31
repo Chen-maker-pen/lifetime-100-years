@@ -7,6 +7,7 @@ import { BOARDS, BOXES, boxSignUv, createAtlas, glassFor, hasGlassFront, signUv,
 import { kept, lakeDepth } from '../mandalay/places';
 import { buildHouse, type HouseStyle, type Lot, type SheetKind } from './house';
 import { at, frame, rgb, rng, Scatter, shade, Sheets, WHITE } from './mesh';
+import { LIGHT, loadLight } from '../drive/cars';
 import { buildModels, REACH, type PropKind } from './props';
 
 // Mandalay's streets: rows of shophouses, pavements with everything that
@@ -675,6 +676,10 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions, plan: CityPlan)
   for (const m of pools) m.receiveShadow = m.visible = false;
   const props = std({ roughness: 0.42, metalness: 0.08 });
   scatter.build(root, buildModels(), props, (k) => REACH[k as PropKind]);
+  // the motorbikes at the kerb are the same two that ride past
+  for (const [kind, model] of [['motorbike', 'moto'], ['scooter', 'scooter']] as const) Promise.all([loadLight(model), loadLight(model, 'row')]).then(([near, far]) => {
+    if (near && far) scatter.remodel(kind, near, far, LIGHT, 10);
+  });
   {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));

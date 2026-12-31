@@ -2043,6 +2043,7 @@ export function createChapter(env: ChapterEnv) {
   }
 
   function updateTrishaw(dt: number) {
+    for (const r of rickshaws) r.t.seen(Math.hypot(r.t.root.position.x - p.x, r.t.root.position.z - p.z));
     if (!hired) return;
     const t = hired.t;
     if (tState.path && phase === 'trishawRide') {

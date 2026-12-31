@@ -148,7 +148,8 @@ export class Sheets<K extends string> {
 /** Many copies of small things, kept by town square so distant ones can be switched off. */
 export class Scatter {
   private lists = new Map<string, { kind: string; x: number; z: number; m: THREE.Matrix4[]; c: THREE.Color[] }>();
-  private groups: { mesh: THREE.InstancedMesh; x: number; z: number; reach: number }[] = [];
+  private groups: { kind: string; mesh: THREE.InstancedMesh; x: number; z: number; reach: number }[] = [];
+  private better = new Map<string, { near: THREE.BufferGeometry; far: THREE.BufferGeometry; within: number }>();
   private static q = new THREE.Quaternion();
   private static up = new THREE.Vector3(0, 1, 0);
 
@@ -175,13 +176,24 @@ export class Scatter {
       mesh.name = `city-${e.kind}`;
       mesh.computeBoundingSphere();
       parent.add(mesh);
-      this.groups.push({ mesh, x: e.x, z: e.z, reach: reach(e.kind) + this.cell * 0.7 });
+      this.groups.push({ kind: e.kind, mesh, x: e.x, z: e.z, reach: reach(e.kind) + this.cell * 0.7 });
     }
     this.lists.clear();
   }
 
+  /** Gives one kind another model once it has arrived: a good one within so many metres, a plain one beyond. */
+  remodel(kind: string, near: THREE.BufferGeometry, far: THREE.BufferGeometry, material: THREE.Material, within: number) {
+    this.better.set(kind, { near, far, within: within + this.cell * 0.7 });
+    for (const g of this.groups) if (g.kind === kind) { g.mesh.geometry = far; g.mesh.material = material; }
+  }
+
   /** Shows only what is near enough to make out. */
   show(x: number, z: number) {
-    for (const g of this.groups) g.mesh.visible = Math.hypot(g.x - x, g.z - z) < g.reach;
+    for (const g of this.groups) {
+      const d = Math.hypot(g.x - x, g.z - z);
+      g.mesh.visible = d < g.reach;
+      const b = g.mesh.visible && this.better.get(g.kind);
+      if (b) g.mesh.geometry = d < b.within ? b.near : b.far;
+    }
   }
 }

@@ -135,12 +135,15 @@ def solidify(sdf, box, step, faces):
     return m
 
 
-def finer(m, most, ends):
+def finer(m, most, ends, along=None):
     """Splits edges longer than `most`, and than `ends` on the nose and tail, so that no window or grille is lost inside one big flat triangle."""
     for _ in range(4):
         e = np.unique(np.sort(np.concatenate([m.f[:, [0, 1]], m.f[:, [1, 2]], m.f[:, [2, 0]]]), 1), axis=0)
         square = np.abs(m.n[e[:, 0], 2] + m.n[e[:, 1], 2]) / 2 > 0.75
         e = e[np.linalg.norm(m.v[e[:, 0]] - m.v[e[:, 1]], axis=1) > np.where(square, ends, most)]
+        if along is not None:  # only beside the line where along = 0
+            d = np.abs(along(*((m.v[e[:, 0]] + m.v[e[:, 1]]) / 2).T))
+            e = e[d < 0.03 + 0.5 * np.linalg.norm(m.v[e[:, 0]] - m.v[e[:, 1]], axis=1)]
         if not len(e):
             break
         mid = {(int(a), int(b)): len(m.v) + i for i, (a, b) in enumerate(e)}
@@ -266,9 +269,9 @@ def pod(at, size, round=3.0, turn=(0, 0, 0), n=(14, 10), taper=0):
     f = []
     w = n[1] + 1
     for i in range(n[0]):
-        for j in range(n[1]):
+        for j in range(n[1]):  # at its two ends the ring is a point: one triangle, not two
             a = i * w + j
-            f += [[a, a + 1, a + w + 1], [a, a + w + 1, a + w]]
+            f += ([[a, a + 1, a + w + 1]] if j < n[1] - 1 else []) + ([[a, a + w + 1, a + w]] if j else [])
     V, N = P.reshape(-1, 3) @ R.T + np.array(at), N.reshape(-1, 3) @ R.T
     m = Mesh(V, f, N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-12))
     if np.sum(m.face_normals() * m.n[m.f[:, 0]]) < 0:

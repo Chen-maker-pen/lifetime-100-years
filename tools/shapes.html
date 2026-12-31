@@ -24,7 +24,8 @@ s.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6f6e6b' }));
 ground.receiveShadow = true;
 s.add(ground);
-const shapes = await (await fetch('/src/drive/shapes.json?raw&t=' + Date.now())).text().then((t) => (t.startsWith('{') ? JSON.parse(t) : (0, eval)(t.replace('export default', '').replace(/\/\/#.*$/gm, '').trim()))).then((v) => (typeof v === 'string' ? JSON.parse(v) : v));
+const book = async (n) => { const t = await (await fetch(`/src/drive/${n}.json?raw&t=${Date.now()}`)).text(); const v = t.startsWith('{') ? JSON.parse(t) : (0, eval)(t.replace('export default', '').replace(/\/\/#.*$/gm, '').trim()); return typeof v === 'string' ? JSON.parse(v) : v; };
+const shapes = await book('shapes'), built = await book('built');
 const P = (o) => new THREE.MeshPhysicalMaterial({ vertexColors: true, ...o });
 const mats = {
   paint: P({ roughness: 0.4, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 }), gloss: P({ roughness: 0.12 }), trim: P({ roughness: 0.65 }), chrome: P({ roughness: 0.16, metalness: 1 }),
@@ -39,12 +40,14 @@ window.shoot = async (names, view = 'front', low = false, color = '#a8221c', at 
   shown.forEach((o) => s.remove(o)); shown = [];
   let x = 0, count = 0;
   for (const n of names) {
-    const g = (await load(`/models/${low ? 'low' : 'car'}-${n}.glb`)).scene;
+    const g = (await load(`/models/${low === true ? 'low' : low || 'car'}-${n}.glb`)).scene;
     const paint = mats.paint.clone(); paint.color.set(color);
-    g.traverse((o) => { if (!o.isMesh) return; const k = o.name.replace(/_\d+$/, ''); if (k.startsWith('wheel')) return; o.material = k === 'paint' ? paint : mats[k]; o.castShadow = o.receiveShadow = !o.material.transparent; count += o.geometry.index.count / 3; });
-    const d = shapes[n];
+    g.traverse((o) => { if (!o.isMesh) return; const k = o.name.replace(/_\d+$/, '').replace(/^(front|stand)-/, ''); if (k.startsWith('wheel') || k.startsWith('crank')) return; o.material = k === 'paint' ? paint : mats[k]; o.castShadow = o.receiveShadow = !o.material.transparent; count += o.geometry.index.count / 3; });
+    const d = shapes[n] ?? { axles: [] };
+    if (built[n] && !low) g.traverse((o) => { if (o.isMesh && o.name.startsWith('crank')) { o.position.set(0, ...built[n].crank); o.material = mats[o.name.replace('crank-', '').replace(/_\d+$/, '')]; } });
     const wheel = []; g.traverse((o) => { if (o.isMesh && o.name.startsWith('wheel')) wheel.push(o); });
-    for (const o of wheel) { o.removeFromParent(); o.material = mats[o.name.replace('wheel-', '').replace(/_\d+$/, '')]; for (const [i, z] of d.axles.entries()) for (const e of [-1, 1]) { const w = new THREE.Group(); const q = o.clone(); w.add(q); w.rotation.y = e < 0 ? Math.PI : 0; w.position.set(e * d.track[i], d.r, z); g.add(w); } }
+    for (const o of wheel) { o.removeFromParent(); o.material = mats[o.name.replace('wheel-', '').replace(/_\d+$/, '')]; for (const [i, z] of d.axles.entries()) for (const e of [-1, 1]) { const w = new THREE.Group(); const q = o.clone(); w.add(q); w.rotation.y = e < 0 ? Math.PI : 0; w.position.set(e * d.track[i], d.r, z); g.add(w); }
+      for (const [x, y, z, r] of built[n]?.wheels ?? []) { const q = o.clone(); q.position.set(x, y, z); q.scale.multiplyScalar(r / built[n].wheels[0][3]); g.add(q); } }
     g.position.x = x; x += 2.6;
     s.add(g); shown.push(g);
   }
