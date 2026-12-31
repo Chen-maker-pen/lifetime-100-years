@@ -68,7 +68,7 @@ function material() {
         float reach = min(${REACH.toFixed(1)}, ${FULL.toFixed(1)} / sqrt(max(kind.x, 0.0001)));
         float stay = 1.0 - smoothstep(reach * 0.72, reach * 0.98, dist);
         float dry = gDry(root.xz);
-        float tall = kind.y * mix(1.0, 0.78, dry) * stay;
+        float tall = kind.y * mix(1.0, 0.78, dry) * stay * (1.0 - 0.6 * gSeason.x) * (1.0 + 0.25 * gSeason.z);
         vec2 flatAt = position.xz * (0.35 + tall) + side * (1.0 + dist * 0.1) * step(0.01, stay);
         vec3 transformed = vec3(ca * flatAt.x - sa * flatAt.y, 0.0, sa * flatAt.x + ca * flatAt.y);
         transformed.y = position.y * tall;

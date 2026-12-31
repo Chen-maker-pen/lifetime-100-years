@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../../sky/bare';
 import { addObstacle, setObstacle } from '../physics';
 import { groundHeight, PLOT_FLOOR } from '../terrain';
 import { Avatar } from '../avatar';
@@ -189,7 +190,7 @@ export class FarmScene {
     this.pickups['pick:seedlings'] = bundles;
 
     const potMaterial = new THREE.MeshStandardMaterial({ color: '#a4583a', roughness: 0.7, side: THREE.DoubleSide });
-    const potWater = new THREE.MeshStandardMaterial({ color: '#2f4a46', roughness: 0.05, metalness: 0.1 });
+    const potWater = bareMaterial({ color: '#2f4a46', roughness: 0.05, metalness: 0.1 });
     const rope = new THREE.MeshStandardMaterial({ color: '#8a7650', roughness: 0.95 });
     const pot = potGeometry();
     const makePole = () => {
@@ -242,7 +243,7 @@ export class FarmScene {
     const headMaterial = swaying(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }), 0.7);
     const hillGeometry = clumpGeometry(7, 0.92, 0.32, '#2f5a16', '#8cc43c', 401);
     const headGeometry = panicleGeometry(402);
-    const plotWater = new THREE.MeshStandardMaterial({
+    const plotWater = bareMaterial({
       color: '#4a5a52', roughness: 0.06, transparent: true, opacity: 0.75, depthWrite: false,
       normalMap: world.waterMaterial.normalMap, normalScale: new THREE.Vector2(0.15, 0.15),
     });

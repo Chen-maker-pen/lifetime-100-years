@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import type { Avatar } from '../thazin/avatar';
 import { GREEN, PAGODA, TEA, THAZIN_HOMES, THAZIN_LANES, WELL } from '../open/thazin';
 import { label, talk, Townsfolk, type TalkLine, type Townsman } from '../open/people';
@@ -34,10 +35,10 @@ export const SADDLE = 0.8;
 
 function makeBicycle(color: string) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.4 });
-  const black = new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.8 });
-  const steel = new THREE.MeshStandardMaterial({ color: '#b9bec2', roughness: 0.35, metalness: 0.8 });
-  const cane = new THREE.MeshStandardMaterial({ color: '#b08a4e', roughness: 0.9 });
+  const paint = bareMaterial({ color, roughness: 0.4, metalness: 0.4 });
+  const black = bareMaterial({ color: '#1c1c1c', roughness: 0.8 });
+  const steel = bareMaterial({ color: '#b9bec2', roughness: 0.35, metalness: 0.8 });
+  const cane = bareMaterial({ color: '#b08a4e', roughness: 0.9 });
   const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 7), m);
     mesh.position.copy(a).lerp(b, 0.5);

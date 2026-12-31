@@ -3,6 +3,7 @@ import { ITEMS, type ItemId } from '../thazin/farm/rules';
 import type { Bag } from '../thazin/farm/state';
 import type { OwnRow } from '../shops';
 import { voices } from '../audio/voices';
+import { sky, type Season } from '../sky/state';
 
 // The HUD. The farm, the rice trip and the city share its one menu, one
 // conversation box and one row of notices. One rule all the way through: hovering shows a thing's
@@ -25,6 +26,7 @@ export function clock(minutes: number) {
   const m = Math.floor(minutes % 1440);
   return `Day ${day} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
+const SEASON: Record<Season, string> = { hot: 'နွေ', rainy: 'မိုး', snow: 'ဆောင်း' };
 export const hhmm = (minutes: number) => {
   const m = Math.floor(minutes % 1440);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -150,7 +152,7 @@ export class TripUI {
     }
     const sum = kyat(this.shownKyat);
     if (this.kyatEl.textContent !== sum) this.kyatEl.textContent = sum;
-    this.clockEl.textContent = clock(minutes);
+    this.clockEl.textContent = `${clock(minutes)} · ${SEASON[sky.season]}`;
     const text = `${years.toFixed(4)} နှစ်`;
     if (this.walletEl.textContent !== text) this.walletEl.textContent = text;
   }

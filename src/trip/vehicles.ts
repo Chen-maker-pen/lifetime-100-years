@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // The three rides of the chapter: the country bus, the river ferry and the
@@ -6,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // ground, facing -z, with named slots for seats and sacks.
 
 const mat = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  bareMaterial({ color, roughness, ...extra });
 
 function box(material: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, parent: THREE.Object3D) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -78,7 +79,7 @@ export function makeSack(label: string, n: number) {
   c.fillText(`${n === 1 ? '၁' : '၂'} / ၂`, 128, 84);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.19), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9 }));
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.19), bareMaterial({ map: tex, transparent: true, roughness: 0.9 }));
   tag.position.set(0, 0.02, 0.177);
   g.add(tag);
   const back = tag.clone();
