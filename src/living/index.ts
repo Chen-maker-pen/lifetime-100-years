@@ -31,7 +31,7 @@ export interface LivingHost {
   scene: THREE.Scene;
   camera: THREE.Camera;
   ground: Ground;
-  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null; puppet: (t: Townsman) => boolean; onHurt: (t: Townsman) => void };
+  folk: { all: Townsman[]; talking: Townsman | null; absent: (r: Townsman['r']) => boolean; summon: (r: Townsman['r']) => (P2 & { heading: number }) | null; puppet: (t: Townsman) => boolean; regard: (r: Townsman['r']) => number; onHurt: (t: Townsman) => void };
   p: { x: number; y: number; z: number; heading?: number };
   /** Free to take work and stories (not in the middle of the rice trip). */
   free(): boolean;
@@ -148,7 +148,7 @@ export function createLiving(host: LivingHost) {
     if (why === 'hurt') goodwill(-2);
     if (barkRest > 0) return;
     barkRest = 1.2;
-    bubbles.say(over(who), any(BARKS[why]), undefined, `${who.body}#${who.id}`);
+    bubbles.say(over(who), any(BARKS[why]), undefined, who.who ?? `${who.body}#${who.id}`);
   };
 
   // -----------------------------------------------------------------------
@@ -222,6 +222,7 @@ export function createLiving(host: LivingHost) {
     shout: (at, text, who) => bubbles.say(at, text, undefined, who),
   });
   people.add(doing.stills);
+  folk.regard = (r) => (s.goodwill <= -8 ? -1 : s.goodwill >= 8 || s.met[r.id] ? 1 : 0);
   folk.onHurt = (t) => { goodwill(-2); bubbles.say(() => ({ x: t.x, y: t.y + 1.85, z: t.z }), any(BARKS.hurt), undefined, t.r.name[0]); };
   const shops = createShops({
     scene, p, me: host.me, ctx, shops: host.shops, free: host.free, minutes: host.minutes, walkTo: host.walkTo, clear, surface: ground.surface, chime: host.chime, radio: host.radio,
@@ -231,6 +232,7 @@ export function createLiving(host: LivingHost) {
   people.add((host.seats ?? []).map((s, i): Still => ({ x: s.x, z: s.z, heading: s.heading, sit: true, where: 'town', level: between(5.5 + (i * 5) % 9, 18 + (i % 4)) })));
   // a trader behind every stall at the landmarks
   people.add(STALLS.map((s, i): Still => ({ x: s.x + Math.sin(s.heading) * 0.35, z: s.z + Math.cos(s.heading) * 0.35, heading: s.heading, where: 'trader', level: between(5.5 + (i % 3) * 0.5, 20 + (i % 3) * 0.5) })));
+  for (const q of shops.shops) people.name(q.stand, q.keeper.name[0], q.keeper.body);
 
   // -----------------------------------------------------------------------
   // The house for sale: a quiet one at the far end of Zee Kone's lane
@@ -371,7 +373,7 @@ export function createLiving(host: LivingHost) {
   function passerTalk(w: Passer) {
     people.talking = w;
     const who = ({ market: 'ဈေးဝယ် · A shopper', trader: 'ဈေးသည် · A trader', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver', keeper: 'ဆိုင်ရှင် · A shopkeeper' } as const)[w.where];
-    const voice = `${w.body}#${w.id}`;
+    const voice = w.who ?? `${w.body}#${w.id}`;
     const [my, en] = s.goodwill <= -8 ? ['…', '(They look away.)'] : PASSING[w.where][w.id % PASSING[w.where].length];
     const bye: TalkChoice = { my: 'ကောင်းပါပြီ။', en: 'Goodbye.', pick: () => { people.talking = null; return null; } };
     const jar: TalkChoice[] = s.missions.jam?.step === 'sell' && s.flags.jars > 0 && (w.where === 'town' || w.where === 'market') && !asked.has(w.id) ? [{

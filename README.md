@@ -532,8 +532,12 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
 #### Voices
 
 People say their lines aloud in Burmese. `src/audio/voices.ts` plays recordings
-from `public/voices`, one per sentence, in the voice `src/audio/speech.ts` gives
-each person: a man's or a woman's, faster or slower by who they are.
+from `public/voices`, one per sentence: a man's and a woman's. Nobody is heard
+in either as it is. `src/audio/speech.ts` gives each person a throat of their
+own (height, size, pace, lilt, breath, age, edge) by name and age, the main
+characters by hand in `KNOWN`, and `timbre.ts` reshapes the recording to it in a
+worker while it loads. A new character needs no new files for this, only a name
+starting with ဦး, ဒေါ်, ကို, မောင် or မ, or a line in `KNOWN`.
 
 ```ts
 voices.say('ဦးဘလှ · U Ba Hla', '“…”');             // a conversation; dialogs and subtitles do this themselves
@@ -550,6 +554,16 @@ voices.call('auntie#12', '…', () => ({ x, y, z })); // a word in passing (the 
   Nilar, reached through the unofficial `edge-tts`. **Check their licence before a
   commercial release.** A person's recording can replace any of them: save it
   under the same file name, which `tools/voices/lines.json` lists with its text.
+- Bodies speak too. `src/audio/acting.ts` picks a gesture for every sentence from
+  its words (thanks, a question, a refusal, a direction, a price) and tells the
+  body when the mouth is open; with voices off people still mime. Give an
+  `Avatar` its owner's Burmese name (`avatar.who = 'မဝေဝေ'`) and it talks with
+  its mouth and hands, looks at the player when close, and turns to whoever
+  speaks nearby. `avatar.react('wave')` makes one gesture; `lounging` frees the
+  hands of someone seated. The shapes are in `src/thazin/gestures.ts`;
+  `tools/gestures.html` shows them all on the dev server. Residents greet,
+  start and wave goodbye in `src/open/people.ts`, passers-by in
+  `src/living/streets.ts`.
 - The **Voices** button at the foot of the page turns them off and on.
 
 #### Sky, weather and ground

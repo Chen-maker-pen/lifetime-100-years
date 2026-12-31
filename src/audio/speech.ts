@@ -3,19 +3,58 @@
 // Pure text, no browser: the game (voices.ts) and the recording tool
 // (tools/voices) both read this file, so they always agree.
 
-/** The two recorded voices. Everyone is one of them, a little slower and deeper or quicker and lighter. */
-export type Sex = 'm' | 'f';
-export interface Cast { sex: Sex; rate: number; }
+import { PLAIN, type Timbre } from './timbre';
+import type { Sentence } from './acting';
 
-/** People known by what they do rather than by a name. */
-const ROLES: [start: string, sex: Sex, rate: number][] = [
-  ['ဆရာတော်', 'm', 0.86], ['စုန်းမကြီး', 'f', 0.8], ['မြမှိုင်း', 'f', 0.9], ['အဘွား', 'f', 0.85],
-  ['ကိုယ်တိုင်', 'm', 1.05], ['ကားဆရာ', 'm', 0.95], ['လှေဆရာ', 'm', 0.92], ['ဆိုက်ကားဆရာ', 'm', 1.02], ['ခရီးသည်', 'm', 1],
-  ['ဆန်ကုန်သည်', 'm', 0.96], ['ပျဉ်ဆိုင်', 'm', 0.98], ['သစ်ဆိုင်', 'm', 0.94], ['အိမ်နီးချင်း', 'm', 0.93],
-  ['ဘိုဘို', 'm', 1.08], ['ချောစု', 'f', 1.04], ['ဖိုးလုံး', 'm', 0.98], ['သီဟ', 'm', 1.02], ['ရဲကြီး', 'm', 0.92],
-  ['ရွာသူရွာသားများ', 'm', 0.95], ['ရွာသား', 'm', 1], ['လူငယ်', 'm', 1.08],
+/** The two recorded voices. Everyone starts from one of them and has a throat of their own (timbre.ts). */
+export type Sex = 'm' | 'f';
+export type Age = 'young' | 'grown' | 'old';
+export interface Cast { sex: Sex; timbre: Timbre; seed: number; }
+
+type Tuned = Partial<Timbre>;
+/** The people met most, and those known by what they do rather than by a name: tuned one by one. */
+const KNOWN: [start: string, sex: Sex, age: Age, own?: Tuned][] = [
+  ['ဆရာတော်', 'm', 'old', { pitch: 0.78, throat: 0.88, pace: 0.84, lilt: 0.7, breath: 0.15, age: 0.45, edge: -0.4 }],
+  ['စုန်းမကြီး', 'f', 'old', { pitch: 0.74, throat: 0.98, pace: 0.8, lilt: 1.5, breath: 0.45, age: 1, edge: 0.8 }],
+  ['မြမှိုင်း', 'f', 'grown', { pitch: 0.9, throat: 0.95, pace: 0.86, lilt: 0.8, breath: 0.6, edge: -0.6 }],
+  ['အဘွား', 'f', 'old', { pitch: 0.86, throat: 0.96, pace: 0.82, lilt: 1.1, breath: 0.3, age: 0.9 }],
+  ['ကိုယ်တိုင်', 'm', 'grown', { pitch: 1.08, throat: 1.02, pace: 1.04, lilt: 1.1 }],
+  ['ကားဆရာ', 'm', 'grown', { pitch: 0.86, throat: 0.93, pace: 1.02, lilt: 0.85, edge: 0.6 }],
+  ['လှေဆရာ', 'm', 'old', { pitch: 0.94, throat: 0.9, pace: 0.9, lilt: 1.2, age: 0.35, edge: 0.2 }],
+  ['ဆိုက်ကားဆရာ', 'm', 'grown', { pitch: 1.16, throat: 0.98, pace: 1.1, lilt: 1.3, edge: 0.4 }],
+  ['ခရီးသည်', 'm', 'old'], ['ဆန်ကုန်သည်', 'm', 'grown', { pitch: 0.98, throat: 0.83, pace: 1.1, lilt: 1.35, edge: 0.3 }],
+  ['ပျဉ်ဆိုင်', 'm', 'grown'], ['သစ်ဆိုင်', 'm', 'old'], ['အိမ်နီးချင်း', 'm', 'old'],
+  ['ဘိုဘို', 'm', 'young', { pitch: 1.24, throat: 1.05, pace: 1.13, lilt: 1.5, edge: 0.5 }],
+  ['ချောစု', 'f', 'young', { pitch: 0.96, throat: 1.03, pace: 1.08, lilt: 0.8, edge: 0.5 }],
+  ['ဖိုးလုံး', 'm', 'grown', { pitch: 0.92, throat: 0.84, pace: 0.92, lilt: 1.35, breath: 0.2, edge: -0.4 }],
+  ['သီဟ', 'm', 'grown', { pitch: 1.03, throat: 0.97, pace: 0.94, lilt: 0.7, breath: 0.2, edge: -0.1 }],
+  ['ရဲကြီး', 'm', 'grown', { pitch: 0.76, throat: 0.83, pace: 1, lilt: 0.75, edge: 0.3 }],
+  ['ဦးစိန်ဝင်း', 'm', 'old', { pitch: 0.88, throat: 0.95, pace: 0.86, lilt: 0.85, breath: 0.25, age: 0.6 }],
+  ['ဦးထွန်း', 'm', 'old', { pitch: 0.82, throat: 0.87, pace: 0.95, lilt: 1.1, age: 0.3, edge: 0.2 }],
+  ['ဦးဘလှ', 'm', 'old', { pitch: 1.02, throat: 0.98, pace: 0.86, lilt: 1.25, breath: 0.2, age: 0.75 }],
+  ['ဒေါ်မြင့်', 'f', 'old', { pitch: 0.88, throat: 0.91, pace: 1.02, lilt: 1.35, age: 0.25, edge: 0.3 }],
+  ['ဒေါ်စိန်မြ', 'f', 'old', { pitch: 1.04, throat: 0.93, pace: 1.1, lilt: 1.6, edge: 0.8 }],
+  ['ကိုကြီးမောင်', 'm', 'grown', { pitch: 0.84, throat: 0.84, pace: 0.88, lilt: 1.1, breath: 0.15, edge: -0.5 }],
+  ['ကိုဖိုးထောင်', 'm', 'grown', { pitch: 1.14, throat: 0.95, pace: 1.08, lilt: 1.55, edge: 0.6 }],
+  ['ဦးသာဒင်', 'm', 'old', { pitch: 0.8, throat: 0.93, pace: 0.82, lilt: 0.7, age: 0.55, breath: 0.1 }],
+  ['ကိုထက်', 'm', 'grown', { pitch: 0.82, throat: 0.92, pace: 1.04, lilt: 0.8, breath: 0.2, edge: 0.4 }], ['မောင်ဖြိုး', 'm', 'young', { pitch: 1.29, throat: 1.1, pace: 1.06, lilt: 1.4 }],
+  ['ရွာသူရွာသားများ', 'm', 'grown'], ['ရွာသား', 'm', 'grown'], ['လူငယ်', 'm', 'young'],
 ];
-const BODIES: Record<string, [Sex, number]> = { man: ['m', 1.03], farmer: ['m', 0.95], woman: ['f', 1.03], auntie: ['f', 0.92] };
+const BODIES: Record<string, [Sex, Age]> = { man: ['m', 'grown'], farmer: ['m', 'old'], woman: ['f', 'young'], auntie: ['f', 'old'] };
+
+/** Between which two values each age's voice lies. */
+const SPREAD: Record<Sex, Record<Age, Record<'pitch' | 'throat' | 'pace' | 'age', [number, number]>>> = {
+  m: {
+    young: { pitch: [1.06, 1.3], throat: [0.98, 1.12], pace: [1, 1.14], age: [0, 0] },
+    grown: { pitch: [0.8, 1.2], throat: [0.85, 1.07], pace: [0.93, 1.1], age: [0, 0.12] },
+    old: { pitch: [0.76, 1.06], throat: [0.86, 1.01], pace: [0.83, 0.97], age: [0.2, 0.85] },
+  },
+  f: {
+    young: { pitch: [0.94, 1.26], throat: [0.98, 1.13], pace: [0.98, 1.14], age: [0, 0] },
+    grown: { pitch: [0.86, 1.14], throat: [0.92, 1.08], pace: [0.93, 1.08], age: [0, 0.12] },
+    old: { pitch: [0.76, 1.04], throat: [0.87, 1.0], pace: [0.84, 1.0], age: [0.15, 0.8] },
+  },
+};
 
 const hash = (s: string) => {
   let a = 0xdeadbeef;
@@ -37,17 +76,28 @@ const hash = (s: string) => {
  */
 export function castOf(who: string): Cast | null {
   const [body, n] = who.split('#');
-  if (n !== undefined && BODIES[body]) return { sex: BODIES[body][0], rate: BODIES[body][1] + (hash(who) % 9 - 4) / 100 };
+  if (n !== undefined && BODIES[body]) return someone(who, ...BODIES[body]);
   const name = who.split(' · ')[0].trim();
-  const role = ROLES.find(([start]) => name.startsWith(start));
-  if (role) return { sex: role[1], rate: role[2] };
-  const own = (hash(name) % 7 - 3) / 100;
-  if (/^ဦး/.test(name)) return { sex: 'm', rate: 0.93 + own };
-  if (/^(ကို|မောင်)/.test(name)) return { sex: 'm', rate: 1.03 + own };
-  if (/^ဒေါ်/.test(name)) return { sex: 'f', rate: 0.93 + own };
+  const known = KNOWN.find(([start]) => name.startsWith(start));
+  if (known) return someone(name, known[1], known[2], known[3]);
+  if (/^ဦး/.test(name)) return someone(name, 'm', 'old');
+  if (/^မောင်/.test(name)) return someone(name, 'm', 'young');
+  if (/^ကို/.test(name)) return someone(name, 'm', 'grown');
+  if (/^ဒေါ်/.test(name)) return someone(name, 'f', 'old');
   // "မ" before a name, not a word that only begins with the letter
-  if (/^မ[က-အဥဧ]/.test(name) && !/^မ[က-အ][်္]/.test(name)) return { sex: 'f', rate: 1.03 + own };
+  if (/^မ[က-အဥဧ]/.test(name) && !/^မ[က-အ][်္]/.test(name)) return someone(name, 'f', 'young');
   return null;
+}
+
+/** A throat drawn from the name, within what the age allows. */
+function someone(name: string, sex: Sex, age: Age, own?: Tuned): Cast {
+  const seed = hash(name) % 2147483647;
+  if (own) return { sex, timbre: { ...PLAIN, ...own }, seed };
+  const r = (k: number) => (hash(`${name}/${k}`) % 1000) / 999;
+  const in2 = ([a, b]: [number, number], k: number) => a + (b - a) * r(k);
+  const s = SPREAD[sex][age];
+  // half of the people have some air in the voice, half a sharper or duller one
+  return { sex, seed, timbre: { pitch: in2(s.pitch, 1), throat: in2(s.throat, 2), pace: in2(s.pace, 3), lilt: in2([0.75, 1.45], 4), breath: Math.max(0, r(5) - 0.5) * 0.7, age: in2(s.age, 6), edge: r(7) * 1.4 - 0.6 } };
 }
 
 const LETTER = /[က-ဪဿ]/;
@@ -59,7 +109,8 @@ const tidy = (s: string) => s.replace(/[“”‘’"·×+=≈—–/]/g, ' ').r
  * only what stands inside them is speech; the rest tells what is seen, as do
  * brackets. The player's own name has no recording and is passed over.
  */
-export function spoken(my: string, player = ''): string[] {
+export const spoken = (my: string, player = '') => sentences(my, player).map((s) => s.say);
+export function sentences(my: string, player = ''): Sentence[] {
   let text = my;
   if (player) {
     const at = player.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -75,7 +126,14 @@ export function spoken(my: string, player = ''): string[] {
     }
     text = said;
   }
-  return text.replace(/\([^)]*\)/g, ' ').split(/[။?!\n]+/).map(tidy).filter((s) => LETTER.test(s));
+  const bits = text.replace(/\([^)]*\)/g, ' ').split(/([။?!\n]+)/);
+  const out: Sentence[] = [];
+  for (let i = 0; i < bits.length; i += 2) {
+    const say = tidy(bits[i]);
+    const end = bits[i + 1] ?? '';
+    if (LETTER.test(say)) out.push({ say, mark: end.includes('?') ? '?' : end.includes('!') ? '!' : '' });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

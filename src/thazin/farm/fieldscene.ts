@@ -180,6 +180,7 @@ export class ChapterScene {
 
     // U Ba Hla, older, by his gate; a neighbour who comes to look at the field
     this.bahla = new Avatar(LOOKS.elder);
+    this.bahla.who = 'ဦးဘလှ';
     this.neighbour = new Avatar({ outfit: 'longyi', shirt: '#b5654a', longyi: '#2f4a3a' });
     for (const a of [this.bahla, this.neighbour]) {
       a.update(0.1, 0, 0, false);
