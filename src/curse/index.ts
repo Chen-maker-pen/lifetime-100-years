@@ -20,7 +20,7 @@ import { createFort } from './fort';
 import { createSiege } from './siege';
 import {
   all, ARMED, BAMBOO, Breath, chapterOf, count, DAWN, DOLLS, DUSK, fall, FALLS, FIGHT, fresh, GRACE, haunting, have, isNight, JARS, kit, LAMPS, Struggle, TODDY_MOST, TOOLS, until, upgrade,
-  type CurseState, type Ending, type Find, type Item, type Step, BIND, BLADE, COST, CUT, MATES, SIEGE, SITES,
+  type CurseState, type Ending, type Find, type Item, type Step, BIND, BLADE, grade, press, COST, CUT, MATES, SIEGE, SITES,
 } from './rules';
 import { createScene, GREEN, WAKE, WELL_AT } from './scene';
 import {
@@ -97,6 +97,10 @@ export function createCurse(host: MoodHost): MoodRun {
   let light = GRACE.most as number;
   /** The breastplate has not been struck yet tonight. */
   let guarded = true;
+  /** How tonight is going, which decides how hard the next one presses. */
+  const tonight = { felled: 0, struck: 0, grabs: 0, low: -1, eased: false };
+  /** Too much for the player: they press less from here on. Once a night. */
+  function easier() { if (!tonight.eased) press(s, -1); tonight.eased = true; }
   /** The lamps at the pagoda have been put out tonight. */
   let broken = false;
   /** The morning of the last siege, so there is one a night. */
@@ -223,7 +227,8 @@ export function createCurse(host: MoodHost): MoodRun {
       const d = far(z.t) || 1;
       const x = (p.x - z.t.x) / d, y = (p.z - z.t.z) / d;
       const winded = breath.v <= 0.02;
-      breath.v = Math.max(0, breath.v - FIGHT.claw);
+      breath.v = Math.max(0, breath.v - grade(s).claw);
+      tonight.struck++;
       fighter.hurt(x, y, z.kind === 'heavy' ? 3.4 : 2.2);
       fx.jar(z.kind === 'heavy' ? 0.75 : 0.5, x, y);
       fx.strike(p.x - x * 0.2, p.y + 1.3, p.z - y * 0.2, { x, z: y, power: 1.6, y: 1.3 }, false);
@@ -252,7 +257,8 @@ export function createCurse(host: MoodHost): MoodRun {
       }
       held = z;
       host.dismount();
-      struggle = new Struggle(chapterOf(s.step));
+      struggle = new Struggle(chapterOf(s.step), grade(s).drain);
+      tonight.grabs++;
       audio.play('curse.shriek', null);
     },
   });
@@ -260,7 +266,7 @@ export function createCurse(host: MoodHost): MoodRun {
   /** Seconds before the curse can burn again. */
   let scorched = 0;
   const duel = createDuel({
-    host, pack, place, voice,
+    host, pack, place, voice, grade: () => grade(s),
     crowd: () => host.folk.all.filter((t) => t.village === 'thazin' && healed.has(t.r.id)).filter((t) => !band.along.includes(t)).slice(0, 13),
     // held fast there is no way out of the circle, so that one is forgiven
     clear: () => fighter.clear || !!struggle || scorched > 0,
@@ -317,6 +323,7 @@ export function createCurse(host: MoodHost): MoodRun {
       broken = true;
       place.snuff(true);
       s.lostNights++;
+      easier();
       keep();
       audio.play('curse.laugh', null);
       fx.jar(0.8);
@@ -326,6 +333,7 @@ export function createCurse(host: MoodHost): MoodRun {
   });
   /** The night was held: what is left behind, and one of them awake. */
   function held_() {
+    tonight.low = siege.low;
     s.heldNights++;
     s.stock.iron += SIEGE.spoils.iron;
     s.stock.bamboo += SIEGE.spoils.bamboo;
@@ -408,6 +416,7 @@ export function createCurse(host: MoodHost): MoodRun {
     const felled = pack.strike(z, l.dmg * kit(s).force + extra, b);
     impact(x, w, y, b, felled || l.move === 'sweep');
     if (!felled) return;
+    tonight.felled++;
     counter = 0;
     if (l.move !== 'kick' && bless(z, b)) return;
     const elder = z.t.r.id === 'phoe' && s.step === 'rescue' && !s.items.beads;
@@ -514,6 +523,7 @@ export function createCurse(host: MoodHost): MoodRun {
     out = true;
     audio.play('curse.laugh', null);
     const over = fall(s);
+    easier();
     keep();
     host.persist();
     host.behindFade(() => {
@@ -797,6 +807,10 @@ export function createCurse(host: MoodHost): MoodRun {
 
   function dawn() {
     s.nights++;
+    // a night that cost nothing: the next presses harder
+    const { felled, struck, grabs, low, eased } = tonight;
+    if (!eased && !grabs && (low >= 0 ? low > 0.65 && struck < 4 : felled >= 8 && struck < 3)) press(s, 1);
+    Object.assign(tonight, { felled: 0, struck: 0, grabs: 0, low: -1, eased: false });
     guarded = true;
     broken = leeched = false;
     place.snuff(false);

@@ -53,6 +53,8 @@ export interface CurseState {
   blade: number;
   /** The companions stay at the pagoda instead of coming along. */
   stay: boolean;
+  /** How hard they press, -2 to 2: it follows how the player's nights go (GRADES). */
+  ease: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -91,11 +93,11 @@ export const OMENS: Omen[] = [
 export const omenOf = (s: CurseState) => OMENS[s.heldNights < OMENS.length ? s.heldNights : 1 + (s.heldNights - 1) % (OMENS.length - 1)];
 export const SIEGE = {
   /** In a wave on the first night, and at most. */
-  size: 3, most: 8,
+  size: 3, most: 9,
   /** Seconds between waves. */
   rest: 9,
-  /** Light the lamps lose to one blow, of 100, and win back each second between waves. */
-  smite: 3, mend: 2.2,
+  /** Light the lamps win back each second between waves, of 100. */
+  mend: 2.2,
   /** Strength a fence loses to one blow: bamboo, and bound with iron. The heavy ones do twice as much. */
   batter: [0, 0.085, 0.045],
   /** Iron and bamboo left behind when the night is held. */
@@ -114,7 +116,7 @@ export const ALONG = 2;
 export const fresh = (): CurseState => ({
   version: 2, step: 'wake', falls: 0, nights: 0, lamps: 0, dolls: 0, bamboo: 0, jars: 0, finds: {}, items: {}, healed: [],
   follow: '', torch: false, toddy: 1, truth: false, end: null,
-  stock: { bamboo: 6, iron: 0 }, fort: SITES.map(() => 0), sound: SITES.map(() => 1), cuts: 0, heldNights: 0, lostNights: 0, blade: 0, stay: false,
+  stock: { bamboo: 6, iron: 0 }, fort: SITES.map(() => 0), sound: SITES.map(() => 1), cuts: 0, heldNights: 0, lostNights: 0, blade: 0, stay: false, ease: 0,
 });
 
 /** A game begun before the story had chapters goes on from the nearest place in it. */
@@ -165,6 +167,28 @@ export function fall(s: CurseState) { s.falls = Math.min(FALLS, s.falls + 1); re
 // ---------------------------------------------------------------------------
 // The night
 
+/** One step of difficulty. */
+export interface Grade {
+  /** Chance that one already swinging comes on through a light blow. */ grit: number;
+  /** Seconds of rest between its attacks, against 1. */ rest: number;
+  /** Seconds before one that was staggered attacks again. */ daze: number;
+  /** Breath knocked out by a swipe. */ claw: number;
+  /** The warning before an attack, and how fast strength runs out when held, against 1. */ warn: number; drain: number;
+  /** More, or fewer, in a wave; light the lamps lose to one blow. */ wave: number; smite: number;
+  /** Curses the player can take in the duel, seconds between them and before each falls, against 1. */ bear: number; cast: number; fuse: number;
+  /** Hits the village takes away after each round, and seconds she aims ahead of someone running. */ heal: number; lead: number;
+}
+const GRADES: Grade[] = [
+  { grit: 0, rest: 1.6, daze: 0.7, claw: 0.22, warn: 1.3, drain: 0.7, wave: -1, smite: 1.3, bear: 7, cast: 1.5, fuse: 1.4, heal: 4, lead: 0 },
+  { grit: 0.2, rest: 1.3, daze: 0.45, claw: 0.27, warn: 1.15, drain: 0.85, wave: 0, smite: 1.7, bear: 6, cast: 1.25, fuse: 1.2, heal: 3, lead: 0.2 },
+  { grit: 0.45, rest: 1, daze: 0.25, claw: 0.32, warn: 1, drain: 1, wave: 0, smite: 2.2, bear: 5, cast: 1.15, fuse: 1.1, heal: 2, lead: 0.4 },
+  { grit: 0.7, rest: 0.8, daze: 0.1, claw: 0.36, warn: 0.9, drain: 1.08, wave: 1, smite: 2.6, bear: 4, cast: 1, fuse: 1, heal: 1, lead: 0.5 },
+  { grit: 0.9, rest: 0.6, daze: 0, claw: 0.4, warn: 0.82, drain: 1.15, wave: 2, smite: 3.6, bear: 4, cast: 0.85, fuse: 0.92, heal: 1, lead: 0.5 },
+];
+export const grade = (s: CurseState) => GRADES[s.ease + 2];
+/** One step harder or easier. */
+export function press(s: CurseState, by: number) { s.ease = Math.max(-2, Math.min(2, s.ease + by)); }
+
 /** How the turned move and notice: worse from chapter to chapter, not from night to night. The player walks at 2 and jogs at 3.8 m/s. */
 export function menace(s: CurseState) {
   const bold = Math.max(0, chapterOf(s.step) - 1);
@@ -204,8 +228,6 @@ export const GRACE = { most: 3, wait: 8 };
 export const FIGHT = {
   /** Reach and half angle of the stick. */
   reach: 2.2,
-  /** Breath knocked out by a swipe. */
-  claw: 0.34,
   /** Seconds one stays down. The elder lies long enough to be listened to. */
   down: 5, downElder: 10,
   /** Close enough to lunge, the warning before it, and how near its hands must land. */
@@ -235,13 +257,13 @@ export class Breath {
 export class Struggle {
   v = 0.45;
   private t = 0;
-  constructor(private bold: number) {}
+  constructor(private bold: number, private drain = 1) {}
   press() { this.v = Math.min(1, this.v + 0.085); }
   /** 'free', 'lost', or null while it goes on. */
   update(dt: number): 'free' | 'lost' | null {
     if (this.v >= 1) return 'free';
     this.t += dt;
-    this.v -= dt * (0.17 + this.bold * 0.012 + this.t * 0.02);
+    this.v -= dt * this.drain * (0.17 + this.bold * 0.012 + this.t * 0.02);
     return this.v <= 0 ? 'lost' : null;
   }
 }

@@ -4,6 +4,7 @@ import type { MoodHost } from '../mood/types';
 import type { Townsman } from '../open/people';
 import type { P2 } from '../trip/layout';
 import { at as frame, ease, Jolt, pose, Puppet, STAND, type Blow, type Key } from './body';
+import type { Grade } from './rules';
 import type { CurseScene } from './scene';
 import { DUEL } from './story';
 import type { Pack } from './turned';
@@ -19,8 +20,6 @@ const OPEN = 11;
 /** Radius of a falling curse, and seconds from the mark to the blow. */
 const BLAST = 1.7;
 const FUSE = 1.25;
-/** Hits the player can take in one night. */
-const BEAR = 4;
 
 // How she stands: floating with her arms spread, gathering and throwing, and bent over once she is spent.
 const FLOAT = pose(STAND, { lean: 0.12, r: [0.46, 1.02, -0.3], rd: [0.5, 0.2, -1], l: [-0.46, 1.02, -0.3], ld: [-0.5, 0.2, -1], fl: [-0.08, -0.06, 0.1], fr: [0.1, -0.1, 0.2], look: [-0.15, 0] });
@@ -43,6 +42,7 @@ export interface DuelHost {
   /** Struck by the curse; true when it was once too often. */
   onBurn(last: boolean): void;
   onWon(): void;
+  grade(): Grade;
 }
 
 export function createDuel(o: DuelHost) {
@@ -55,6 +55,9 @@ export function createDuel(o: DuelHost) {
   let t = 0;
   let blows = 0;
   let burns = 0;
+  /** Hits the player can take tonight, and seconds from a mark to its blow. */
+  let bear = 4;
+  let fuse = FUSE;
   let cast = 3;
   const at = { x: hut.x, z: hut.z };
   let up = 1.5;
@@ -132,8 +135,8 @@ export function createDuel(o: DuelHost) {
     at,
     gather, scatter,
     /** What the bar over the fight shows, 0 to 1, and what to do. */
-    get state() { return { round, rounds: ROUNDS, left: 1 - (round + blows / BLOWS) / ROUNDS, burns, bear: BEAR }; },
-    start() { on = true; round = blows = burns = 0; cast = 5; at.x = hut.x; at.z = hut.z; take(); },
+    get state() { return { round, rounds: ROUNDS, left: 1 - (round + blows / BLOWS) / ROUNDS, burns, bear }; },
+    start() { on = true; blows = burns = 0; bear = o.grade().bear; fuse = FUSE * o.grade().fuse; cast = 5; at.x = hut.x; at.z = hut.z; take(); },
     stop() { on = false; scatter(); },
     /** The player's blow lands on her. */
     strike(b?: Blow) {
@@ -151,9 +154,9 @@ export function createDuel(o: DuelHost) {
       if (blows < BLOWS) return true;
       blows = 0;
       round++;
-      burns = Math.max(0, burns - 1); // the village's torches take some of it away
+      burns = Math.max(0, burns - o.grade().heal); // the village's torches take some of it away
       audio.play('curse.shriek', null);
-      if (round >= ROUNDS) { on = false; for (const q of bolts) q.g.visible = q.ball.visible = false; o.onWon(); return true; }
+      if (round >= ROUNDS) { on = false; round = 0; for (const q of bolts) q.g.visible = q.ball.visible = false; o.onWon(); return true; }
       o.voice([DUEL[round - 1]]);
       take();
       return true;
@@ -190,14 +193,14 @@ export function createDuel(o: DuelHost) {
         at.z += (hut.z + Math.sin(a) * 3 - at.z) * Math.min(1, dt);
         if (t > 2 && !pack.list.length) { mode = 'open'; t = 0; host.toast(['အခုပဲ! သူမကို ရိုက်ပါ', 'Now! Strike her'], true); place.burst(at, 7, '#ffd45e'); }
         if ((cast -= dt) <= 0) {
-          cast = 3.4 - round * 0.6;
+          cast = (3.4 - round * 0.6) * o.grade().cast;
           sinceThrow = 0;
           audio.play('curse.whoosh', { x: at.x, y: p.y + 1.5, z: at.z }, { rate: 0.55 });
           const b = bolts.find((q) => !q.g.visible);
           if (b) {
-            b.t = FUSE;
+            b.t = fuse;
             // a little ahead of someone running in a straight line
-            const x = p.x + p.vx * 0.5, z = p.z + p.vz * 0.5;
+            const { lead } = o.grade(), x = p.x + p.vx * lead, z = p.z + p.vz * lead;
             b.g.position.set(x, world.surface(x, z) + 0.08, z);
             b.g.visible = b.ball.visible = true;
             const h = place.witch.root.rotation.y;
@@ -211,8 +214,8 @@ export function createDuel(o: DuelHost) {
       for (const b of bolts) {
         if (!b.g.visible) continue;
         b.t -= dt;
-        b.fill.scale.setScalar(Math.max(0.05, 1 - b.t / FUSE));
-        const k = 1 - Math.max(0, b.t) / FUSE;
+        b.fill.scale.setScalar(Math.max(0.05, 1 - b.t / fuse));
+        const k = 1 - Math.max(0, b.t) / fuse;
         b.ball.position.lerpVectors(b.from, b.g.position, k);
         b.ball.position.y += Math.sin(k * Math.PI) * 1.6 * (1 - k * 0.4);
         place.lick(b.ball, time * 1.7, 1);
@@ -220,7 +223,7 @@ export function createDuel(o: DuelHost) {
         b.g.visible = b.ball.visible = false;
         place.burst(b.g.position, BLAST + 1, '#ff3018');
         audio.play('curse.fire', b.g.position);
-        if (Math.hypot(b.g.position.x - p.x, b.g.position.z - p.z) < BLAST && !o.clear()) o.onBurn(++burns >= BEAR);
+        if (Math.hypot(b.g.position.x - p.x, b.g.position.z - p.z) < BLAST && !o.clear()) o.onBurn(++burns >= bear);
       }
       place.haunt(at, up);
     },
