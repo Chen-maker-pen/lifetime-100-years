@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE_GLSL, noiseMap } from '../sky/noise';
+import { patchSeasonShaders } from '../sky/seasons';
 import { patchLightShaders } from '../sky/shaders';
 import { lightFor, sky } from '../sky/state';
 
@@ -151,6 +152,9 @@ function createSkyMaterial() {
 
 /** The colour of the cursed nights (sky.gloom). */
 const MIST = new THREE.Color('#1c2f2b');
+/** Daylight in the hot season, and over snow. */
+const DUST = new THREE.Color('#e6c994');
+const FROST = new THREE.Color('#cfdeee');
 
 interface Lantern { light: THREE.PointLight; base: number; }
 
@@ -185,7 +189,7 @@ export class Lighting {
   private hour = -1;
   private cloud = 0;
   private rain = 0;
-  private baked = { hour: -9, cloud: -9 };
+  private baked = { hour: -9, cloud: -9, cover: -9, heat: -9 };
   private drawn = { x: 1e9, z: 1e9, dir: new THREE.Vector3(), age: 0 };
   private places = new Map<THREE.Object3D, THREE.Vector3>();
   readonly sunDir = new THREE.Vector3();
@@ -198,6 +202,7 @@ export class Lighting {
     private lanterns: Lantern[], private lanternGlow: THREE.MeshStandardMaterial,
     private water: THREE.MeshStandardMaterial, options: LightingOptions = {}) {
     patchLightShaders();
+    patchSeasonShaders();
     this.near = options.near ?? 30;
     this.far = options.far ?? 170;
     this.turn = options.turn ?? 0;
@@ -248,11 +253,12 @@ export class Lighting {
     this.hour = (this.hour + Math.sign(ahead) * Math.min(Math.abs(ahead), dt * Math.max(0.5, Math.abs(ahead) * 3)) + 24) % 24;
     const ease = 1 - Math.exp(-dt * 1.2);
     this.cloud += (sky.cloud - this.cloud) * ease;
-    this.rain += (sky.rain - this.rain) * ease;
+    this.rain += (Math.max(sky.rain, sky.snow * 0.55) - this.rain) * ease;
     this.apply(time);
     this.sky.position.copy(focus);
     this.follow(focus);
-    if (Math.abs(((this.hour - this.baked.hour + 36) % 24) - 12) > (this.hour > 8.5 && this.hour < 16 ? 0.5 : 0.12) || Math.abs(this.cloud - this.baked.cloud) > 0.07) this.bakeEnvironment();
+    if (Math.abs(((this.hour - this.baked.hour + 36) % 24) - 12) > (this.hour > 8.5 && this.hour < 16 ? 0.5 : 0.12) || Math.abs(this.cloud - this.baked.cloud) > 0.07
+      || Math.abs(sky.cover - this.baked.cover) + Math.abs(sky.heat - this.baked.heat) > 0.15) this.bakeEnvironment();
     const flicker = 1 + Math.sin(time * 9.1) * 0.04 + Math.sin(time * 23.7) * 0.03;
     for (const l of this.lanterns) l.light.intensity = l.base * sky.lamps * flicker;
     this.lanternGlow.emissiveIntensity = 0.2 + sky.lamps * 2.2 * flicker;
@@ -318,6 +324,16 @@ export class Lighting {
     u.horizon.value.copy(c('horizon')).lerp(grey, over * 0.9);
     u.bottom.value.copy(c('bottom')).lerp(this.tmp2.copy(grey).multiplyScalar(0.5), over * 0.7);
     if (sky.gloom > 0) for (const k of ['horizon', 'bottom']) u[k].value.lerp(MIST, sky.gloom * 0.8);
+    // the season: a dusty glare in the heat; thin cold light, thrown back by the ground, over snow
+    const hot = sky.heat * day * (1 - over);
+    const cold = sky.cover * day;
+    this.sun.color.lerp(DUST, hot * 0.3).lerp(FROST, cold * 0.4);
+    this.sun.intensity *= 1 - 0.3 * sky.cover;
+    this.hemi.groundColor.lerp(FROST, sky.cover * (0.08 + 0.4 * day));
+    this.fog.color.lerp(this.tmp2.copy(DUST).multiplyScalar(bright), hot * 0.4).lerp(this.tmp2.copy(FROST).multiplyScalar(bright), cold * 0.45);
+    this.fog.density *= 1 + hot * 0.5 + cold * 0.2;
+    u.horizon.value.lerp(this.tmp2.copy(DUST).multiplyScalar(bright), hot * 0.4).lerp(this.tmp2.copy(FROST).multiplyScalar(bright), cold * 0.45);
+    u.top.value.lerp(this.tmp2.copy(FROST).multiplyScalar(bright * 0.7), cold * 0.3);
     u.band.value.copy(c('band'));
     u.sunColor.value.copy(c('sun'));
     u.cloudColor.value.copy(c('cloud')).lerp(this.tmp2.copy(grey).multiplyScalar(1.12), over * 0.92);
@@ -383,6 +399,8 @@ export class Lighting {
   private bakeEnvironment() {
     this.baked.hour = this.hour;
     this.baked.cloud = this.cloud;
+    this.baked.cover = sky.cover;
+    this.baked.heat = sky.heat;
     const u = this.sky.material.uniforms;
     const disc = u.disc.value;
     const flash = u.flash.value;

@@ -477,9 +477,9 @@ export function createDriving(host: DriveHost) {
     /** This frame's hands and feet. */
     steer(c: Controls) { controls = c; },
 
-    update(dt: number, sky: { hour: number; lamps: number; wet: number }, buses: THREE.Object3D[], camera: THREE.Vector3, onFoot: boolean) {
+    update(dt: number, sky: { hour: number; lamps: number; wet: number; slip: number }, buses: THREE.Object3D[], camera: THREE.Vector3, onFoot: boolean) {
       traffic.hour = sky.hour;
-      traffic.wet = sky.wet;
+      traffic.wet = sky.slip;
       blast -= dt;
       jolt *= Math.exp(-dt * 5);
       lamps = sky.lamps;

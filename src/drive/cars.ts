@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bare, bareMaterial } from '../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { modelLoader } from '../thazin/villager';
 import { floats } from '../trip/people';
@@ -120,7 +121,7 @@ export function loadLight(style: Style) {
 // ---------------------------------------------------------------------------
 // The light model: a whole kind of car in one draw call, lamps and all
 
-const LIGHT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+const LIGHT = bareMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
 LIGHT.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 aPart;\nattribute vec2 aLamp;\nvarying vec3 vGlow;\nvarying float vPaint;')
@@ -154,18 +155,18 @@ export function lightCars(geometry: THREE.BufferGeometry, room: number) {
 // ---------------------------------------------------------------------------
 // The full model's materials. Paint and lamps are each car's own.
 
-const glassy = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, transparent: true, depthWrite: false, envMapIntensity: 1.6, ...o });
+const glassy = (o: THREE.MeshPhysicalMaterialParameters) => bare(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.04, transparent: true, depthWrite: false, envMapIntensity: 1.6, ...o }));
 export const MATS: Record<string, THREE.Material> = {
-  gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14 }),
-  trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 }),
-  chrome: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.17, metalness: 1 }),
+  gloss: bareMaterial({ vertexColors: true, roughness: 0.14 }),
+  trim: bareMaterial({ vertexColors: true, roughness: 0.65 }),
+  chrome: bareMaterial({ vertexColors: true, roughness: 0.17, metalness: 1 }),
   glass: glassy({ color: '#10171b', opacity: 0.45 }),
   tinted: glassy({ color: '#07090a', opacity: 0.86 }),
   lens: glassy({ color: '#ffffff', roughness: 0.02, opacity: 0.14 }),
   ruby: glassy({ color: '#a01008', emissive: '#ff1206', emissiveIntensity: 0, opacity: 0.45 }),
 };
 /** Lacquer over the colour, so that the sky lies along the car's flanks. */
-export const lacquer = (color: string) => new THREE.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.15 });
+export const lacquer = (color: string) => bare(new THREE.MeshPhysicalMaterial({ color, vertexColors: true, roughness: 0.4, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.15 }));
 
 /** A number plate: white on black for a private car, on red for a taxi. */
 export function numberPlate(id: string, hire: boolean) {
@@ -188,6 +189,6 @@ export function numberPlate(id: string, hire: boolean) {
   const t = new THREE.CanvasTexture(e);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.45 });
+  return bareMaterial({ map: t, roughness: 0.45 });
 }
 export const plateGeometry = new THREE.PlaneGeometry(0.335, 0.094);

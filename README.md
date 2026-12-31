@@ -93,6 +93,9 @@ reach the public demo in a later release.
 - **Play solo or with friends.** Solo profiles keep browser-local saves.
   The Friends World mode uses invite codes, lobbies, and nearby chat when a
   compatible multiplayer service is configured.
+- **Live through three seasons.** Hot and dusty, then the rains, then a winter with
+  snow on every roof and field. Each lasts three game days; the **Season** menu
+  at the foot of the page holds the one you like. Snowy roads are slippery.
 - **Experience a changing world.** The shared game clock drives daylight,
   seasons, and crop growth. Game interfaces include English and Burmese labels.
 
@@ -240,6 +243,19 @@ the kerb holds bikes, poles and tables, and the strip centred 2.05 m from the
 kerb stays clear for walking. `setNight(0..1)` lights shops, signs and lamps, and
 `setWet(0..1)` soaks the ground. `detail.ts` skips anything under about three
 pixels on screen. To add a shop, add a line to `BOARDS` in `atlas.ts`.
+
+### Weather and seasons
+
+`src/sky/state.ts` works the season and the weather out from the game clock
+(`SEASONS`, `SEASON_DAYS`, `showers`); everything else only reads `sky`
+(`season`, `rain`, `snow`, `cover`, `heat`, `lush`, `slip`). `?season=hot|rainy|snow`
+and `?weather=clear|cloudy|rain|storm|snow` set them for a look. A scene that sets
+`override.weather`, such as a race, gets that weather and its usual road grip in any season.
+
+Snow settles by itself on every material that three.js lights, wherever a surface
+faces up with no roof over it (`seasons.ts`, `roofs.ts`), so new buildings need
+nothing. Wrap a material in `bare()` (`bare.ts`) to keep snow off it: water,
+people, vehicles.
 
 ### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
 

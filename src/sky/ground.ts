@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mark } from './bare';
 import { NOISE_GLSL, noiseMap } from './noise';
 import { sky } from './state';
 
@@ -92,11 +93,14 @@ export function updateGround(time: number, wet = sky.wet, rain = sky.rain) {
 export const TINT_GLSL = /* glsl */`
 float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 ${NOISE_GLSL}
-/** 0 lush, 1 dry. */
-float gDry(vec2 p) { return smoothstep(0.35, 0.8, gNoise(p * 0.021) * 0.65 + gNoise(p * 0.09 + 7.0) * 0.35); }
+/** 0 lush, 1 dry; the hot season dries it out and the rains bring it back. */
+float gDry(vec2 p) {
+  float dry = smoothstep(0.35, 0.8, gNoise(p * 0.021) * 0.65 + gNoise(p * 0.09 + 7.0) * 0.35);
+  return mix(dry, 1.0, gSeason.y * 0.65) * (1.0 - 0.75 * gSeason.z);
+}
 vec3 gGrassTint(vec2 p) {
   float dry = gDry(p);
-  vec3 c = mix(vec3(0.40, 0.72, 0.21), vec3(0.80, 0.86, 0.36), dry);
+  vec3 c = mix(vec3(0.40, 0.72, 0.21), mix(vec3(0.80, 0.86, 0.36), vec3(1.12, 0.92, 0.45), gSeason.y), dry);
   return c * (0.82 + 0.36 * gNoise(p * 0.33 + 3.0));
 }`;
 
@@ -299,6 +303,8 @@ const ROADS = {
 export function roadMaterial(kind: keyof typeof ROADS, map: THREE.Texture | null = null) {
   const soft = kind === 'lane' || kind === 'shoulder';
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, map, transparent: soft, depthWrite: !soft });
+  // wheels and feet keep a road half clear
+  mark(m, 'SNOW_THIN', '0.55');
   return patch(m, `road-${kind}`, {}, {
     pars: LAYER_GLSL,
     colour: ROADS[kind].colour,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bare, bareMaterial } from '../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SKIN_MID, WEAVE_MID } from '../thazin/avatar';
 import { modelLoader } from '../thazin/villager';
@@ -119,7 +120,7 @@ export function loadBaked(key: string) {
         if (slot === 'skin') material.color.setScalar(1 / SKIN_MID);
         if (slot === 'cloth') material.color.setScalar(1 / WEAVE_MID);
         if (slot === 'hair') { material.transparent = false; material.depthWrite = true; material.alphaTest = 0.45; }
-        slots[slot] = { geometry: g, material };
+        slots[slot] = { geometry: g, material: bare(material) };
       });
       for (const s of Object.values(slots)) s.geometry.translate(0, -low, 0);
       return { slots };
@@ -132,11 +133,11 @@ export function loadBaked(key: string) {
 export function makePeople(figures: Figure[]) {
   const group = new THREE.Group();
   const plain = {
-    shirt: new THREE.MeshStandardMaterial({ roughness: 0.85 }),
-    cloth: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
-    skin: new THREE.MeshStandardMaterial({ roughness: 0.55 }),
-    hair: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
-    hat: new THREE.MeshStandardMaterial({ color: '#d8c38e', roughness: 0.9, side: THREE.DoubleSide }),
+    shirt: bareMaterial({ roughness: 0.85 }),
+    cloth: bareMaterial({ roughness: 0.8 }),
+    skin: bareMaterial({ roughness: 0.55 }),
+    hair: bareMaterial({ roughness: 0.6 }),
+    hat: bareMaterial({ color: '#d8c38e', roughness: 0.9, side: THREE.DoubleSide }),
   };
   let seed = 4242;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
