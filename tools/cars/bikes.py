@@ -70,10 +70,6 @@ class Kit:
         if half:
             m = m.both()
         self.parts.setdefault(part, []).append((m, rgb(color)))
-        if self.low and os.environ.get('COUNT'):
-            import inspect
-            q = [f for f in inspect.stack()[1:6] if f.function in MAKES or f.function in ('grips', 'mirrors', 'shock', 'parasol', 'truck')]
-            print('n', len(m.f), q[0].lineno if q else '', q[0].code_context[0].strip()[:70] if q else '')
 
     def bar(self, part, path, r, color, half=False, smooth=True, n=None):
         p = np.array(path, float)
