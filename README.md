@@ -463,6 +463,29 @@ audio.radio.set({ x, y, z, station: 0 });          // a radio standing somewhere
   models of the harp, drum circle, hne, bamboo xylophone and a small town band.
   Press **Radio** (**4**) on a bus or in a car to change station; tea shops have their own.
 
+#### Voices
+
+People say their lines aloud in Burmese. `src/audio/voices.ts` plays recordings
+from `public/voices`, one per sentence, in the voice `src/audio/speech.ts` gives
+each person: a man's or a woman's, faster or slower by who they are.
+
+```ts
+voices.say('ဦးဘလှ · U Ba Hla', '“…”');             // a conversation; dialogs and subtitles do this themselves
+voices.call('auntie#12', '…', () => ({ x, y, z })); // a word in passing (the last argument of bubbles.say)
+```
+
+- Only what stands in “ ” is spoken when a line has speech marks. Prices and
+  other numbers are put together from recorded parts. A sentence without a
+  recording is shown and not heard; so is the player's own name.
+- After changing or adding lines, record what is new (needs `pip install edge-tts`,
+  `ffmpeg` and the network):
+  `node tools/voices/lines.mjs && python3 tools/voices/make.py`
+- The recordings are computer-made: Microsoft's Burmese neural voices, Thiha and
+  Nilar, reached through the unofficial `edge-tts`. **Check their licence before a
+  commercial release.** A person's recording can replace any of them: save it
+  under the same file name, which `tools/voices/lines.json` lists with its text.
+- The **Voices** button at the foot of the page turns them off and on.
+
 #### Sky, weather and ground
 
 Everything reads the hour and the weather from one object, `sky` in

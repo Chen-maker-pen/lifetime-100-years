@@ -1,4 +1,5 @@
 import type { T2 } from './goods';
+import { voices } from '../audio/voices';
 import './shops.css';
 
 // The counter: what the keeper says, what is for sale, and what can be asked.
@@ -24,6 +25,8 @@ const pair = (t: T2) => [el('span', '', t[0]), el('small', '', t[1])];
 export class Counter {
   private box = el('section', 'counter');
   onClose = () => {};
+  /** What the keeper has just said: the counter is drawn again after every purchase. */
+  private heard = '';
 
   constructor() {
     this.box.hidden = true;
@@ -37,6 +40,8 @@ export class Counter {
   close() {
     if (this.box.hidden) return;
     this.box.hidden = true;
+    this.heard = '';
+    voices.hush();
     this.onClose();
   }
 
@@ -72,6 +77,7 @@ export class Counter {
     }
     const asks = el('div', 'asks');
     asks.append(...v.asks.map((a) => button(a.label, a.go)));
+    if (v.says[0] !== this.heard) { this.heard = v.says[0]; voices.say(v.keeper[0], `“${v.says[0]}”`); }
     this.box.replaceChildren(head, says, goods, asks);
     this.box.hidden = false;
     goods.scrollTop = scroll;

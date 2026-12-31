@@ -697,7 +697,7 @@ export function createPack(o: PackHost) {
         mutter = 5 + Math.random() * 6;
         const near = list.filter((z) => !z.t.indoors && z.t.avatar?.root.visible && Math.hypot(z.t.x - p.x, z.t.z - p.z) < 20);
         const z = near[Math.floor(Math.random() * near.length)];
-        if (z) bubbles.say(() => (night ? { x: z.t.x, y: z.t.y + 1.9 - z.over * 1.4, z: z.t.z } : null), MUTTER[Math.floor(Math.random() * MUTTER.length)], 3.4);
+        if (z) bubbles.say(() => (night ? { x: z.t.x, y: z.t.y + 1.9 - z.over * 1.4, z: z.t.z } : null), MUTTER[Math.floor(Math.random() * MUTTER.length)], 3.4, z.t.r.name[0]);
       }
     },
     /** For tests: puts one of them at a spot, in a mode. */

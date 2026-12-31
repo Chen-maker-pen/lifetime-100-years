@@ -48,8 +48,10 @@ type Part = [who: string, my: string, en: string];
 /** Lines one after another, then the choices, or an end. */
 export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine {
   const [[who, my, en], ...rest] = parts;
-  if (rest.length) return { who, my, en, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => tell(rest, end) }] };
-  return { who, my, en, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
+  // without speech marks it is what is seen, not what they say
+  const voice = my.includes('“') ? undefined : null;
+  if (rest.length) return { who, my, en, voice, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => tell(rest, end) }] };
+  return { who, my, en, voice, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
 }
 
 export const CHAPTERS: T2[] = [
