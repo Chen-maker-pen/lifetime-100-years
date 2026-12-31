@@ -149,11 +149,12 @@ export function createDriving(host: DriveHost) {
   /** A clear parking place as near as can be, off the carriageway. */
   function place(kind: RideKind, x: number, z: number, h: number) {
     const s = SPECS[kind];
-    for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
+    // two-wheelers keep to the edge of the lane, so clear of them too; failing that, just clear of the cars
+    for (const clear of [2, 1.25]) for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
       const a = i / 14 * Math.PI * 2;
       const qx = x + Math.cos(a) * r;
       const qz = z + Math.sin(a) * r;
-      if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + 1.25))) continue;
+      if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + clear))) continue;
       if (rides.some((o) => o !== now && Math.hypot(o.body.x - qx, o.body.z - qz) < s.hl + SPECS[o.kind].hl * 0.6)) continue;
       for (const turn of [h, h + Math.PI / 2]) if (fits(s, qx, qz, turn, world.surface(qx, qz, world.surface(qx, qz)), 0.2) && !touching(s, qx, qz, turn, world.surface(qx, qz)).hits) return { x: qx, z: qz, h: turn };
     }
