@@ -670,6 +670,31 @@ function splat(v: number) {
   for (let i = 0; i < 6; i++) mix(a, hit(0.03, 0.006, 'band', 1500 + r() * 2200, 3, r), 0.05 + r() * 0.3, 0.35 * r());
   return toPeak(a);
 }
+/** A bowl of water landing on someone: a slap, a rush and a patter of drops. */
+function douse(v: number) {
+  const r = rng(890 + v);
+  const a = seconds(0.9);
+  mix(a, hit(0.2, 0.03, 'low', 900 + v * 120, 0.8, r), 0, 1.1);
+  mix(a, hit(0.5, 0.11, 'band', 2300 + v * 300, 0.7, r), 0.01, 1);
+  for (let i = 0; i < 14; i++) mix(a, struck(0.05, [{ f: 900 + r() * 1500, a: 1, d: 0.012 }], r, 1.5, 0.02), 0.12 + r() * 0.6, 0.22 * r());
+  return toPeak(a);
+}
+/** A snowball bursting: soft and dry, with a crunch. */
+function flump(v: number) {
+  const r = rng(895 + v);
+  const a = seconds(0.35);
+  mix(a, hit(0.16, 0.03, 'low', 420 + v * 60, 0.8, r), 0, 1.5);
+  for (let i = 0; i < 12; i++) mix(a, hit(0.03, 0.008, 'band', 2600 + r() * 2400, 1.2, r), 0.004 + r() * 0.12, 0.35 * r());
+  return toPeak(a);
+}
+/** The long drum of a village procession, open-handed. Played faster it is the smaller drums beside it. */
+function longDrum() {
+  const r = rng(899);
+  const a = seconds(0.6);
+  mix(a, struck(0.6, [{ f: 98, a: 1, d: 0.18 }, { f: 157, a: 0.4, d: 0.07 }, { f: 235, a: 0.2, d: 0.04 }], r, 1.35, 0.03), 0, 1);
+  mix(a, hit(0.05, 0.008, 'band', 1200, 1, r), 0, 0.35);
+  return toPeak(a);
+}
 /** One going by the ear. */
 function whizz(v: number) {
   const r = rng(870 + v);
@@ -697,6 +722,7 @@ const eng = (k: EngineKind): Record<string, Render> => ({ [`engine.${k}.slow`]: 
 export const RENDER: Record<string, Render> = {
   'curse.groan': groan, 'curse.shriek': shriek, 'curse.laugh': laugh, 'curse.heart': heart, 'curse.hit': blow, 'curse.crack': crack, 'curse.whoosh': whoosh, 'curse.fall': fallen, 'curse.hurt': hurt, 'curse.claw': claw, 'curse.fire': flare,
   'paint.shot': (v) => airShot(v, false), 'paint.long': (v) => airShot(v, true), 'paint.splat': splat, 'paint.whizz': whizz, 'paint.load': reload,
+  'fest.water': douse, 'fest.snow': flump, 'fest.drum': longDrum,
   'bell.temple': (v) => toPeak(bronze([220, 185, 247][v % 3], 9, 1 + v)),
   'bell.small': (v) => toPeak(bronze([523, 587, 659][v % 3], 3.4, 9 + v, 0.2)),
   'bell.gong': kyeezee,

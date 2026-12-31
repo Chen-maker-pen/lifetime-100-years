@@ -33,6 +33,8 @@ export interface ActivityHost {
   say(line: TalkLine): void;
   sound(name: 'gold' | 'kick' | 'splash' | 'bell' | 'door', at?: { x: number; y: number; z: number }): void;
   shout(at: () => { x: number; y: number; z: number } | null, text: T2, who?: string): void;
+  /** A festival has the first green, Thazin's, to itself. */
+  taken(): boolean;
 }
 
 interface Thing { id: string; r: number; pos(): THREE.Vector3 | null; name(): string; state(): string; menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[]; }
@@ -124,7 +126,7 @@ export function createActivities(host: ActivityHost) {
   const circle = (g: P2, i: number): P2 => ({ x: g.x + Math.cos(i * 1.25 + 0.9) * 2, z: g.z + Math.sin(i * 1.25 + 0.9) * 2 });
   for (const g of greens) for (let i = 0; i < 4; i++) {
     const at = circle(g, i);
-    stills.push({ ...at, heading: Math.atan2(-(g.x - at.x), -(g.z - at.z)), hat: false, where: 'village', level: (h) => (h >= HOURS.chinlone![0] && h < HOURS.chinlone![1] ? 1 : 0) });
+    stills.push({ ...at, heading: Math.atan2(-(g.x - at.x), -(g.z - at.z)), hat: false, where: 'village', level: (h) => (!(g === greens[0] && host.taken()) && h >= HOURS.chinlone![0] && h < HOURS.chinlone![1] ? 1 : 0) });
   }
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.065, 1), new THREE.MeshStandardMaterial({ color: '#d9b36a', roughness: 0.8, flatShading: true }));
   ball.castShadow = true;
@@ -438,7 +440,7 @@ export function createActivities(host: ActivityHost) {
   const things: Thing[] = [
     { id: 'gold', r: 0.8, pos: () => v3(bench.x, ground.surface(bench.x, bench.z) + 0.7, bench.z), name: () => 'ရွှေဆိုင်းခတ်ခုံ · Gold beater’s stone', state: () => `${hours('gold')} · တစ်နာရီ ${ks(7000)} အထိ · up to ${ks(7000)} an hour`,
       menu: () => (busy() ? [] : [{ my: 'တစ်နာရီ ရွှေခတ်မယ်', en: 'Beat gold for an hour', ok: open('gold'), reason: closed('gold'), go: workGold }]) },
-    { id: 'chinlone', r: 1.2, pos: () => { const g = within(greens, (q) => q); return g && open('chinlone') && !playing ? v3(g.x, ground.surface(g.x, g.z) + 1, g.z) : null; }, name: () => 'ခြင်းလုံးဝိုင်း · Chinlone circle', state: () => `${hours('chinlone')}${f().chinBest ? ` · စံချိန် · best ${f().chinBest}` : ''}`,
+    { id: 'chinlone', r: 1.2, pos: () => { const g = within(greens, (q) => q); return g && open('chinlone') && !playing && !(g === greens[0] && host.taken()) ? v3(g.x, ground.surface(g.x, g.z) + 1, g.z) : null; }, name: () => 'ခြင်းလုံးဝိုင်း · Chinlone circle', state: () => `${hours('chinlone')}${f().chinBest ? ` · စံချိန် · best ${f().chinBest}` : ''}`,
       menu: () => { const g = within(greens, (q) => q); return busy() || !g ? [] : [{ my: 'ဝိုင်းထဲ ဝင်ကစားမယ်', en: 'Join the circle', ok: open('chinlone'), reason: closed('chinlone'), go: () => chinlone(g) }]; } },
     { id: 'fish', r: 0.9, pos: () => { const b = within(banks, (q) => q.at); return b && !game.on ? v3(b.at.x, ground.surface(b.at.x, b.at.z, 1.5) + 0.8, b.at.z) : null; }, name: () => 'ငါးမျှားတံ · Fishing rod', state: () => (f().fish ? `ငါး ${f().fish} ကောင် · ${f().fish} to sell (${ks(f().fishWorth)})` : 'ငါးမျှားလို့ ရတယ် · a good spot to fish'),
       menu: () => { const b = within(banks, (q) => q.at); return busy() || !b ? [] : [{ my: 'ငါးမျှားမယ်', en: 'Cast a line', ok: true, go: () => cast(b) }]; } },
@@ -513,7 +515,7 @@ export function createActivities(host: ActivityHost) {
 
       // the cane ball: idly round the circle, or in time with the game
       green = within(greens, (q) => q, 45);
-      ball.visible = !!green && (playing || open('chinlone'));
+      ball.visible = !!green && (playing || (open('chinlone') && !(green === greens[0] && host.taken())));
       if (green && ball.visible) {
         const y = ground.surface(green.x, green.z);
         const g = green;

@@ -123,6 +123,12 @@ reach the public demo in a later release.
 - **Live through three seasons.** Hot and dusty, then the rains, then a winter with
   snow on every roof and field. Each lasts three game days; the **Season** menu
   at the foot of the page holds the one you like. Snowy roads are slippery.
+- **Keep the festivals of the year.** On the pagoda green in Thazin and on the lawn
+  inside Mandalay Palace. Hot season, 08:00–18:00: **Thingyan**, with a stage,
+  dancers and a water fight. The evening the rains end, 17:45–22:30: **Thadingyut**,
+  when you light the oil lamps, kneel to the elders and send up fire balloons. Snow
+  season, 07:00–21:30: roll and dress a **snowman** and join a **snowball fight**.
+  The journal (J) shows the way.
 - **Experience a changing world.** The shared game clock drives daylight,
   seasons, and crop growth. Game interfaces include English and Burmese labels.
 
@@ -292,6 +298,15 @@ Snow settles by itself on every material that three.js lights, wherever a surfac
 faces up with no roof over it (`seasons.ts`, `roofs.ts`), so new buildings need
 nothing. Wrap a material in `bare()` (`bare.ts`) to keep snow off it: water,
 people, vehicles.
+
+### Festivals
+
+`src/festival/when.ts` says which festival a day and an hour belong to, `index.ts` builds
+the ground nearer to the player and holds everything done there, `throw.ts` is the
+water and snowball game, and `props.ts` the stage, lamps, balloons and snowman. To
+hold them somewhere else as well, add a place to `SITES`: a middle, the way it
+faces and about 16 × 22 m of open ground. The bell story's own lamp evening goes
+before Thadingyut on the Thazin green.
 
 ### Chapter 3: Two Sacks to Mandalay (မြို့တက်တဲ့ ဆန်နှစ်အိတ်)
 

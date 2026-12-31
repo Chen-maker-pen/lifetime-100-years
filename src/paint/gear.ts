@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bare } from '../sky/bare';
 import type { Rig } from '../thazin/avatar';
 
 // Paint: the guns that throw it, the balls in the air, and the mess they make.
@@ -101,7 +102,8 @@ function splashes() {
 
 const MOST = 320, DROPS = 220, BALLS = 90;
 
-export function createMess(scene: THREE.Object3D) {
+/** `radius` is the radius of one ball; `clean` is for what snow must not settle on. */
+export function createMess(scene: THREE.Object3D, radius = 0.055, clean = false) {
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root);
@@ -120,8 +122,9 @@ export function createMess(scene: THREE.Object3D) {
     return { o, next: 0 };
   });
   const shiny = new THREE.MeshStandardMaterial({ roughness: 0.2 });
+  if (clean) bare(shiny);
   const cloud = (n: number, r: number) => { const o = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 6), shiny, n); o.frustumCulled = false; o.count = 0; root.add(o); return o; };
-  const flying = cloud(BALLS, 0.055), drops = cloud(DROPS, 0.03);
+  const flying = cloud(BALLS, radius), drops = cloud(DROPS, 0.03);
   const list: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color; s: number }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion();
   let which = 0;
