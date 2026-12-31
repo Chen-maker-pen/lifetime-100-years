@@ -5,7 +5,7 @@ import type { Game } from '../game';
 import { Bubbles } from '../living/journal';
 import type { T2 } from '../living/missions';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
-import type { Ride } from '../drive';
+import { Ride } from '../drive/ride';
 import { SPECS } from '../drive/handling';
 import { toFarm, VILLAGE } from '../trip/layout';
 import { override, type Weather } from '../sky/state';
@@ -14,9 +14,10 @@ import { FRIENDS, type FriendId } from './friends';
 import { BIKE_AT, CAR_AT, createGarage, FORECOURT } from './garage';
 import { createGuide } from './guide';
 import { createRaceHud, lapTime, type ResultRow } from './hud';
+import { BAY, createNight, type Trail } from './night';
 import { createPack, type Pack } from './pack';
 import { fresh, PRICES, tuneOf, type RaceState } from './state';
-import { BICKER, called, CHAPTERS, lostEnd, QUARRELS, ready, SHOUTS, sides, tell, YOU, type Moment, type Rival, type Teller } from './story';
+import { BICKER, called, chapterOf, CHAPTERS, LONG, lostEnd, NIGHT, QUARRELS, ready, SHOUTS, sides, tell, YOU, type Moment, type Rival, type Teller } from './story';
 
 // "Kings of the Moat Road" (ကျုံးဘုရင်): the racing mood. The words are in
 // story.ts, the courses in courses.ts, the other drivers in pack.ts and the
@@ -32,12 +33,12 @@ export function beginRace(game: Game) {
 const BIKE = 'race-moto';
 const CAR = 'race-car';
 /** What a race is worth once the story is told. */
-const PURSE: Record<CourseId, number> = { moat: 3000, strand: 3500, hill: 4500, blocks: 6000, highway: 5000, king: 9000 };
+const PURSE: Record<CourseId, number> = { moat: 3000, strand: 3500, hill: 4500, blocks: 6000, highway: 5000, king: 9000, long: 15000 };
 const STORY = CHAPTERS.length;
 
 interface Heat {
   course: Course; pack: Pack; ride: Ride;
-  /** The chapter, or null for a race run for its own sake. */
+  /** The chapter (or LONG), or null for a race run for its own sake. */
   chapter: number | null;
   phase: 'grid' | 'count' | 'run' | 'done' | 'aid' | 'page';
   /** Seconds in this phase, and since the start. */
@@ -49,6 +50,8 @@ interface Heat {
   /** Who is in front of the player. */
   ahead: Set<FriendId>;
   lost: number; wrong: number; last: number; close: number; slide: number; tow: number; led: boolean; stopped: number; jolt: number; tick: number;
+  /** The long race: its stops and water, gates already passed, seconds rested at the tea house (or done with it), and time added. */
+  trail: Trail | null; gates: number; rest: number; rested: 'yes' | 'no' | null; extra: number; wash: number;
 }
 
 export function createRace(host: MoodHost): MoodRun {
@@ -56,6 +59,7 @@ export function createRace(host: MoodHost): MoodRun {
   const s = host.load<RaceState>(fresh);
   const garage = createGarage(host);
   const guide = createGuide(host.scene, world);
+  const night = createNight(host.scene, world);
   const bubbles = new Bubbles();
   const courses = new Map<CourseId, Course>();
   const course = (id: CourseId) => { let c = courses.get(id); if (!c) courses.set(id, c = layCourse(courseOf(id), drive.net)); return c; };
@@ -78,6 +82,15 @@ export function createRace(host: MoodHost): MoodRun {
     if (kind === 'car') r.handle(SPECS.car); // the races were set for the plain car's engine
     r.tune = tuneOf(s);
     return r;
+  }
+  let loan: Ride | null = null;
+  /** For the long race, Chaw Su lends a car to whoever has none yet. */
+  function borrowed() {
+    loan ??= new Ride('race-loan', 'car', '#e8e2d2', ['ချောစုဆီက ငှားတဲ့ကား', 'Chaw Su’s spare car'], false, CAR_AT.x, CAR_AT.z, 0, 'sedan');
+    loan.handle(SPECS.car);
+    loan.tune = tuneOf(s);
+    host.scene.add(loan.root);
+    return loan;
   }
   const hasCar = () => s.step > 3 || (s.step === 3 && s.opened);
   function park(r: Ride) { const at = r.kind === 'car' ? CAR_AT : BIKE_AT; if (Math.hypot(r.body.x - at.x, r.body.z - at.z) > 3) drive.move(r, at.x, at.z, at.h); }
@@ -137,11 +150,27 @@ export function createRace(host: MoodHost): MoodRun {
       host.say(ch.open(teller));
     });
   }
+  /** The long race has its own small story, and waits for no chapter. */
+  const longRun = () => (s.long ??= { opened: false, tries: 0, wins: 0 });
+  const nightTeller: Teller = { ...teller, race: () => start('long', LONG) };
+  function hailLong(id: FriendId) {
+    garage.speak(id, 6);
+    const l = longRun();
+    if (l.opened) { host.say(tell([NIGHT.again], ready(nightTeller))); return; }
+    fade(() => {
+      stage(17.6, 'cloudy');
+      host.dismount();
+      host.setPose(FORECOURT.x, FORECOURT.z, FORECOURT.h);
+      l.opened = true;
+      keep();
+      host.say(NIGHT.open(nightTeller));
+    });
+  }
   function quarrel() {
     const q = QUARRELS[s.quarrel % QUARRELS.length];
     const who = garage.crew.get(q.who)!.here ? q.who : 'bobo';
     host.say(tell([[who, q.my, q.en]], [
-      ...COURSES.map((c) => ({ my: `${c.name[0]} ${c.kind === 'car' ? '🚗' : '🏍'}`, en: `${c.name[1]}${s.best[c.id] ? ` · best ${lapTime(s.best[c.id]!)}` : ''}`, pick: () => { s.quarrel++; start(c.id, null); return null; } })),
+      ...COURSES.filter((c) => c.id !== 'long').map((c) => ({ my: `${c.name[0]} ${c.kind === 'car' ? '🚗' : '🏍'}`, en: `${c.name[1]}${s.best[c.id] ? ` · best ${lapTime(s.best[c.id]!)}` : ''}`, pick: () => { s.quarrel++; start(c.id, null); return null; } })),
       { my: 'မပြိုင်တော့ဘူး', en: 'Not now', pick: () => null },
     ]));
   }
@@ -187,6 +216,8 @@ export function createRace(host: MoodHost): MoodRun {
     heat.pack.clear();
     heat = null;
     drive.follow(null);
+    night.close();
+    loan?.root.removeFromParent();
     guide.close();
     hud.racing(false);
     hud.close();
@@ -219,8 +250,8 @@ export function createRace(host: MoodHost): MoodRun {
   }
   function field(id: CourseId, chapter: number | null): Rival[] {
     if (chapter !== null) {
-      const ease = 1 - Math.min(0.16, s.tries * 0.035);
-      return CHAPTERS[chapter].field(s).map((r) => ({ ...r, skill: r.skill * ease }));
+      const ease = 1 - Math.min(0.16, (chapter === LONG ? longRun().tries : s.tries) * 0.035);
+      return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease }));
     }
     const car = courseOf(id).kind === 'car';
     // they get better as the player does
@@ -234,12 +265,14 @@ export function createRace(host: MoodHost): MoodRun {
       const c = course(id);
       stage(c.hour, c.weather);
       drive.traffic.closed = true;
-      const ride = mine(c.kind === 'car' ? 'car' : 'moto');
-      garage.covered = false;
+      const ride = c.id === 'long' && !hasCar() ? borrowed() : mine(c.kind === 'car' ? 'car' : 'moto');
+      garage.covered = !hasCar();
       const rivals = field(id, chapter);
       const gap = c.kind === 'car' ? 6.5 : 4;
       const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? (placeOn(c, 2).lo < -5 ? -4 : -2.3) : 0.2 });
       const pack = createPack(host.scene, drive, c, rivals.map((r) => ({ ...r, heat: s.heat[r.id], color: c.kind === 'car' ? { bobo: '#c8321e', chaw: '#1f8a8a', thiha: '#f0c419', ye: '#2b2e34', lone: '#d9a21e', sein: '#8a8f96' }[r.id] : undefined })), spot);
+      const trail = c.id === 'long' ? night.open(c) : null;
+      if (trail) pack.trail(trail.pit, trail.pools);
       const slot = spot(rivals.length);
       putAt(ride, c, slot.s, slot.side);
       host.setPose(ride.body.x, ride.body.z, ride.body.h);
@@ -249,7 +282,7 @@ export function createRace(host: MoodHost): MoodRun {
       drive.follow({ pts: c.marks, at: () => heat?.s ?? 0 });
       hud.racing(true);
       hud.big(c.name[0], c.name[1], 'small title');
-      heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9 };
+      heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9, trail, gates: 0, rest: 0, rested: null, extra: 0, wash: 0 };
     });
   }
   function putBack() {
@@ -280,7 +313,7 @@ export function createRace(host: MoodHost): MoodRun {
     const rows = results(h);
     const place = rows.findIndex((r) => r.id === 'you') + 1;
     const beaten = rows.slice(place).map((r) => r.id as FriendId);
-    const ch = h.chapter === null ? null : CHAPTERS[h.chapter];
+    const ch = h.chapter === null ? null : chapterOf(h.chapter);
     const won = ch ? ch.won(place, beaten) : place === 1;
     const best = s.best[h.course.id];
     const record = best === undefined || h.time! < best;
@@ -288,7 +321,7 @@ export function createRace(host: MoodHost): MoodRun {
     s.races++;
     if (won) s.wins++;
     const purse = !won ? 0 : ch ? ch.prize : PURSE[h.course.id];
-    if (ch && !won) s.tries++;
+    if (h.chapter === LONG) { const l = longRun(); l.tries = won ? 0 : l.tries + 1; if (won) l.wins++; } else if (ch && !won) s.tries++;
     s.heat = {};
     keep();
     if (purse) host.earn(purse, ['ပြိုင်ပွဲဆုကြေး', 'Prize money']);
@@ -297,15 +330,16 @@ export function createRace(host: MoodHost): MoodRun {
     h.t = 0;
     const facts = [];
     if (purse) facts.push(`ဆုကြေး +${purse.toLocaleString('en-US')} ကျပ် · Prize`);
+    if (h.rested === 'no') facts.push(`လမ်းလယ်ဆိုင်မှာ မရပ်ခဲ့လို့ +${BAY.fine} စက္ကန့် · Did not stop at the tea house`);
     if (record) facts.push(best === undefined ? 'ပထမဆုံး စံချိန် · First time set' : `စံချိန်သစ်! ${lapTime(best)} ကနေ ${lapTime(h.time!)} · New best`);
     const again: [T2, () => void] = [['ထပ်ပြိုင်', 'Race again'], () => start(h.course.id, h.chapter)];
-    const back: [T2, () => void] = [['ဂိုဒေါင်ပြန်', 'Back to the garage'], () => home(() => { if (ch) host.say(tell(ch.lost(teller), lostEnd(teller))); })];
+    const back: [T2, () => void] = [['ဂိုဒေါင်ပြန်', 'Back to the garage'], () => home(() => { if (ch && !won) host.say(tell(ch.lost(teller), lostEnd(h.chapter === LONG ? nightTeller : teller))); })];
     hud.page({
       good: won,
       title: won ? (place === 1 ? ['နိုင်ပြီ!', 'You won!'] : ['အောင်ပြီ!', 'You did it!']) : ['ရှုံးသွားပြီ', 'Not this time'],
-      sub: won ? (ch ? [`အခန်း ${h.chapter! + 1} — ${ch.title[0]}`, `Chapter ${h.chapter! + 1}: ${ch.title[1]}`] : ['ငြင်းစရာ ကုန်ပြီ။ …ခဏတော့ပေါ့', 'That settles it. …For now']) : ch ? ch.goal : ['နောက်တစ်ပွဲ ရှိသေးတယ်', 'There is always another race'],
+      sub: won ? (h.chapter === LONG ? ch!.title : ch ? [`အခန်း ${h.chapter! + 1} — ${ch.title[0]}`, `Chapter ${h.chapter! + 1}: ${ch.title[1]}`] : ['ငြင်းစရာ ကုန်ပြီ။ …ခဏတော့ပေါ့', 'That settles it. …For now']) : ch ? ch.goal : ['နောက်တစ်ပွဲ ရှိသေးတယ်', 'There is always another race'],
       rows, facts,
-      buttons: won ? (ch ? [[['သူငယ်ချင်းတွေဆီ', 'To your friends'], () => home(() => host.say(ch.after(teller, 'won')))]] : [again, back]) : [again, back],
+      buttons: won ? (ch ? [[['သူငယ်ချင်းတွေဆီ', 'To your friends'], () => home(() => { if (h.chapter === LONG) stage(23.5, 'rain'); host.say(ch.after(teller, 'won')); })]] : [again, back]) : [again, back],
     });
   }
 
@@ -348,7 +382,7 @@ export function createRace(host: MoodHost): MoodRun {
     if (h.phase === 'grid') {
       pack.update(dt, 0, me, false, () => {});
       hud.note(h.t > 1 ? ['ကျော်မယ် — Space', 'Space to skip'] : null, true);
-      const grid = h.chapter === null ? [] : CHAPTERS[h.chapter].grid;
+      const grid = h.chapter === null ? [] : chapterOf(h.chapter).grid;
       if (h.t > 1.4 + h.lines * 3.3 && h.lines < grid.length && !shouting()) {
         const [who, my, en] = grid[h.lines++];
         hush = 0;
@@ -393,7 +427,7 @@ export function createRace(host: MoodHost): MoodRun {
     const place = order.findIndex((o) => o.id === 'you') + 1;
     const pass = Math.floor(h.s / (c.len / (c.laps ?? 1)));
     hud.show({
-      place, of: order.length, time: h.clock, way: h.s / c.len, best: s.best[c.id] ?? null,
+      place, of: order.length, time: h.clock + h.extra, way: h.s / c.len, best: s.best[c.id] ?? null,
       lap: c.laps ? `အပတ် ${Math.min(c.laps, pass + 1)}/${c.laps} · Lap` : null,
       order: order.map((o) => { const d = (o.s - h.s) / Math.max(9, me.v); return { id: o.id, name: o.name, hot: o.id !== 'you' && !!s.heat[o.id], gap: o.id === 'you' ? '' : o.broken ? '🔧' : `${d > 0 ? '−' : '+'}${Math.min(99, Math.abs(d)).toFixed(1)}` }; }),
     });
@@ -401,7 +435,7 @@ export function createRace(host: MoodHost): MoodRun {
     hud.bend(bend ? { left: bend.left, sharp: bend.sharp, in: Math.max(0, bend.s - h.s) } : null);
 
     // ----- what there is to shout about
-    const ch = h.chapter === null ? null : CHAPTERS[h.chapter];
+    const ch = h.chapter === null ? null : chapterOf(h.chapter);
     const cue = ch?.cues[h.cues];
     if (cue && h.s > cue[0] * c.len) { h.cues++; shout(cue[1], [cue[2], cue[3]], true); }
     let near = false;
@@ -453,13 +487,51 @@ export function createRace(host: MoodHost): MoodRun {
         }
       }
     }
+    // ----- the long race: water, watches, and tea
+    let calm = false;
+    if (h.trail) {
+      const { pit, pools, gates } = h.trail;
+      const pool = pools.find((w) => Math.abs(w.s - h.s) < w.long / 2 + 1 && Math.abs(w.side - h.side) < w.half + 0.5);
+      h.wash = Math.max(0, h.wash - dt);
+      if (pool) {
+        // hit fast, the tyres float: speed goes, and the back wants to come round
+        if (me.v > 8) night.splash(b.x, ride.y, b.z, b.h, me.v);
+        if (me.v > 17) {
+          b.v -= (6 + (me.v - 17) * 3) * dt;
+          b.slide += Math.sign(h.side - pool.side || 1) * (me.v - 15) * 0.55 * dt;
+          drive.jar(0.22);
+          if (!h.wash) { h.wash = 5; audio.play('curse.whoosh', undefined, { level: 0.9 }); jeer('crash', [...pack.runners.map((r) => r.id)], 0.4); }
+        }
+      } else {
+        const ahead = pools.find((w) => w.s > h.s && w.s - h.s < 24 + me.v * 2 && Math.abs(w.side - h.side) < w.half + 1.4);
+        if (ahead) { const { lo, hi } = placeOn(c, ahead.s), left = ahead.side - lo > hi - ahead.side; word = left ? ['ရေအိုင်! ဘယ်ဘက်ကပ်', 'Water! Keep left'] : ['ရေအိုင်! ညာဘက်ကပ်', 'Water! Keep right']; }
+      }
+      const gate = gates[h.gates];
+      if (gate && h.s > gate.s) { h.gates++; hud.big(gate.name[0], `${gate.name[1]} · ${lapTime(h.clock)} · ${place}/${order.length}`, 'small title'); }
+      if (!h.rested) {
+        const to = pit - h.s;
+        if (to < BAY.before && to > -BAY.after) {
+          if (me.v < 0.8) h.rest += dt;
+          h.stopped = 0;
+          const still = Math.max(1, Math.ceil(BAY.stay - h.rest));
+          calm = me.v < 0.8;
+          word = calm ? [`လက်ဖက်ရည်သောက်နေတယ်… ${['', '၁', '၂', '၃'][still]}`, `Tea… ${still}`] : ['ဒီမှာ ရပ်! S', 'Stop here! S'];
+          if (h.rest >= BAY.stay) { h.rested = 'yes'; hud.big('ထွက်!', 'GO!', 'go'); audio.play('bell.gong'); shout('sein', ['သောက်ပြီးပြီ! ကဲ၊ သွား! မိုးကြိုးလာပြီ!', 'Drunk it? Then go! There’s thunder coming!'], true); }
+        } else if (to <= -BAY.after) {
+          h.rested = 'no';
+          h.extra += BAY.fine;
+          hud.big(`+${BAY.fine}`, 'လက်ဖက်ရည် မသောက်ခဲ့ဘူး · You missed the tea stop', 'small title');
+          shout('sein', ['ဟေ့! လက်ဖက်ရည် အေးသွားပြီ! ၁၅ စက္ကန့် ဒဏ်!', 'Hey! Your tea’s going cold! Fifteen seconds for that!'], true);
+        } else if (to < 260) { calm = to > 110; word = [`လမ်းလယ် လက်ဖက်ရည်ဆိုင်မှာ ရပ်ပါ · ${Math.round(to / 10) * 10} m`, 'Stop at the Halfway Tea House']; }
+      }
+    }
     if (h.lost > 1.2 || (h.stopped > 3 && !word)) word = ['လမ်းပေါ် ပြန်တင်ဖို့ R နှိပ်ပါ', 'Press R to get back on the road'];
     if (h.wrong > 0.8) word = ['ပြောင်းပြန် မောင်းနေတယ်! R နှိပ်ပါ', 'You are going the wrong way! Press R'];
-    hud.note(word ?? (h.clock < 9 && s.races < 3 ? ['W သွား · Shift အရှိန်တင် · S ဘရိတ် · Space နဲ့ကွေ့ရင် drift', 'W go, Shift flat out, S brake, Space in a bend to drift'] : null), !word);
+    hud.note(word ?? (h.clock < 9 && s.races < 3 ? ['W သွား · Shift အရှိန်တင် · S ဘရိတ် · Space နဲ့ကွေ့ရင် drift', 'W go, Shift flat out, S brake, Space in a bend to drift'] : null), calm || !word);
     if (h.lost > 7) putBack();
 
     if (h.s >= c.len - 1) {
-      h.time = h.clock;
+      h.time = h.clock + h.extra;
       h.phase = 'done';
       h.t = 0;
       hud.bend(null);
@@ -474,12 +546,12 @@ export function createRace(host: MoodHost): MoodRun {
   // ----- The camera on the starting line: from in front of them, round to behind the player
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3();
   function sweep(h: Heat, cam: THREE.PerspectiveCamera) {
-    const lines = h.chapter === null ? 0 : CHAPTERS[h.chapter].grid.length;
+    const lines = h.chapter === null ? 0 : chapterOf(h.chapter).grid.length;
     const whole = 2.4 + lines * 3.3;
     const mid = placeOn(h.course, h.s + 7);
     const y = h.ride.y;
     // each line has its speaker's face, if they are on the grid
-    const speaker = h.lines ? CHAPTERS[h.chapter!].grid[h.lines - 1][0] : null;
+    const speaker = h.lines ? chapterOf(h.chapter!).grid[h.lines - 1][0] : null;
     const r = h.pack.runners.find((q) => q.id === speaker);
     if (r) {
       const b = r.ride.body, car = h.course.kind === 'car', turn = (h.t * 0.1) % 1;
@@ -538,6 +610,7 @@ export function createRace(host: MoodHost): MoodRun {
     state: () => FRIENDS[m.id].role.join(' · '),
     menu: () => [
       s.step < STORY ? { my: s.opened ? 'ပြိုင်မယ်' : 'စကားပြော', en: s.opened ? 'Race!' : 'Talk', ok: !moving, go: () => hail(m.id) } : { my: 'ငြင်းမယ်၊ ပြိုင်မယ်!', en: 'Argue, then race for it', ok: !moving, go: () => hail(m.id) },
+      { my: 'မိုးညခရီးရှည် ပြိုင်မယ် 🌧', en: `The Long Wet Night: 7 km to Pathein Gyi${s.best.long ? ` · best ${lapTime(s.best.long)}` : ''}`, ok: !moving, go: () => hailLong(m.id) },
       ...(m.id === 'sein' && s.step > 0 ? [{ my: 'စက်နဲ့ တာယာ မြှင့်', en: 'Better engine and tyres', ok: true, go: workshop }] : []),
     ],
   }));
@@ -590,11 +663,13 @@ export function createRace(host: MoodHost): MoodRun {
       else if (heat.phase === 'run' && heat.tow > 0.3) { const k = (heat.tow - 0.3) * 0.02; cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; }
     },
     update(dt, time) {
+      if (heat?.trail && set && !moving) set.hour = night.sky(heat.phase === 'grid' || heat.phase === 'count' ? 0 : heat.s / heat.course.len);
       if (set) { override.hour = set.hour; override.weather = set.weather; }
+      night.update(dt);
       garage.update(dt, time, set && (set.hour < 6 || set.hour > 18) ? 1 : 0, !heat || heat.phase === 'grid');
       bubbles.update(dt, camera);
       if (heat) { hud.away = false; if (!moving || heat.phase === 'done') run(heat, dt, time); } else idle(dt);
     },
-    debug: { s, start, hail, putBack, get heat() { return heat; }, course, garage, home, keep, stock },
+    debug: { s, start, hail, hailLong, putBack, get heat() { return heat; }, course, garage, home, keep, stock },
   };
 }

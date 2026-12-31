@@ -11,7 +11,7 @@ import { findWay } from '../drive/route';
 // line between them is found on the drivers' own road net, so new streets need
 // nothing here. No three.js.
 
-export type CourseId = 'moat' | 'strand' | 'hill' | 'blocks' | 'highway' | 'king';
+export type CourseId = 'moat' | 'strand' | 'hill' | 'blocks' | 'highway' | 'king' | 'long';
 export interface CourseSpec {
   id: CourseId;
   name: T2;
@@ -46,6 +46,11 @@ export const COURSES: CourseSpec[] = [
     via: [{ x: 700, z: AXIS + 2 }, SOUTH, ROAD, NORTH, { x: 1510, z: AXIS + 2 }] },
   { id: 'king', name: ['ကျုံးဘုရင် ဖလား', 'The King of the Moat'], kind: 'car', hour: 20.2, weather: 'clear', from: { ...START, h: EAST },
     via: [{ x: 330, z: -108 }, { x: 575, z: -108 }, { x: 610, z: -200 }, { x: 700, z: AXIS + 2 }, ROAD, NORTH, { x: 700, z: AXIS - 2 }, { x: 420, z: AXIS - 2 }, { x: 366, z: -300 }, { x: 300, z: -362 }, { x: 180, z: -362 }, { x: 58.5, z: -230 }, { x: 66, z: -20 }, { x: 160, z: 4 }, { x: 238, z: -40 }, { x: 196, z: -108 }] },
+  // from sunset to nearly midnight, and from dry roads into the storm: see night.ts
+  { id: 'long', name: ['မိုးညခရီးရှည်', 'The Long Wet Night'], kind: 'car', hour: 17.9, weather: 'rain', from: { ...START, h: WEST },
+    via: [{ x: 110, z: -200 }, { x: 110, z: -320 }, { x: 180, z: -362 }, { x: 300, z: -362 }, { x: 366, z: -300 }, { x: 366, z: -170 }, { x: 330, z: -108 }, { x: 214, z: -108 },
+      { x: 110, z: -235 }, { x: 58.5, z: -230 }, { x: 66.5, z: 60 }, { x: 65.6, z: 216 }, { x: 68, z: 378 }, { x: 122, z: 390 }, { x: 110, z: 220 }, { x: 238, z: -40 },
+      { x: 330, z: -108 }, { x: 575, z: -108 }, { x: 610, z: -200 }, { x: 700, z: AXIS + 2 }, SOUTH, ROAD, NORTH, SOUTH, ROAD, { x: 1470, z: AXIS + 2 }] },
 ];
 export const courseOf = (id: CourseId) => COURSES.find((c) => c.id === id)!;
 
