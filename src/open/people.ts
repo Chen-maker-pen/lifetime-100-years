@@ -28,6 +28,9 @@ export interface Townsman {
   indoors: boolean;
   /** Drops what they are doing to look at something, for this many seconds. */
   look: { x: number; z: number; t: number } | null;
+  /** Seconds before they greet the player again, and before something can startle them again. */
+  greeted?: number;
+  jumpy?: number;
   /** Knocked off their feet. */
   fall?: Tumble | null;
   /** The place they have to walk back to after it. */
@@ -52,6 +55,10 @@ export class Townsfolk {
 
   /** Someone who was run into has got up again. */
   onHurt = (_t: Townsman) => {};
+
+  /** What someone thinks of the player: 1 glad to see them, 0 polite, -1 would rather not. */
+  regard = (_r: Resident) => 0;
+  private was: { x: number; z: number; talking: Townsman | null } | null = null;
 
   constructor(private parent: THREE.Object3D, private ground: (x: number, z: number) => number, private walkable: (x: number, z: number) => boolean = () => true) {}
 
@@ -174,12 +181,17 @@ export class Townsfolk {
       near.forEach(({ t, d }, i) => {
         if (!t.avatar && d < MAKE && i < MOST) {
           t.avatar = new Avatar(t.r.look);
+          t.avatar.who = t.r.name[0];
           this.parent.add(t.avatar.root);
         } else if (t.avatar) t.avatar.root.visible = d < DROP && i < MOST + 4;
       });
     }
+    const pace = this.was && dt > 0 ? Math.hypot(px - this.was.x, pz - this.was.z) / dt : 0;
+    const parted = this.was?.talking !== this.talking ? this.was?.talking : null;
+    this.was = { x: px, z: pz, talking: this.talking };
     for (const t of this.all) {
       if (!t.avatar?.root.visible || this.puppet(t)) continue;
+      if (!t.fall) this.notice(t, dt, px, pz, pace, parted === t);
       if (t.fall) {
         const on = tumble(t.fall, dt, { walkable: this.walkable }, t.y);
         t.x = t.fall.x;
@@ -250,9 +262,27 @@ export class Townsfolk {
       t.heading += Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading)) * Math.min(1, dt * 5);
       t.y = this.ground(t.x, t.z) + (seated ? 0.2 : 0);
       t.avatar.work = seated ? 'sit' : 'none';
+      t.avatar.lounging = seated;
       t.avatar.root.position.set(t.x, t.y, t.z);
       t.avatar.root.rotation.y = t.heading;
       t.avatar.update(dt, moved, dt > 0 ? moved / dt : 0, false);
+    }
+  }
+
+  /** What the body says before anyone speaks: a greeting, a start, a goodbye. */
+  private notice(t: Townsman, dt: number, px: number, pz: number, pace: number, parted: boolean) {
+    const a = t.avatar!;
+    const d = Math.hypot(t.x - px, t.z - pz);
+    t.greeted = Math.max(0, (t.greeted ?? 0) - dt);
+    t.jumpy = Math.max(0, (t.jumpy ?? 0) - dt);
+    const mind = this.regard(t.r);
+    if (parted && d < 6) { a.react(mind < 0 ? 'away' : 'wave', 2); t.greeted = 60; return; }
+    if (this.talking === t) { t.greeted = 60; return; }
+    // someone tearing past; a jump across the map is no cause for alarm
+    if (pace > 5.5 && pace < 45 && d < 3.6 && !t.jumpy) { a.react('startle', 1.1); t.jumpy = 8; return; }
+    if (d < 4.6 && d > 0.5 && pace < 5.5 && !t.greeted) {
+      t.greeted = 50 + Math.random() * 30;
+      a.react(mind < 0 ? 'away' : t.r.look.old ? 'yes' : mind > 0 ? 'wave' : Math.random() < 0.5 ? 'bow' : 'yes', mind < 0 ? 3 : 2);
     }
   }
 

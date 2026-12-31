@@ -170,6 +170,7 @@ export function createChapter(env: ChapterEnv) {
   const passenger = person({ outfit: 'longyi', shirt: '#a8c0d8', longyi: '#6a4a3a', old: true }, 0, 0, 0);
   const boatman = person({ outfit: 'longyi', hat: true, shirt: '#c9d2c0', longyi: '#4a3a5a' }, SPOT.boatman.x, SPOT.boatman.z, Math.PI / 2);
   const dawMyint = person({ outfit: 'longyi', shirt: '#f3e2ea', longyi: '#7a2a4a', skin: '#9a6440' }, SPOT.dawmyint.x, SPOT.dawmyint.z, Math.PI * 0.75, true);
+  for (const [a, who] of [[utun, 'ဦးထွန်း'], [bahla, 'ဦးဘလှ'], [busDriver, 'ကားဆရာ'], [passenger, 'ခရီးသည်'], [boatman, 'လှေဆရာ'], [dawMyint, 'ဒေါ်မြင့်']] as const) a.who = who;
   busDriver.work = 'sit';
   passenger.work = 'sit';
 

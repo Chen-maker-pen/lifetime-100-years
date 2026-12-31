@@ -67,7 +67,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
   // The field, built a piece at a time as the player comes near
   let ground: Ground | null = null;
   const rigs = new Map<CarterId | 'you', Rig>();
-  const folk = new Map<PersonId, { body: Avatar; x: number; z: number; h: number; talk: number }>();
+  const folk = new Map<PersonId, { body: Avatar; x: number; z: number; h: number }>();
   let music: RadioSet | null = null;
   const parked = new Map<CarterId | 'you', Cart>();
   (['you', ...CARTER_IDS] as const).forEach((id, i) => { const at = FAIR.paddock[i]; parked.set(id, { ...at, v: 0, s: 0, side: 0, steer: 0, tip: 0 }); });
@@ -80,15 +80,16 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     },
     ...(['you', ...CARTER_IDS] as const).map((id) => () => {
       const who = id === 'you' ? MINE : CARTERS[id];
-      const r = new Rig(world.materials, who.color, who.oxen!, id === 'you' ? null : CARTERS[id].look);
+      const r = new Rig(world.materials, who.color, who.oxen!, id === 'you' ? null : CARTERS[id].look, id === 'you' ? '' : CARTERS[id].name[0]);
       r.place(parked.get(id)!, land, 0);
       host.scene.add(r.root);
       rigs.set(id, r);
     }),
     ...(Object.keys(CARTERS) as PersonId[]).map((id) => () => {
       const body = new Avatar(CARTERS[id].look);
+      body.who = CARTERS[id].name[0];
       host.scene.add(body.root);
-      folk.set(id, { body, ...stand(id), talk: 0 });
+      folk.set(id, { body, ...stand(id) });
     }),
   ];
   const build = (all = false) => { do builds.shift()?.(); while (all && builds.length); };
@@ -197,7 +198,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
       else host.toast([`ပွဲ ${myNum(s.step + 1)} — ${ROUNDS[s.step].title[0]}`, `Race ${s.step + 1}: ${ROUNDS[s.step].title[1]}`], true);
     },
   };
-  const speak = (id: PersonId, seconds: number) => { const f = folk.get(id); if (f) f.talk = seconds; };
+  const speak = (id: PersonId, seconds: number) => { const f = folk.get(id); f?.body.react('talk', seconds); };
   function hail(id: PersonId) {
     speak(id, 5);
     if (champion()) {
@@ -495,7 +496,6 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     if (!line) { talkers = null; return; }
     talkers.t = 2.6;
     const f = folk.get(line[0])!;
-    f.talk = 2.4;
     bubbles.say(() => (heat ? null : new THREE.Vector3(f.x, land(f.x, f.z) + 2, f.z)), [line[1], line[2]], 3, called(line[0]));
   }
   const wave = (time: number): NonNullable<Avatar['act']> => ({ head, arms }) => {
@@ -518,8 +518,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
       if (!f.body.root.visible) continue;
       const want = away < 4 && !heat ? Math.atan2(f.x - p.x, f.z - p.z) : stand(id).h;
       f.h += Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h)) * Math.min(1, dt * 5);
-      f.talk -= dt;
-      f.body.act = f.talk > 0 || (heat && id === 'daw' && heat.phase === 'run') ? wave(time) : null;
+      f.body.act = heat && id === 'daw' && heat.phase === 'run' ? wave(time) : null;
       f.body.root.position.set(f.x, land(f.x, f.z), f.z);
       f.body.root.rotation.y = f.h;
       f.body.update(dt, 0, 0, false);

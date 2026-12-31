@@ -61,6 +61,9 @@ if (playing.grow) setGrowth(playing.grow);
 const game = openGame({ x: START.x, z: START.z, y: 0, heading: START.heading });
 if (game.fresh) playing.begin?.(game);
 const me = new Avatar(PLAYER_LOOK);
+me.who = 'ကိုယ်တိုင်';
+Avatar.me = me;
+Avatar.eye = new THREE.Vector3();
 scene.add(me.root);
 const world = createWorld(scene, textures, me);
 const lighting = new Lighting(renderer, scene, world.farm.lanterns, world.farm.lanternGlow, world.waterMaterial, { near: 36, far: 230, haze: 0.0019 });
@@ -620,6 +623,8 @@ function frame(now: number) {
   const sx = player.x;
   const sz = player.z;
   walk(dt);
+  // what people look at when they look at the player
+  Avatar.eye!.set(player.x, player.y + (chapter.riding ? 1.3 : 1.55), player.z);
   let autoWalked = chapter.update(dt, elapsed);
   // ?dev&turbo runs the simulation several steps a frame (for slow test machines)
   for (let i = 1; i < turbo; i++) { elapsed += dt; autoWalked = chapter.update(dt, elapsed) || autoWalked; }

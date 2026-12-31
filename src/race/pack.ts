@@ -63,7 +63,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     scene.add(ride.root);
     drive.guests.push(ride);
     let body: Avatar | null = null;
-    if (course.kind === 'moto') { body = new Avatar(f.look); body.work = 'sit'; scene.add(body.root); }
+    if (course.kind === 'moto') { body = new Avatar(f.look); body.work = 'sit'; body.who = f.name[0]; scene.add(body.root); }
     return { id: e.id, name: f.name, s, v: 0, side, time: null, broken: false, ride, body, skill: e.skill, heat: e.heat ?? 0, lane: side, aim: side, slip: 0, next: 5 + Math.random() * 6, wide: 0, wander: Math.random() * 6, breakAt: null, push: 1, rest: 0, stay: 4.2 + Math.random() * 1.6, blind: null, seen: null };
   });
 

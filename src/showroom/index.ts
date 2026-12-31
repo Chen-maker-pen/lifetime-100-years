@@ -132,6 +132,7 @@ export function createShowroom(host: ShowroomHost) {
 
   // Ma Wai Wai, who sells them
   const seller = new Avatar({ outfit: 'longyi', model: 'woman', shirt: '#f2f0ea', longyi: '#8a1f2a', hat: false, skin: '#b9835c' });
+  seller.who = 'မဝေဝေ';
   seller.root.visible = false;
   scene.add(seller.root);
   let heading = SELLER.h;

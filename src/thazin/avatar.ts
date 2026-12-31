@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { acting, clock, type Gesture } from '../audio/acting';
 import { bare, bareMaterial } from '../sky/bare';
+import { GESTURES, HEADS } from './gestures';
 import { Retarget, whenVillager, type ModelName } from './villager';
 
 // A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
@@ -264,6 +266,26 @@ export class Avatar {
   /** Eyes shut. */
   asleep = false;
   private acted = false;
+  /** Whose body this is, by the name their lines carry: it speaks with its mouth and hands when they do. */
+  who = '';
+  /** Seated with nothing to hold, so the hands are free to talk. */
+  lounging = false;
+  /** The player's own body, which does not look at itself. */
+  static me: Avatar | null = null;
+  /** Where the player's eyes are, for people to look at; null when there is no one to be seen. */
+  static eye: THREE.Vector3 | null = null;
+  /** Whoever spoke last, for those standing by to turn to. */
+  private static floor: { by: Avatar; at: THREE.Vector3; until: number } | null = null;
+  private once: { gesture: Gesture; t: number; long: number } | null = null;
+  /** The gesture being made, how fully, and how fully the hands may. */
+  private doing: Gesture = 'talk';
+  private doingT = 0;
+  private shown = 0;
+  private gaze = { yaw: 0, pitch: 0, k: 0 };
+  private jaw: { angle: number } | null = null;
+  private brows: { angle: number }[] = [];
+  /** Lively or quiet, right- or left-handed: people do not all move alike. */
+  private manner = { size: 0.75 + Math.random() * 0.45, pace: 0.85 + Math.random() * 0.35, hand: Math.random() < 0.8 ? 1 : 0 };
   private workTime = 0;
   private bend = 0;
   private sit = 0;
@@ -611,6 +633,8 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     if (this.clothes) this.wear(this.clothes);
     if (this.haunt) this.stain();
     this.lids = ['orbicularis03L', 'orbicularis03R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
+    this.jaw = this.retarget.addNod('jaw');
+    this.brows = ['oculi01L', 'oculi01R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.retarget.sync();
   }
 
@@ -629,6 +653,101 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     const closing = this.nextBlink < 0 ? Math.sin(Math.min(1, -this.nextBlink / 0.16) * Math.PI) : 0;
     if (this.nextBlink < -0.16) this.nextBlink = 1.5 + Math.random() * 4.5;
     for (const l of this.lids) l.angle = LID * (this.asleep ? 1 : closing);
+  }
+
+  /** One gesture, whether or not anything is said: a wave, a nod. */
+  react(gesture: Gesture, seconds = 1.8) { this.once = { gesture, t: 0, long: seconds }; }
+
+  /** Speaking, listening and looking at whoever is there. */
+  private express(dt: number, speed: number) {
+    const now = this.who ? acting(this.who) : null;
+    if (this.once && (this.once.t += dt) > this.once.long) this.once = null;
+    const free = !this.act && !this.asleep && this.haunt < 0.3;
+    const g = now?.gesture ?? this.once?.gesture ?? null;
+    const sec = now ? now.t : this.once?.t ?? 0;
+    const left = now ? now.long - now.t : this.once ? this.once.long - this.once.t : 0;
+    // one gesture dies down before the next begins
+    const on = g && free && left > 0.25;
+    if (on && g !== this.doing && this.shown < 0.12) { this.doing = g; this.doingT = 0; }
+    this.shown += ((on && g === this.doing ? 1 : 0) - this.shown) * (1 - Math.exp(-dt * (on ? 7 : 5)));
+    this.doingT += dt * this.manner.pace;
+    const open = now?.open ?? 0;
+
+    // ----- the face
+    if (this.jaw) this.jaw.angle += (-open * 0.17 - this.jaw.angle) * Math.min(1, dt * 22);
+    for (const b of this.brows) b.angle += ((g === 'ask' || g === 'startle' ? 0.14 : g === 'spirited' || g === 'laugh' ? 0.09 : open * 0.05) - b.angle) * Math.min(1, dt * 8);
+
+    // ----- the eyes and head: to the speaker, or to the player when they are close
+    const me = Avatar.me === this;
+    const m = this.root.matrixWorld.elements;
+    if (now && now.t <= now.long) {
+      const floor = Avatar.floor?.by === this ? Avatar.floor : (Avatar.floor = { by: this, at: new THREE.Vector3(), until: 0 });
+      floor.at.set(m[12], m[13] + 1.55, m[14]);
+      floor.until = clock() + 0.7;
+    }
+    let want = 0;
+    let yaw = 0;
+    let pitch = 0;
+    if (free && (this.who || me) && (this.work === 'none' || this.work === 'sit' || this.work === 'lead' || this.work === 'hand') && g !== 'away') {
+      const look = (at: THREE.Vector3, reach: number) => {
+        const dx = at.x - m[12], dy = at.y - m[13] - (this.work === 'sit' ? 1.1 : 1.55), dz = at.z - m[14];
+        const flat = Math.hypot(dx, dz);
+        if (flat > reach || flat < 0.25) return false;
+        // the body's own right and front
+        const x = (dx * m[0] + dz * m[2]) / flat, z = (dx * m[8] + dz * m[10]) / flat;
+        yaw = Math.atan2(-x, -z);
+        pitch = Math.atan2(dy, flat);
+        return Math.abs(yaw) < 2;
+      };
+      const floor = Avatar.floor && Avatar.floor.until > clock() && Avatar.floor.by !== this ? Avatar.floor : null;
+      const beat = this.life * 0.16 % 1;
+      if (floor && look(floor.at, 6)) want = beat < 0.85 ? 1 : 0.3;
+      else if (!me && Avatar.eye && look(Avatar.eye, now ? 9 : 5.5)) want = now ? (beat < 0.75 ? 1 : 0.35) : beat < 0.5 ? 0.9 : 0;
+      want *= speed > 0.5 ? 0.6 : 1;
+    }
+    const e = 1 - Math.exp(-dt * 5);
+    const z = this.gaze;
+    z.k += (want - z.k) * e;
+    if (want) {
+      z.yaw += (THREE.MathUtils.clamp(yaw, -1.25, 1.25) - z.yaw) * e;
+      z.pitch += (THREE.MathUtils.clamp(pitch, -0.45, 0.45) - z.pitch) * e;
+    }
+    const twist = this.upper.rotation;
+    twist.y = z.yaw * z.k * 0.22;
+    twist.z = 0;
+    this.head.rotation.y = this.head.rotation.y * (1 - z.k) + z.yaw * z.k * 0.75;
+    this.head.rotation.x += z.pitch * z.k * 0.8;
+
+    // ----- the words in the head: a dip on every stressed syllable, and what the gesture asks
+    const k = this.shown * this.manner.size;
+    const t = this.doingT;
+    this.head.rotation.x -= open * 0.09;
+    if (k > 0.01) {
+      const h = HEADS[this.doing]?.(t);
+      if (h) { this.head.rotation.x += h[0] * k; this.head.rotation.y += h[1] * k; this.head.rotation.z += h[2] * k; twist.x += (h[3] ?? 0) * k; }
+    } else if (want > 0.6 && !now && Avatar.floor && Avatar.floor.until > clock()) {
+      // someone listening nods now and then
+      const nod = this.life * 0.23 % 1;
+      if (nod < 0.16) this.head.rotation.x -= Math.sin(nod / 0.16 * Math.PI * 2) ** 2 * 0.1;
+    }
+
+    // ----- the hands
+    const hands = this.hold === 'none' && (this.work === 'none' || (this.work === 'sit' && this.lounging));
+    const pose = hands && k > 0.01 ? GESTURES[this.doing](t, open, sec) : null;
+    this.arms.forEach((a, i) => {
+      const s = a.side;
+      const p = pose && (pose.both ?? (i === this.manner.hand ? pose.one : pose.other));
+      const w = p ? Math.min(1, this.shown * (pose.exact ? 1 : 0.6 + 0.4 * this.manner.size)) : 0;
+      a.shoulder.rotation.y = 0;
+      a.wrist.rotation.set(0, 0, 0);
+      if (!p || !w) return;
+      a.shoulder.rotation.x += (p[0] - a.shoulder.rotation.x) * w;
+      a.shoulder.rotation.z += (s * p[1] - a.shoulder.rotation.z) * w;
+      a.shoulder.rotation.y = s * p[2] * w;
+      a.elbow.rotation.x += (p[3] - a.elbow.rotation.x) * w;
+      a.wrist.rotation.x = (p[4] ?? 0) * w;
+      a.wrist.rotation.z = s * (p[5] ?? 0) * w;
+    });
   }
 
   /**
@@ -683,6 +802,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     this.body.rotation.x = -0.04 * this.blend * Math.min(1, speed / 2);
     this.pose(dt);
     this.alive(dt);
+    this.express(dt, speed);
     if (this.act) {
       this.acted = true;
       this.act({ root: this.root, body: this.body, upper: this.upper, head: this.head, arms: this.arms, legs: this.legs }, dt);
