@@ -74,6 +74,9 @@ export interface ChapterEnv {
   setPose(x: number, z: number, heading: number, feet?: number): void;
 }
 
+/** The driver, on the right, looks a little towards the middle of the car, which brings the far door mirror into view; rad. */
+const INWARD = 0.12;
+
 export type CameraMode =
   | { kind: 'still'; pos: THREE.Vector3; at: THREE.Vector3 }
   | { kind: 'follow'; lift?: number; distance?: number }
@@ -2490,7 +2493,7 @@ export function createChapter(env: ChapterEnv) {
       if (drive.riding) {
         const v = drive.riding;
         // the driver looks round as the passenger gets out
-        if (drive.inside && !living.alighting) return { kind: 'eye', pos: drive.eye!, yaw: v.body.h, pitch: v.pitch - 0.07 };
+        if (drive.inside && !living.alighting) return { kind: 'eye', pos: drive.eye!, yaw: v.body.h + (v.kind === 'car' ? INWARD : 0), pitch: v.pitch - 0.07 };
         const fast = Math.min(1, Math.abs(v.body.v) / 20);
         return { kind: 'follow', lift: v.kind === 'car' ? 0.45 : 0.25, distance: (v.kind === 'car' ? 6.6 : 4.8) + fast * 1.8 };
       }

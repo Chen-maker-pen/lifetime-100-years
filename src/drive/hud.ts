@@ -42,6 +42,7 @@ export class DriveHud {
   show(speed: number | null, radio = false, aside = false) {
     this.el.hidden = speed === null;
     this.el.classList.toggle('aside', aside);
+    document.body.classList.toggle('at-wheel', aside && speed !== null);
     if (speed === null) return;
     if (this.radio) this.radio.hidden = !radio;
     const k = Math.round(Math.abs(speed) * 3.6);

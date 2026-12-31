@@ -85,6 +85,8 @@ class Fit {
   }
   y(y: number) { return y > HIGH ? HIGH + this.dy + (y - HIGH) * this.head : y < LOW ? LOW + this.dy + (y - LOW) * this.foot : y + this.dy; }
   at(x: number, y: number, z: number): V { return [x * this.k, this.y(y), z + this.dz]; }
+  /** Room between the dashboard and the roof, as a share of the wagon's. */
+  get headroom() { return this.head; }
   /** Just inside the windscreen at this height. */
   screen(y: number) { return this.slant(this.y(y)) + 0.22; }
   /** Where the seats end, in the wagon's measures. */
@@ -263,8 +265,14 @@ export class Cabin {
   private swingV = 0;
   private was = 0;
 
-  /** The driver's eyes in a car of this style. */
-  static eye(style: Style) { return new THREE.Vector3(...new Fit(style).at(0.36, 1.25, 0.16)); }
+  /** The driver's eyes in a car of this style, far enough back for both door mirrors to be in view. */
+  static eye(style: Style) {
+    const fit = new Fit(style);
+    // under a low roof the driver slides down and forward, or the roof would hide the mirror beside them
+    const low = Math.max(0, 1 - fit.headroom);
+    const [x, y, z] = fit.at(0.36, 1.25, 0.36 - 0.25 * low);
+    return new THREE.Vector3(x, y - 0.22 * low, z);
+  }
 
   constructor(style: Style) {
     const fit = new Fit(style);
@@ -364,7 +372,13 @@ export class Cabin {
     const tall = fit.y(1.375) - fit.y(1.295);
     this.mirrors.push(put(glass(0.29 * fit.k, tall, 0.74, 0.26, Math.min(1, tall * 7.2)), shared.view, [0.0425 * fit.k, fit.y(1.335), fit.screen(1.335) + 0.02], [0.05, 0.22, 0], this.small));
     const [mx, my, mz] = d.mirror;
-    for (const s of [-1, 1]) this.mirrors.push(put(s > 0 ? glass(0.135, 0.09, 0.42, 0.1, 0.86) : glass(0.135, 0.09, 0.9, 0.58, 0.86), shared.view, [s * (mx - 0.014), my, mz + 0.014], [0, s * 0.12, 0], this.small));
+    // the door mirrors' glass is turned in towards the driver, the far one more, in a black surround
+    for (const s of [-1, 1]) {
+      const turn = s > 0 ? -0.08 : 0.3;
+      const at: V = [s * (mx - 0.012), my, mz + (s > 0 ? 0.03 : 0.042)];
+      put(new RoundedBoxGeometry(0.176, 0.114, 0.03, 2, 0.014), RUBBER, [at[0], at[1], at[2] - 0.017], [0, turn, 0], this.small);
+      this.mirrors.push(put(s > 0 ? glass(0.16, 0.1, 0.42, 0.1, 0.8) : glass(0.16, 0.1, 0.9, 0.58, 0.8), shared.view, at, [0, turn, 0], this.small));
+    }
 
     // wipers lying along the foot of the windscreen
     for (const x of [-0.42, 0.28]) {
