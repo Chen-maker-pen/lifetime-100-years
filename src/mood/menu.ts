@@ -82,6 +82,7 @@ export class MoodMenu {
     const pic = el('div', 'pic');
     pic.style.backgroundImage = `url("${import.meta.env.BASE_URL}${m.image}")`;
     if (here) pic.append(el('b', 'now', 'အခု ကစားနေ · Playing now'));
+    if (this.first && i === 0 && !been) pic.append(el('b', 'now', 'လူသစ်ဆို ဒီက စပါ · New here? Start with this'));
     const go = el('button', 'go');
     const words = here || been ? ['ဆက်ကစား', 'Continue'] : ['စကစား', 'Start'];
     go.append(el('kbd', '', String(i + 1)), el('span', '', words[0]), el('small', '', been ? `${words[1]} · Day ${been.day} · ${Math.round(been.kyat).toLocaleString('en-US')} Ks` : words[1]));
