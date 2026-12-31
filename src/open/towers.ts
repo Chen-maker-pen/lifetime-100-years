@@ -70,6 +70,22 @@ export const FLOOR = 3.3;
 const PODIUM = 5;
 export const towerHeight = (t: Tower) => PODIUM + (t.floors - 1) * FLOOR;
 
+/** A tower's outline: 0 plain, 1 set back above two thirds, 2 two slabs of different height. */
+const shapeOf = (t: Tower, n: number) => (t.floors < 10 ? 0 : n % 3);
+/** The highest roof of the n-th tower of a list: its middle, size, and height above the ground. */
+export function roofOf(t: Tower, n: number) {
+  const shape = shapeOf(t, n);
+  return { x: shape === 2 ? t.x - t.w * 0.225 : t.x, w: t.w * [1, 0.72, 0.55][shape], d: t.d * (shape === 1 ? 0.72 : 1), y: towerHeight(t) + 1 };
+}
+/** The boxes a tower is made of, above ground level 0, for whatever has to be stopped by its walls. */
+export function towerBoxes(t: Tower, n: number) {
+  const shape = shapeOf(t, n), r = roofOf(t, n), top = towerHeight(t);
+  const box = (x: number, w: number, d: number, y1: number) => ({ x0: x - w / 2, x1: x + w / 2, z0: t.z - d / 2, z1: t.z + d / 2, y0: 0, y1 });
+  if (shape === 1) return [box(t.x, t.w, t.d, PODIUM + Math.round((t.floors - 1) * 0.66) * FLOOR + 0.8), box(r.x, r.w, r.d, r.y)];
+  if (shape === 2) return [box(r.x, r.w, r.d, r.y), box(t.x + t.w * 0.275, t.w * 0.45, t.d * 0.86, top - 2 * FLOOR + 1)];
+  return [box(t.x, t.w, t.d, r.y)];
+}
+
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const el = document.createElement('canvas');
   el.width = w;
@@ -186,15 +202,16 @@ function walls(w: number, h: number, d: number, x: number, y: number, z: number,
 let made: Record<string, THREE.MeshStandardMaterial> | null = null;
 
 /** Draws the towers. `sign` makes the name board over each lobby. */
-export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, sign: ((t: Tower) => THREE.Mesh) | null) {
+export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, sign: ((t: Tower) => THREE.Mesh) | null, stairs: (n: number) => 'n' | 's' | 'e' | 'w' | null = () => null) {
   const by: Record<TowerStyle | 'trim' | 'shop', THREE.BufferGeometry[]> = { glass: [], flats: [], bands: [], trim: [], shop: [] };
   const white = new THREE.Color('#ffffff');
   const trim = (w: number, h: number, d: number, x: number, y: number, z: number, tone = '#cfc9bc') => by.trim.push(walls(w, h, d, x, y, z, new THREE.Color(tone)));
   /** Real balconies over the painted ones: a floor slab and a parapet on every other bay. */
-  const balconies = (w: number, h: number, d: number, x: number, y: number, z: number, tint: string) => {
+  const balconies = (w: number, h: number, d: number, x: number, y: number, z: number, tint: string, without: number) => {
     const slab = new THREE.Color(tint).multiplyScalar(0.92);
     const wall = new THREE.Color(tint).multiplyScalar(1.04);
     for (let side = 0; side < 4; side++) {
+      if (side === without) continue;
       const across = side % 2 ? d : w, out = (side % 2 ? w : d) / 2 + 0.45;
       const n = Math.max(1, Math.round(across / BAY)), bay = across / n;
       const a = side * Math.PI / 2;
@@ -212,7 +229,8 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
     const tint = new THREE.Color(t.tint);
     const body = (w: number, h: number, d: number, x: number, y: number, z: number) => {
       by[t.style].push(walls(w, h, d, x, y, z, tint));
-      if (t.style === 'flats' && sign) balconies(w, h, d, x, y, z, t.tint);
+      // none where a stair goes up
+      if (t.style === 'flats' && sign) balconies(w, h, d, x, y, z, t.tint, ['s', 'e', 'n', 'w'].indexOf(stairs(n) ?? ''));
     };
     const H = (t.floors - 1) * FLOOR;
     const top = y0 + PODIUM + H;
@@ -220,8 +238,8 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
     by.shop.push(walls(t.w, PODIUM - 0.6, t.d, t.x, y0, t.z, white, 4, 1));
     trim(t.w + 1.2, 0.6, t.d + 1.2, t.x, y0 + PODIUM - 0.6, t.z, '#e4ded0');
     trim(t.w + 0.8, 0.25, t.d + 0.8, t.x, y0, t.z, '#9a948a');
-    const shape = n % 3;
-    if (shape === 0 || t.floors < 10) {
+    const shape = shapeOf(t, n);
+    if (shape === 0) {
       body(t.w, H, t.d, t.x, y0 + PODIUM, t.z);
     } else if (shape === 1) {
       // steps back above two thirds
@@ -236,9 +254,8 @@ export function buildTowers(parent: THREE.Object3D, list: Tower[], y0: number, s
       trim(t.w * 0.45 + 0.3, 1, t.d * 0.86 + 0.3, t.x + t.w * 0.275, top - 2 * FLOOR, t.z);
     }
     // roof: parapet, lift house, tanks and a mast
-    const rw = shape === 1 && t.floors >= 10 ? 0.72 : shape === 2 && t.floors >= 10 ? 0.55 : 1;
-    const rx = shape === 2 && t.floors >= 10 ? t.x - t.w * 0.225 : t.x;
-    const rd = rw === 0.72 ? 0.72 : 1;
+    const roof = roofOf(t, n);
+    const rx = roof.x, rw = roof.w / t.w, rd = roof.d / t.d;
     trim(t.w * rw + 0.35, 1.1, t.d * rd + 0.35, rx, top - 0.1, t.z);
     trim(t.w * rw * 0.4, 3, t.d * rd * 0.4, rx, top + 0.8, t.z, '#b9b3a6');
     for (const [dx, dz] of [[-0.3, 0.3], [0.3, 0.3]]) {

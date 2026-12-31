@@ -1,5 +1,5 @@
 import { BOARDS, glassFor, hasGlassFront, railUv, shopUv, signUv, wallUv, type WallKind } from './atlas';
-import { at, frame, rgb, shade, type Rgb, type Sheet, type Sheets, type Uv, WHITE } from './mesh';
+import { at, frame, rgb, shade, type Rgb, type Sheet, Sheets, type Uv, WHITE } from './mesh';
 import type { Strip } from './city';
 import type { PropKind } from './props';
 
@@ -25,6 +25,10 @@ export interface Lot {
   t: number;
   /** The shops on the ground floor, filled in as they are built. */
   units: Unit[];
+  /** People go up onto this roof: nothing is put on it. */
+  bare?: boolean;
+  /** It has a flat roof, once built. */
+  flat?: boolean;
 }
 /** One shop: where it is along the front, whether you can see in or it has glass doors, and where its keeper stands (in the building's own frame). */
 export interface Unit { board: number; x: number; w: number; open: boolean; keeper: { x: number; z: number; y: number }; }
@@ -317,7 +321,17 @@ export function buildHouse(l: Lot, sheets: Sheets<SheetKind>, prop: Prop, r: () 
       plain.box(f, 0, H + ph - 0.02, 0.05, w + 0.2, 0.1, 0.32, shade(tone, 1.04), 'b');
       for (const x of [-hw + 0.2, hw - 0.2]) plain.tube(f, x, H + ph, 0, 0.09, 0.17, 0.4, c, 7, true);
     }
+    l.flat = true;
+    clutter(c);
+  }
+
+  /** Sheds, tanks and washing on a flat roof. */
+  function clutter(c: Rgb) {
     const free = d - 1.5;
+    // on a roof that people use, the same is built out of sight, so that the rest of the town stays as it was
+    const away = l.bare ? new Sheets<SheetKind>() : null;
+    const got = (k: SheetKind) => (away ? away.get(k, l.x, l.z) : get(k));
+    const plain = got('plain'), iron = got('iron'), put: Prop = away ? () => {} : prop;
     // the stair head
     if (k > 2 && r() < 0.7) {
       const x = (r() < 0.5 ? -1 : 1) * (hw - 1.5);
@@ -330,10 +344,10 @@ export function buildHouse(l: Lot, sheets: Sheets<SheetKind>, prop: Prop, r: () 
       const cc = rgb(pick(['#b8bbbb', '#a86a48', '#7f9ab0', '#8fa58a', '#c08a66']));
       for (const x of [-hw + 0.3, hw - 0.3]) for (const z of [z0, z1]) plain.box(f, x, H, z, 0.1, 2.2, 0.1, rgb('#6f7376'), 'd');
       slab(iron, -hw + 0.1, hw - 0.1, H + 2.5, z1 - 0.2, H + 2.15, z0 + 0.3, cc, 0.8);
-      if (r() < 0.5) { const cloth = get('cloth'); for (let i = 0; i < 5; i++) { const x = -hw + 0.6 + i * 0.6; if (x < hw - 0.6) { const q = rgb(pick(CLOTHES)); cloth.panel(f, x, H + 1, z0, 0.44, 0.9, [0, 0, 0.2, 0.4], q, shade(q, 0.85)); } } }
+      if (r() < 0.5) { const cloth = got('cloth'); for (let i = 0; i < 5; i++) { const x = -hw + 0.6 + i * 0.6; if (x < hw - 0.6) { const q = rgb(pick(CLOTHES)); cloth.panel(f, x, H + 1, z0, 0.44, 0.9, [0, 0, 0.2, 0.4], q, shade(q, 0.85)); } } }
     }
-    if (r() < 0.8) prop('tank', at(f, (r() - 0.5) * (w - 2), -d * (0.35 + r() * 0.3)), l.y + H + 0.02, r() * 3, pick(['#2f62a8', '#22252a', '#2f7a52', '#c9ccce', '#2f62a8']), 0.85 + r() * 0.35);
-    if (r() < 0.4) prop('dish', at(f, (r() - 0.5) * (w - 1.2), -1), l.y + H, r() * 0.8 + 2, pick(['#e8e8e4', '#d8403a', '#e8e8e4']));
+    if (r() < 0.8) put('tank', at(f, (r() - 0.5) * (w - 2), -d * (0.35 + r() * 0.3)), l.y + H + 0.02, r() * 3, pick(['#2f62a8', '#22252a', '#2f7a52', '#c9ccce', '#2f62a8']), 0.85 + r() * 0.35);
+    if (r() < 0.4) put('dish', at(f, (r() - 0.5) * (w - 1.2), -1), l.y + H, r() * 0.8 + 2, pick(['#e8e8e4', '#d8403a', '#e8e8e4']));
     // columns left sticking up for the storey they mean to add
     if (style === 'raw' || (k < 5 && r() < 0.25)) for (const x of [-hw + 0.2, hw - 0.2]) for (const z of [-0.2, -d / 2, -d + 0.2]) {
       plain.box(f, x, H, z, 0.26, 1.2, 0.26, rgb('#a59f92'), 'd');

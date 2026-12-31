@@ -650,10 +650,53 @@ function flare() {
   return toPeak(a);
 }
 
+// ---------------------------------------------------------------------------
+// The paint match
+
+/** Compressed air letting a ball go: a flat pop and the hiss after it. */
+function airShot(v: number, long: boolean) {
+  const r = rng((long ? 850 : 840) + v);
+  const a = struck(long ? 0.6 : 0.22, [{ f: (long ? 120 : 210) + v * 16, a: 1, d: long ? 0.05 : 0.018 }, { f: (long ? 260 : 460) + v * 30, a: 0.5, d: 0.012 }], r, 1, 0.02);
+  mix(a, hit(long ? 0.4 : 0.12, long ? 0.07 : 0.02, 'band', long ? 900 : 1700, 0.7, r), 0, 1.5);
+  mix(a, hit(0.18, 0.05, 'high', 3200, 0.7, r), 0.006, 0.3);
+  return toPeak(long ? reverb(a, 0.25) : a);
+}
+/** A ball of paint bursting: a slap, then drops. */
+function splat(v: number) {
+  const r = rng(860 + v);
+  const a = seconds(0.45);
+  mix(a, hit(0.12, 0.016, 'low', 1500 + v * 160, 0.9, r), 0, 1.6);
+  mix(a, hit(0.16, 0.03, 'band', 900 + v * 120, 1.4, r), 0.008, 1);
+  for (let i = 0; i < 6; i++) mix(a, hit(0.03, 0.006, 'band', 1500 + r() * 2200, 3, r), 0.05 + r() * 0.3, 0.35 * r());
+  return toPeak(a);
+}
+/** One going by the ear. */
+function whizz(v: number) {
+  const r = rng(870 + v);
+  const a = noise(0.22, r);
+  const f = new Filter('band', 2600, 5);
+  for (let i = 0; i < a.length; i++) {
+    const t = i / a.length;
+    if (i % 16 === 0) f.set(3100 - 1900 * t + v * 200, 5);
+    a[i] = f.run(a[i]) * Math.sin(Math.PI * t) ** 2;
+  }
+  return toPeak(a);
+}
+/** Balls poured into the hopper, and its lid. */
+function reload() {
+  const r = rng(880);
+  const a = seconds(1.1);
+  for (let i = 0; i < 22; i++) mix(a, hit(0.03, 0.005, 'band', 1300 + r() * 1500, 3, r), 0.12 + i * 0.028 + r() * 0.02, 0.4 + r() * 0.5);
+  mix(a, struck(0.1, [{ f: 640, a: 1, d: 0.012 }, { f: 1500, a: 0.5, d: 0.008 }], r), 0.02, 0.8);
+  mix(a, struck(0.1, [{ f: 480, a: 1, d: 0.014 }, { f: 1250, a: 0.5, d: 0.008 }], r), 0.9, 1);
+  return toPeak(a);
+}
+
 const eng = (k: EngineKind): Record<string, Render> => ({ [`engine.${k}.slow`]: () => engine(k, false), [`engine.${k}.fast`]: () => engine(k, true) });
 
 export const RENDER: Record<string, Render> = {
   'curse.groan': groan, 'curse.shriek': shriek, 'curse.laugh': laugh, 'curse.heart': heart, 'curse.hit': blow, 'curse.crack': crack, 'curse.whoosh': whoosh, 'curse.fall': fallen, 'curse.hurt': hurt, 'curse.claw': claw, 'curse.fire': flare,
+  'paint.shot': (v) => airShot(v, false), 'paint.long': (v) => airShot(v, true), 'paint.splat': splat, 'paint.whizz': whizz, 'paint.load': reload,
   'bell.temple': (v) => toPeak(bronze([220, 185, 247][v % 3], 9, 1 + v)),
   'bell.small': (v) => toPeak(bronze([523, 587, 659][v % 3], 3.4, 9 + v, 0.2)),
   'bell.gong': kyeezee,

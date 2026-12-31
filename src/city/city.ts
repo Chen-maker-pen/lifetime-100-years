@@ -22,7 +22,7 @@ export const PAVE = { width: 3.2, height: 0.15, props: 1.5, walk: 2.05 };
 /** Several parts of the city, run as one. */
 export function joinCities(parts: City[]) {
   return {
-    shops: parts.flatMap((c) => c.shops), lamps: parts.flatMap((c) => c.lamps), teaSeats: parts.flatMap((c) => c.teaSeats), trees: parts.flatMap((c) => c.trees),
+    shops: parts.flatMap((c) => c.shops), lamps: parts.flatMap((c) => c.lamps), teaSeats: parts.flatMap((c) => c.teaSeats), trees: parts.flatMap((c) => c.trees), roofs: parts.flatMap((c) => c.roofs),
     kerb(x: number, z: number) {
       for (const c of parts) { const y = c.kerb(x, z); if (y !== null) return y; }
       return null;
@@ -64,6 +64,8 @@ export interface CityPlan {
   prefix: string;
   /** Houses that would stand here are left out. */
   cleared: Rect[];
+  /** The houses at these points keep their roofs clear, for people to go up on. */
+  roofs?: P2[];
 }
 
 export interface CityOptions {
@@ -333,6 +335,7 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions, plan: CityPlan)
   // clearing it changes nothing about the rest of the town
   const nowhere = new Sheets<SheetKind>();
   const gone = built.map((q) => plan.cleared.some((s) => overlaps(q, s)));
+  lots.forEach((l, i) => { const q = built[i]; l.bare = plan.roofs?.some((p) => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1); });
   const tops = lots.map((l, i) => (gone[i] ? buildHouse(l, nowhere, () => {}, r) : buildHouse(l, sheets, prop, r)));
   const shops: Shopfront[] = [];
   const shopAt = (f: ReturnType<typeof frame>, angle: number, u: Lot['units'][number]) => {
@@ -693,6 +696,8 @@ export function buildCity(scene: THREE.Object3D, o: CityOptions, plan: CityPlan)
     teaSeats,
     /** Shade trees along the kerbs, for whoever plants the trees. */
     trees,
+    /** Every house: where its walls stand and how high its roof is. */
+    roofs: lots.flatMap((l, i) => (gone[i] ? [] : [{ ...built[i], y: l.y + tops[i], flat: !!l.flat }])),
     materials: { ...mats, yard },
     /** 0 by day, 1 after dark: shop interiors, signs, windows and lamp heads. */
     setNight(k: number) {

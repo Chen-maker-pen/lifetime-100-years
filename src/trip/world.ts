@@ -13,6 +13,8 @@ import { drawPosts, greenLamps, porchBulbs, postLamp, postsAlong, type Post } fr
 import { HomeBuilder } from '../open/homes';
 import { Landmarks } from '../open/landmarks';
 import { buildCity, joinCities } from '../city/city';
+import { ClimbField, layClimbs, ROOFS_USED, TOWER_STAIRS } from '../open/climbs';
+import { drawClimbs } from '../open/climbmesh';
 import { buildTowers, EAST_TOWERS, towerHeight, TOWERS, type Tower } from '../open/towers';
 import { ChapterScene } from '../thazin/farm/fieldscene';
 import { FarmScene } from '../thazin/farm/scene';
@@ -875,10 +877,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     colliders.push(...nights.solids);
     special.push({ x0: STREET.x0 - 1, x1: STREET.x1 + 1, z0: STREET.front - 3, z1: STREET.back + 1.5 });
   }
-  buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3));
+  buildTowers(scene, TOWERS, BANK_Y, (t) => signBoard(t.my, t.en, '#22303a', '#f4e6c0', 6, 1.3), (n) => TOWER_STAIRS.find(([m]) => m === n)?.[1] ?? null);
   const old = buildCity(scene, { taken: special, colliders, paving }, {
     seed: 1859, // the year King Mindon's city was finished
-    streets: TOWN_STREETS, towers: TOWERS, old: true, blocks: [], prefix: '',
+    streets: TOWN_STREETS, towers: TOWERS, old: true, blocks: [], prefix: '', roofs: ROOFS_USED,
     cleared: [
       ...MARKETS.map((m) => ({ x0: m.x - m.hx - 6, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 })),
       // the car showroom on 26th Street, across from the moat
@@ -917,6 +919,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     taken: [...east, { x0: 352, x1: 371.5, z0: -365, z1: -112.6 }], colliders, paving,
   }, { seed: 1904, streets: EAST_STREETS.map((s) => (s.a.x === TOWN_GATE ? { ...s, a: { ...s.a, x: TOWN_GATE + 20 } } : s)), // no houses round the wide crossing
      towers: EAST_TOWERS, old: false, blocks: EAST_BLOCKS, prefix: 'east-', cleared: [] })]);
+
+  // stairs up the outside of the business quarter's buildings, and their roofs
+  const climbs = new ClimbField(layClimbs(BANK_Y, old.roofs), BANK_Y);
+  drawClimbs(scene, climbs.climbs);
 
   // -------------------------------------------------------------------
   // Trees: broadleaf and palms, thick on the hills, sparse in town
@@ -1128,7 +1134,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     if (built !== null) return Math.max(built, roadTop(x, z));
     // the bridge deck and its approaches
     if (Math.abs(z - BRIDGE.z) < 4.2 && x > BRIDGE.x0 && x < BRIDGE.x1) return BRIDGE.y + 0.06;
-    return Math.max(city.kerb(x, z) ?? groundHeight(x, z), roadTop(x, z), homeField.surface(x, z, feet));
+    return Math.max(city.kerb(x, z) ?? groundHeight(x, z), roadTop(x, z), homeField.surface(x, z, feet), climbs.surface(x, z, feet));
   }
 
   function walkable(x: number, z: number, feet = 0) {
@@ -1140,6 +1146,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       return !farmBlocked(f.x, f.z, feet - VILLAGE.y);
     }
     if (x > BRIDGE.x0 - 1 && x < BRIDGE.x1 + 1 && Math.abs(z - BRIDGE.z) < 4.0) return true;
+    const up = climbs.walkable(x, z, feet);
+    if (up !== null) return up;
     const built = landmarks.walkable(x, z, feet);
     if (built === false) return false;
     if (built === null && groundHeight(x, z) < 0.35) return false;
@@ -1152,7 +1160,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       const f = toFarm(x, z);
       return farmSurface(f.x, f.z, feet - VILLAGE.y);
     }
-    return { kind: 'dirt', stairs: false };
+    return { kind: 'dirt', stairs: climbs.stairs(x, z, feet) };
   }
 
   /** What part of a building a point is in, for keeping the camera on the player's side of walls. */
@@ -1228,7 +1236,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     return { h, d: Math.max(0, 1 - bare * 1.5) * Math.max(0, 1 - town * 1.6) * Math.max(0, 1 - none * 2) };
   }
 
-  return { city, landmarks, nights, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  return { city, landmarks, climbs, nights, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;

@@ -47,6 +47,11 @@ export const ONCE = info({
   'curse.hurt': { level: 0.55, range: 30, takes: 3 },
   'curse.claw': { level: 0.5, range: 30, takes: 2 },
   'curse.fire': { level: 0.5, range: 40 },
+  'paint.shot': { level: 0.42, range: 70, near: 3, takes: 3 },
+  'paint.long': { level: 0.7, range: 170, near: 8, takes: 2 },
+  'paint.splat': { level: 0.5, range: 45, near: 2, takes: 4 },
+  'paint.whizz': { level: 0.4, range: 20, takes: 2 },
+  'paint.load': { level: 0.35, range: 15 },
   tuning: { level: 0.25, range: 20 },
 });
 export type OnceName = keyof typeof ONCE;
