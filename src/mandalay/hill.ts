@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { chinthe, MIRRORED, pagoda, pavilion, Pile, pyatthat, type Mats } from './kit';
 import { AVENUE, HILL, HILL_RECT, HILL_ROAD, HILL_ROAD_WIDTH, HILL_TOP, hillHeight, LOOKOUT, NEW_ROADS, STAIR, stairHeight, STALLS, SUMMIT, type P2, type Rect, type Stall } from './places';
+import { AXIS, TOWN_GATE } from './east';
+import { LAKES_END } from './riverside';
 import type { Site } from './index';
 
 // Mandalay Hill: the slopes, the winding road with its kerb stones, the
@@ -83,6 +85,20 @@ function roads(site: Site, m: Mats) {
   for (const r of NEW_ROADS) {
     site.scene.add(site.ribbon(r.line, r.w, 'tarmac', 0.075));
     if (r.country) site.scene.add(site.ribbon(r.line, r.w + 2.6, 'shoulder', 0.05));
+  }
+  // where the wide roads meet, the tarmac opens out so that nobody has to cut a corner over the grass
+  for (const x of [LAKES_END + 5, TOWN_GATE]) {
+    for (const [r, kind, lift] of [[21, 'tarmac', 0.085], [22.3, 'shoulder', 0.045]] as const) {
+      const { material } = site.ribbon([{ x, z: AXIS }, { x: x + 1, z: AXIS }], 1, kind, lift);
+      const g = new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2);
+      const uv = g.getAttribute('uv'), at = g.getAttribute('position');
+      // only the plain part of the road's picture, without its painted lines
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.27 + at.getX(i) / r * 0.16, at.getZ(i) / 14);
+      const disc = new THREE.Mesh(g, material);
+      disc.position.set(x, site.level + lift, AXIS);
+      disc.receiveShadow = true;
+      site.scene.add(disc);
+    }
   }
   // the boulevard carried on to the main causeway
   site.scene.add(site.ribbon([{ x: 238, z: -97 }, { x: 238, z: -119 }], 10, 'tarmac', 0.07));

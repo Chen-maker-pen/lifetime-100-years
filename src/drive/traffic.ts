@@ -62,6 +62,8 @@ export const MOST = 64;
 const NEAR = 105;
 const FAR = 240;
 const DROP = 290;
+/** The ring road is this wide, and most of its width is empty: only a few people go the long way round. */
+const QUIET = 16;
 const BRAKE = 3.6;
 
 export class Traffic {
@@ -99,7 +101,7 @@ export class Traffic {
 
   private choose(lane: Lane, kind: Kind): Turn {
     // pedal trishaws stay in town, and most of the town's traffic does too
-    const ways = lane.turns.map((t): [Turn, number] => [t, t.out.country ? (kind === 'trishaw' ? 0 : 0.5) : t.out.width]);
+    const ways = lane.turns.map((t): [Turn, number] => [t, t.out.country ? (kind === 'trishaw' ? 0 : t.out.width >= QUIET ? 0.15 : 0.5) : t.out.width]);
     return ways.some(([, w]) => w > 0) ? this.pick(ways) : lane.turns[0];
   }
 
@@ -121,8 +123,8 @@ export class Traffic {
     for (const s of this.spots) {
       const k = Math.hypot(s.x - x, s.z - z);
       if (k > FAR) continue;
-      road += s.lane.country ? 5 * 0.55 : 5;
-      if (k > near) open.push(s);
+      road += s.lane.width >= QUIET ? 0.8 : s.lane.country ? 5 * 0.55 : 5;
+      if (k > near && (s.lane.width < QUIET || this.rnd() < 0.3)) open.push(s);
     }
     const want = Math.min(MOST, Math.round(road / 30 * rush(this.hour)));
     // tides: at quiet hours cars far away simply are not replaced

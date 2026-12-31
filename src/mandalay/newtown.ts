@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { buildClock } from './clock';
 import { painted, pagoda, pavilion, Pile, pyatthat, rng, type Mats } from './kit';
-import { AXIS, CLOCK_SQUARE, MARKETS, PONDS, pondDepth, TOWN_CLOCK, TOWN_PAGODA, type Market } from './east';
+import { AXIS, CLOCK_SQUARE, MARKETS, PONDS, pondDepth, TOWN_CLOCK, TOWN_GATE, TOWN_PAGODA, type Market } from './east';
 import { WATER } from './places';
+import { LAKES_END } from './riverside';
 import { BRIDGE } from '../trip/layout';
 import { CITY_ROADS, COUNTRY_ROADS } from '../trip/roadnames';
 import type { Site } from './index';
@@ -306,8 +307,8 @@ function names(site: Site, m: Mats) {
   const lanes = new Set<string>();
   const country = COUNTRY_ROADS.filter((r) => r.w > 3 || !r.en.startsWith('Thazin') && !lanes.has(r.en) && !!lanes.add(r.en));
   for (const s of [...CITY_ROADS, ...country]) for (const line of [s.line, [...s.line].reverse()]) {
-    // nine metres in, on the left, facing whoever turns in
-    let left = 9.3, i = 1;
+    // nine metres in (or clear of the widest crossings), on the left, facing whoever turns in
+    let left = [LAKES_END, TOWN_GATE].some((x) => Math.hypot(line[0].x - x, line[0].z - AXIS) < 3) ? 27 : 9.3, i = 1;
     while (i < line.length - 1 && left > Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)) { left -= Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z); i++; }
     const a = line[i - 1], b = line[i], L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
     // on Strand Road the left may be the water's edge: the plate stands between the kerb and the promenade

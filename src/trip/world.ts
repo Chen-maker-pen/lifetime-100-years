@@ -23,7 +23,7 @@ import { STALL as TODDY } from '../farmlife/places';
 import { mood } from '../mood/slot';
 import { buildLandmarks } from '../mandalay';
 import { inShowroom, SHOWROOM_FLOOR, SHOWROOM_LOT } from '../mandalay/showroom';
-import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
+import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_GATE, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
 import { strandGap } from '../mandalay/riverside';
 import { HILL_ROAD, hillHeight, kept, lineGap, NEW_ROADS, PALACE, STAIR, SUMMIT } from '../mandalay/places';
 import { floodlit } from '../mandalay/kit';
@@ -915,7 +915,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   const city = joinCities([old, buildCity(scene, {
     // the road round the moat keeps its own verge
     taken: [...east, { x0: 352, x1: 371.5, z0: -365, z1: -112.6 }], colliders, paving,
-  }, { seed: 1904, streets: EAST_STREETS, towers: EAST_TOWERS, old: false, blocks: EAST_BLOCKS, prefix: 'east-', cleared: [] })]);
+  }, { seed: 1904, streets: EAST_STREETS.map((s) => (s.a.x === TOWN_GATE ? { ...s, a: { ...s.a, x: TOWN_GATE + 20 } } : s)), // no houses round the wide crossing
+     towers: EAST_TOWERS, old: false, blocks: EAST_BLOCKS, prefix: 'east-', cleared: [] })]);
 
   // -------------------------------------------------------------------
   // Trees: broadleaf and palms, thick on the hills, sparse in town
@@ -968,7 +969,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     const rainTint: THREE.Color[] = [];
     const tamarindTint: THREE.Color[] = [];
     const leafTints = ['#ffffff', '#e8f2d8', '#f4ffe0', '#d8e6c4', '#fff6dc'];
-    const newRoads = NEW_ROADS.filter((s) => s.id === 'kanlal' || s.id === 'highway' || s.id === 'yankin' && s.line !== YANKIN_ROAD);
+    const newRoads = NEW_ROADS.filter((s) => s.id === 'kanlal' || s.id === 'highway' || s.id === 'ring' || s.id === 'yankin' && s.line !== YANKIN_ROAD);
     /** Close enough to where the player goes to deserve a detailed tree. */
     const seen = (x: number, z: number) => {
       if (x > 40 && x < 140 && strandGap(x, z) < 60) return true;

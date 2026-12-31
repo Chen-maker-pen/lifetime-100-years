@@ -567,6 +567,7 @@ function frame(now: number) {
   camera.updateMatrixWorld();
   placeAll(scene);
   world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
+  chapter.drive.reflect(renderer, frameAvg > 21);
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps. A hitch, such as something loading, counts as one slow frame, no more.
   frameAvg += (Math.min(raw, 60) - frameAvg) * 0.05;

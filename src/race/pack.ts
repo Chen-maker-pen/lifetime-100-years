@@ -93,13 +93,15 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
       onSlip(r.id);
     }
     if (r.slip > 0) { r.slip -= dt; want *= 0.62; }
-    if (r.breakAt !== null && r.s > r.breakAt) { r.broken = true; r.aim = 1.6; }
+    if (r.breakAt !== null && r.s > r.breakAt) { r.broken = true; }
     if (r.broken) want = 0;
     // over the line they roll on, out of the way of whoever is still to come
     if (over) want = r.s < course.len + 14 + all.indexOf(r) * 7 ? Math.max(9, r.v * 0.98) : 0;
     // whoever is just ahead: round them if there is room, and behind them if not
     r.wander += dt;
-    let aim = r.broken ? 1.4 : r.lane * 0.55 + Math.sin(r.wander * 0.31) * 0.5;
+    const { lo, hi } = course.marks[i];
+    // the wider the road, the further apart they run
+    let aim = r.broken ? hi + 1.7 : r.lane * (0.55 + Math.min(1.6, Math.max(0, hi - lo - 5) * 0.2)) + Math.sin(r.wander * 0.31) * 0.5;
     if (Math.abs(course.marks[i].k) > 0.03) aim *= 0.4;
     const others: Rival[] = [me, ...all.filter((o) => o !== r)];
     const need = spec.hw * 2 + 0.35;
@@ -107,13 +109,15 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
       const ahead = o.s - r.s;
       if (ahead > -spec.hl * 2 && ahead < 5 + Math.max(0, r.v - o.v) * 1.6 && Math.abs(o.side - aim) < need) {
         const left = o.side - need, right = o.side + need;
-        aim = left < -2.9 ? right : right > 1.5 ? left : Math.abs(left - r.side) < Math.abs(right - r.side) ? left : right;
+        aim = left < lo + 0.1 ? right : right > hi - 0.1 ? left : Math.abs(left - r.side) < Math.abs(right - r.side) ? left : right;
       }
       if (ahead > 0 && ahead < spec.hl * 2 + 1.2 + Math.max(0, r.v - o.v) * 0.5 && Math.abs(o.side - r.side) < spec.hw * 2) want = Math.min(want, o.v * 0.97);
     }
-    r.aim = Math.max(-3, Math.min(1.6, aim));
+    r.aim = r.broken ? hi + 1.7 : Math.max(lo, Math.min(hi, aim)); // with a dead engine, right off the road
     const across = Math.max(-1, Math.min(1, (r.aim - r.side) * 1.4)) * Math.min(3.2, r.v * 0.22);
     r.side += across * dt;
+    // the edge may come in faster than they move across
+    if (!r.broken) r.side = Math.max(lo - 0.2, Math.min(hi + 0.2, r.side));
     const grip = spec.pull * 1.12 * Math.max(0.16, 1 - (r.v / (TOP[course.kind] * 1.12)) ** 1.8);
     r.v = Math.max(0, r.v + Math.max(-9.5 * dt, Math.min(grip * dt, want - r.v)));
     const moved = r.v * dt;
@@ -155,7 +159,8 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
         const dx = b.x - at.x, dz = b.z - at.z;
         if (Math.hypot(dx, dz) > spec.hw * 2 + 0.25) continue;
         const c = Math.cos(b.h), n = Math.sin(b.h);
-        r.side = Math.max(-3.2, Math.min(1.8, r.side + Math.sign(dx * c - dz * n || 1) * dt * 2.4));
+        const { lo, hi } = placeOn(course, r.s);
+        r.side = Math.max(lo - 0.2, Math.min(hi + (r.broken ? 1.9 : 0.2), r.side + Math.sign(dx * c - dz * n || 1) * dt * 2.4));
       }
     },
     clear() {

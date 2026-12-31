@@ -7,6 +7,8 @@ import { isStyle, specOf, type Style } from './cars';
 import { Fleet } from './fleet';
 import { drive as roll, IDLE, SPECS, type Controls, type RideKind, type Spec } from './handling';
 import { DriveHud } from './hud';
+import { RoadSense, type Laid } from './lead';
+import { RearView } from './rearview';
 import { Ride } from './ride';
 import { buildRoads } from './roads';
 import { Traffic, type Horn, type Obstacle } from './traffic';
@@ -75,6 +77,8 @@ const LENT: Record<string, Style> = { 'thazin-car': 'hatch', 'market-car': 'seda
 export function createDriving(host: DriveHost) {
   const { scene, world, me, p } = host;
   const net = buildRoads();
+  const sense = new RoadSense(net);
+  const rear = new RearView();
   const traffic = new Traffic(net);
   const fleet = new Fleet();
   scene.add(fleet.root);
@@ -224,6 +228,7 @@ export function createDriving(host: DriveHost) {
     const b = r.body;
     b.v = b.slide = b.steer = b.drift = b.held = b.boost = 0;
     b.gear = 1;
+    sense.reset();
     r.dive = 0;
     r.lean = 0;
     p.vx = p.vz = 0;
@@ -287,7 +292,8 @@ export function createDriving(host: DriveHost) {
     const own = r.spec;
     const s = r.tune ? { ...own, top: own.top * r.tune.top, pull: own.pull * r.tune.pull, corner: own.corner * r.tune.corner } : r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
     const from = { ...b };
-    const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
+    const lead = sense.read(b, b.h - Math.atan2(b.slide, Math.max(0.1, b.v)), Math.hypot(b.v, b.slide), controls.turn, own, dt);
+    const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet, lead }, dt);
     // something it is already up against does not hold it, so long as it gets no deeper in
     const pressed = touching(own, from.x, from.z, from.h, r.y).hits;
     const free = (x: number, z: number, h: number) => fits(own, x, z, h, r.y) && touching(own, x, z, h, r.y).hits <= pressed && !host.someone(x - Math.sin(h) * own.hl * 0.8, z - Math.cos(h) * own.hl * 0.8);
@@ -398,6 +404,8 @@ export function createDriving(host: DriveHost) {
 
   return {
     rides, guests, traffic, net, obstacles, hud,
+    /** Has the player's vehicle led along this way, not by the roads, when it is at speed; null for the roads again. */
+    follow(way: Laid | null) { sense.laid = way; },
     /** Sets a guest down on the road where its body now is, `moved` metres on from last time. */
     carry(r: Ride, dt: number, moved: number) {
       if (dt > 0) tilt(r, r.spec, Math.min(1, dt * 11)); else settle(r);
@@ -460,6 +468,8 @@ export function createDriving(host: DriveHost) {
     },
     get jolt() { return now ? jolt : 0; },
     jar(k: number) { jolt = Math.max(jolt, k); },
+    /** Draws what is behind for the car's mirrors, when the driver can see them. Before the picture itself. */
+    reflect(renderer: THREE.WebGLRenderer, slow: boolean) { if (now?.kind === 'car' && view === 'inside') rear.render(renderer, scene, now, slow); },
     set hired(v: boolean) { hired = v; },
     /** How hard the last knock was, 0..1, once. */
     knock() { const k = bump; bump = 0; return k; },
@@ -501,7 +511,7 @@ export function createDriving(host: DriveHost) {
       fleet.draw(traffic.drivers, dt, sky.lamps, camera);
       if (now) {
         now.lamps(sky.lamps, true, controls.handbrake || (controls.go < 0 && now.body.v > 0.3));
-        now.inside(view === 'inside');
+        now.inside(view === 'inside', rear.material);
         now.live(dt, { wet: sky.wet, light: 1 - sky.lamps, driven: true, hired });
         me.work = now.kind === 'car' ? 'none' : 'sit';
         me.pedal = now.kind === 'trishaw' ? now.crank : null;

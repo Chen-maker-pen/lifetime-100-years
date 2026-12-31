@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { pavilion, Pile, type Mats } from './kit';
 import { AXIS, MARKETS } from './east';
-import { HALFWAY, HIGHWAY_LINE, PROMENADES, STRAND_LINK, STRAND_SOUTH, strandAt, SUNSET, SUNSET_AT } from './riverside';
+import { HALFWAY, HIGHWAY_LINE, HIGHWAY_WIDTH, PROMENADES, RING_NORTH, RING_SOUTH, RING_WIDTH, STRAND_LINK, STRAND_SOUTH, strandAt, SUNSET, SUNSET_AT } from './riverside';
 import type { Site } from './index';
+import type { P2 } from './places';
 
 // Strand Road's promenade, with the terrace over the water where people come
 // for the sunset; and what stands beside the road to Pathein Gyi. The roads
@@ -112,31 +113,44 @@ function terrace(site: Site, m: Mats) {
   site.sign('← ကမ်းနားလမ်း · နေဝင်ချိန်ကြည့်စင်', '← Strand Road, along the river', STRAND_SOUTH.x + 8, STRAND_SOUTH.z + 12, 0, 4);
 }
 
-function highway(site: Site, m: Mats) {
-  const p = new Pile(m);
+/** Posts, trees, lamps and milestones along a road through the fields. */
+function verges(site: Site, m: Mats, p: Pile, line: P2[], width: number, stones: boolean) {
+  const half = width / 2;
   let run = 0, stone = 100;
-  for (let i = 1; i < HIGHWAY_LINE.length - 1; i++) {
-    const a = HIGHWAY_LINE[i - 1], b = HIGHWAY_LINE[i], c = HIGHWAY_LINE[i + 1];
+  for (let i = 1; i < line.length - 1; i++) {
+    const a = line[i - 1], b = line[i], c = line[i + 1];
     run += Math.hypot(b.x - a.x, b.z - a.z);
     const L = Math.hypot(c.x - a.x, c.z - a.z), nx = -(c.z - a.z) / L, nz = (c.x - a.x) / L, turn = Math.atan2(nx, nz);
     const at = (off: number) => ({ x: b.x + nx * off, z: b.z + nz * off });
     const y = site.level;
+    // the wide crossings at either end are kept clear
+    if ([line[0], line[line.length - 1]].some((e) => Math.hypot(e.x - b.x, e.z - b.z) < 30)) continue;
     const tea = Math.hypot(b.x - HALFWAY.x, b.z - HALFWAY.z) < 34;
     // painted posts, and shade trees in twos and threes with the fields open between them
     if (i % 4 === 0) for (const s of [-1, 1]) {
-      const q = at(s * 5.9);
+      const q = at(s * (half + 1.4));
       p.box(m.white, 0.22, 0.75, 0.22, q.x, y, q.z, turn);
       p.box(m.road, 0.24, 0.16, 0.24, q.x, y + 0.5, q.z, turn);
     }
-    if (i % 3 === 1) for (const s of [-1, 1]) if ((Math.floor(i / 9) + (s > 0 ? 1 : 0)) % 2 && !(tea && s < 0)) { const q = at(s * 9.4); site.tree(q.x, q.z, 8 + i % 4); }
-    if (i % 10 === 5) { const q = at((i % 20 === 5 ? 1 : -1) * 6.6); site.lamp({ x: q.x, z: q.z, height: 5.4 }); }
+    if (i % 3 === 1) for (const s of [-1, 1]) if ((Math.floor(i / 9) + (s > 0 ? 1 : 0)) % 2 && !(tea && s < 0)) { const q = at(s * (half + 4.9)); site.tree(q.x, q.z, 8 + i % 4); }
+    if (i % 10 === 5) { const q = at((i % 20 === 5 ? 1 : -1) * (half + 2.1)); site.lamp({ x: q.x, z: q.z, height: 5.4 }); }
     // milestones
-    if (run >= stone) {
-      const q = at(6.9);
+    if (stones && run >= stone) {
+      const q = at(half + 2.4);
       p.box(m.white, 0.6, 0.9, 0.24, q.x, y, q.z, turn);
       p.add(m.road, new THREE.CylinderGeometry(0.3, 0.3, 0.24, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), q.x, y + 0.9, q.z, turn);
       stone += 200;
     }
+  }
+}
+
+function highway(site: Site, m: Mats) {
+  const p = new Pile(m);
+  verges(site, m, p, HIGHWAY_LINE, HIGHWAY_WIDTH, true);
+  for (const [i, line] of [RING_NORTH, RING_SOUTH].entries()) {
+    const q = new Pile(m);
+    verges(site, m, q, line, RING_WIDTH, false);
+    q.build(site.scene, { name: `ring-${i}`, reach: 1200 });
   }
   // the tea house half way: a tin roof on posts, low tables, a kitchen at the back
   const { x, z } = HALFWAY, y = site.level;
@@ -161,8 +175,9 @@ function highway(site: Site, m: Mats) {
   site.scene.add(site.ribbon([{ x: x - 15, z: z + 9.5 }, { x: x + 15, z: z + 9.5 }], 7, 'shoulder', 0.05));
   p.build(site.scene, { name: 'highway', reach: 1200 });
   site.sign('လမ်းလယ် လက်ဖက်ရည်ဆိုင်', 'Halfway Tea House', x + 12.6, z - 1, 0, 4);
-  site.sign('ပုသိမ်ကြီး · ရန်ကင်းတောင် ↑', 'Pathein Gyi · Yankin Hill ↑', 786, AXIS + 9.4, -Math.PI / 2, 3.6);
-  site.sign('မန္တလေး ↑', 'Mandalay ↑', 1346, AXIS - 9.4, Math.PI / 2, 3.2);
+  site.sign('ပုသိမ်ကြီး · ရန်ကင်းတောင် ↑', 'Pathein Gyi · Yankin Hill ↑', 806, AXIS + 13, -Math.PI / 2, 3.6);
+  site.sign('မြို့ပတ်လမ်း ↑', 'Ring Road ↑', 757, AXIS - 10.6, -Math.PI / 2, 3);
+  site.sign('မန္တလေး ↑', 'Mandalay ↑', 1318, AXIS - 25, Math.PI / 2, 3.2);
 }
 
 export function buildStrand(site: Site, m: Mats) {

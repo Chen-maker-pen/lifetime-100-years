@@ -28,6 +28,8 @@ export interface Junction {
 }
 
 const STEP = 2;
+/** From this width a road has room for long sweeping turns, and its lanes run in the middle of each half. */
+const WIDE = 12;
 
 /** Resamples a polyline evenly, with heading, slope and comfortable speed at every point. */
 function track(line: P3[], limit: number, lane: Lane | null): Track {
@@ -120,7 +122,7 @@ export function buildRoads(): RoadNet {
   for (const r of roads) for (const p of [r.line[0], r.line[r.line.length - 1]]) {
     const j = at(p);
     j.roads++;
-    j.r = Math.max(j.r, r.w / 2 + 2.2);
+    j.r = Math.max(j.r, r.w / 2 + (r.w >= WIDE ? 6 : 2.2));
   }
   for (const j of junctions) {
     if (j.roads === 1) j.r = 4.5;
@@ -137,14 +139,16 @@ export function buildRoads(): RoadNet {
       const cut = (q: P2) => { const t = Math.min(0.25, 14 / dist(p, q)); return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }; };
       return [cut(a), cut(b)];
     });
-    const off = Math.min(1.8, r.w * 0.25);
+    const off = r.w >= WIDE ? r.w / 4 : Math.min(1.8, r.w * 0.25);
     for (const dir of [1, -1]) {
       const pts = dir > 0 ? line : [...line].reverse();
       const from = at(pts[0]);
       const to = at(pts[pts.length - 1]);
       const mid = track(pts.map((p) => ({ ...p, y: 0 })), r.limit, null);
-      const a = Math.ceil(from.r / mid.step);
-      const b = mid.pts.length - 1 - Math.ceil(to.r / mid.step);
+      // a short street keeps some lane of its own beside a wide crossing
+      const back = (j: Junction) => Math.ceil(Math.min(j.r, Math.max(11, mid.len * 0.4)) / mid.step);
+      const a = back(from);
+      const b = mid.pts.length - 1 - back(to);
       if (b - a < 2) continue;
       const side = mid.pts.slice(a, b + 1).map((p) => {
         const x = p.x + Math.cos(p.h) * off;
@@ -179,7 +183,7 @@ export function buildRoads(): RoadNet {
         const z = c0 * a.z + c1 * (a.z - Math.cos(a.h) * k) + c2 * (b.z + Math.cos(b.h) * k) + c3 * b.z;
         line.push({ x, z, y: roadY(x, z) });
       }
-      i.turns.push({ out: o, track: track(line, Math.min(i.limit, o.limit, turn > 0.5 ? 5 : 9), null) });
+      i.turns.push({ out: o, track: track(line, Math.min(i.limit, o.limit, turn > 0.5 && !(i.width >= WIDE && o.width >= WIDE) ? 5 : 9), null) });
     }
   }
   return { lanes, junctions };

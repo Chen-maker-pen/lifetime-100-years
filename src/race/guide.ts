@@ -56,7 +56,11 @@ export function createGuide(scene: THREE.Object3D, world: TripWorld) {
   const up = (x: number, z: number, near: number) => world.surface(x, z, near);
   return {
     open(course: Course) {
-      const end = placeOn(course, course.len, -1.7);
+      // as wide as the road it stands across
+      const { lo, hi } = placeOn(course, course.len);
+      const end = placeOn(course, course.len, (lo + hi) / 2 - (hi - lo > 5 ? 0 : 1));
+      const wide = hi - lo > 5 ? (hi - lo + 5.4) / 11.2 : 1;
+      arch.scale.set(wide, Math.min(1.25, wide), 1);
       arch.position.set(end.x, world.surface(end.x, end.z), end.z);
       arch.rotation.y = end.h;
       root.visible = true;

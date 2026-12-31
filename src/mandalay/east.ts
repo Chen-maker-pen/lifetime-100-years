@@ -17,6 +17,8 @@ const smooth = (e0: number, e1: number, x: number) => { const t = clamp((x - e0)
 
 /** 19th Street, and everything beyond it, runs along this line. */
 export const AXIS = -234;
+/** Where the road from Mandalay and the ring road come in to Pathein Gyi, a little before its arch. */
+export const TOWN_GATE = 1340;
 
 // ---------------------------------------------------------------------------
 // Streets
@@ -33,7 +35,7 @@ export const EAST_STREETS: NamedStreet[] = [
   S(520, -300, 520, 0, 9, '၆၂ လမ်း', '62nd Street'),
   S(610, -300, 610, -108, 8, '၅၈ လမ်း', '58th Street'),
   // Pathein Gyi
-  S(1360, AXIS, 1530, AXIS, 10, 'ပုသိမ်ကြီး လမ်းမ', 'Pathein Gyi Main Road'),
+  S(TOWN_GATE, AXIS, 1530, AXIS, 10, 'ပုသိမ်ကြီး လမ်းမ', 'Pathein Gyi Main Road'),
   S(1440, -288, 1440, -180, 8, 'နာရီစင် လမ်း', 'Clock Tower Road'),
   S(1390, -288, 1490, -288, 6, 'ဘုရား လမ်း', 'Pagoda Road'),
   S(1390, -180, 1490, -180, 6, 'ဈေး လမ်း', 'Market Road'),

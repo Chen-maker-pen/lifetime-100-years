@@ -186,6 +186,7 @@ export function createRace(host: MoodHost): MoodRun {
     if (!heat) return;
     heat.pack.clear();
     heat = null;
+    drive.follow(null);
     guide.close();
     hud.racing(false);
     hud.close();
@@ -237,7 +238,7 @@ export function createRace(host: MoodHost): MoodRun {
       garage.covered = false;
       const rivals = field(id, chapter);
       const gap = c.kind === 'car' ? 6.5 : 4;
-      const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? -2.3 : 0.2 });
+      const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? (placeOn(c, 2).lo < -5 ? -4 : -2.3) : 0.2 });
       const pack = createPack(host.scene, drive, c, rivals.map((r) => ({ ...r, heat: s.heat[r.id], color: c.kind === 'car' ? { bobo: '#c8321e', chaw: '#1f8a8a', thiha: '#f0c419', ye: '#2b2e34', lone: '#d9a21e', sein: '#8a8f96' }[r.id] : undefined })), spot);
       const slot = spot(rivals.length);
       putAt(ride, c, slot.s, slot.side);
@@ -245,6 +246,7 @@ export function createRace(host: MoodHost): MoodRun {
       drive.mount(ride);
       if (drive.inside) drive.toggleView();
       guide.open(c);
+      drive.follow({ pts: c.marks, at: () => heat?.s ?? 0 });
       hud.racing(true);
       hud.big(c.name[0], c.name[1], 'small title');
       heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9 };
@@ -423,7 +425,8 @@ export function createRace(host: MoodHost): MoodRun {
 
     // ----- off the road, or the wrong way along it
     const m = placeOn(c, h.s);
-    h.lost = at.off > 9 ? h.lost + dt : 0;
+    const edge = placeOn(c, h.s);
+    h.lost = at.off > 9 && (at.side < edge.lo - 5 || at.side > edge.hi + 5 || at.off > 20) ? h.lost + dt : 0;
     h.wrong = me.v > 3 && Math.cos(b.h - m.h) < -0.3 ? h.wrong + dt : Math.max(0, h.wrong - dt * 3);
     h.stopped = me.v < 0.8 && h.clock > 4 ? h.stopped + dt : 0;
 
@@ -438,7 +441,7 @@ export function createRace(host: MoodHost): MoodRun {
       } else {
         const gap = bobo.s - h.s;
         if (gap > -30 && gap < 130) word = ['ဘိုဘို့ကား ပျက်သွားပြီ! ဘေးမှာ ရပ်ပြီး ကူမလား၊ ဆက်မောင်းမလား', 'Bo Bo has broken down! Pull up beside him, or drive on?'];
-        if (Math.abs(gap) < 14 && me.v < 1.2) {
+        if (Math.abs(gap) < 14 && h.stopped > 0.7) {
           h.phase = 'aid';
           s.helped = true;
           s.races++;
