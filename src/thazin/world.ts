@@ -222,6 +222,23 @@ export function createWorld(tex: Textures) {
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.receiveShadow = true;
   scene.add(ground);
+  // from across the river, every fourth point of it is plenty
+  {
+    const cols = (GROUND.x1 - GROUND.x0) * 2, rows = (GROUND.z1 - GROUND.z0) * 2, index: number[] = [];
+    for (let j = 0; j < rows; j += 4) for (let i = 0; i < cols; i += 4) {
+      const at = (dj: number, di: number) => Math.min(rows, j + dj) * (cols + 1) + Math.min(cols, i + di);
+      index.push(at(0, 0), at(4, 0), at(0, 4), at(4, 0), at(4, 4), at(0, 4));
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(groundGeometry.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(index);
+    const far = new THREE.Mesh(g, groundMaterial);
+    far.receiveShadow = true;
+    // the culler measures from the middle: well outside the village and its fields
+    ground.userData.reach = 122;
+    far.userData.from = 120;
+    scene.add(far);
+  }
 
   const horizon = new THREE.Mesh(new THREE.PlaneGeometry(940, 1800).rotateX(-Math.PI / 2).translate(RIVER.x + RIVER.half + 2.5 + 470, 0, 0),
     new THREE.MeshStandardMaterial({ color: '#4b5d33', roughness: 1 }));
