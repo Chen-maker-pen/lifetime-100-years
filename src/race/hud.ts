@@ -1,5 +1,5 @@
 import type { T2 } from '../living/missions';
-import { FRIENDS, type FriendId } from './friends';
+import { FRIENDS } from './friends';
 import './race.css';
 
 // What a race puts on the screen: the order, the clock, the next bend, whoever
@@ -12,12 +12,15 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
   return e;
 };
 export const lapTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-const colour = (id: FriendId | 'you') => (id === 'you' ? '#ffd27a' : FRIENDS[id].color);
+/** Whoever is in the race: a name and a colour. */
+export interface Racer { name: T2; color: string; }
 
-export interface Standing { id: FriendId | 'you'; name: T2; gap: string; hot?: boolean; }
-export interface ResultRow { id: FriendId | 'you'; name: T2; time: string; }
+export interface Standing { id: string; name: T2; gap: string; hot?: boolean; }
+export interface ResultRow { id: string; name: T2; time: string; }
 
-export function createRaceHud(on: { reset(): void; quit(): void; home(): void }) {
+/** `reset` is left out where nobody can lose the road. */
+export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }, people: Record<string, Racer> = FRIENDS, homeward: T2 = ['ဂိုဒေါင်ပြန်', 'Back to the garage']) {
+  const colour = (id: string) => (id === 'you' ? '#ffd27a' : people[id].color);
   const box = el('div', 'race-hud');
   box.hidden = true;
   const left = el('div', 'order');
@@ -42,7 +45,8 @@ export function createRaceHud(on: { reset(): void; quit(): void; home(): void })
     b.addEventListener('click', () => { b.blur(); go(); });
     return b;
   };
-  buttons.append(press('R', 'လမ်းပေါ်ပြန်တင်', 'Back on the road', on.reset), press('Esc', 'ပွဲရပ်', 'Give up', on.quit));
+  if (on.reset) buttons.append(press('R', 'လမ်းပေါ်ပြန်တင်', 'Back on the road', on.reset));
+  buttons.append(press('Esc', 'ပွဲရပ်', 'Give up', on.quit));
   box.append(left, top, bend, buttons);
 
   const shout = el('div', 'race-shout');
@@ -56,7 +60,7 @@ export function createRaceHud(on: { reset(): void; quit(): void; home(): void })
   note.hidden = true;
   const page = el('section', 'race-page');
   page.hidden = true;
-  const home = press('G', 'ဂိုဒေါင်ပြန်', 'Back to the garage', on.home);
+  const home = press('G', homeward[0], homeward[1], on.home);
   home.className = 'race-home';
   home.hidden = true;
   document.body.append(box, shout, big, note, page, home);
@@ -74,7 +78,7 @@ export function createRaceHud(on: { reset(): void; quit(): void; home(): void })
       text(place, `${o.place}/${o.of}`);
       text(time, lapTime(o.time));
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, o.way)).toFixed(3)})`;
-      text(best, `${o.lap ? `${o.lap} · ` : ''}${o.best ? `စံချိန် · Best ${lapTime(o.best)}` : ''}`);
+      text(best, [o.lap, o.best && `စံချိန် · Best ${lapTime(o.best)}`].filter(Boolean).join(' · '));
       const key = JSON.stringify(o.order);
       if (key === orderKey) return;
       orderKey = key;
@@ -94,10 +98,10 @@ export function createRaceHud(on: { reset(): void; quit(): void; home(): void })
       text(far, `${o.sharp ? 'ချိုးကြီး' : o.left ? 'ဘယ်ကွေ့' : 'ညာကွေ့'} · ${o.sharp ? 'Sharp' : ''} ${o.left ? 'left' : 'right'} · ${Math.round(o.in / 5) * 5} m`.replace(/ {2}/g, ' '));
     },
     /** Someone's face and what they are shouting; null when they have finished. */
-    shout(id: FriendId | null, line?: T2) {
+    shout(id: string | null, line?: T2) {
       shout.hidden = !id;
       if (!id || !line) return;
-      const f = FRIENDS[id];
+      const f = people[id];
       face.style.background = f.color;
       face.textContent = f.name[1][0];
       who.textContent = f.name.join(' · ');

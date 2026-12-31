@@ -78,7 +78,9 @@ reach the public demo in a later release.
   a garage on the moat road, and six races through Mandalay: three on
   motorbikes, three in cars on the wide ring road through the rice fields. A bet
   over the tea bill turns into a race for the garage itself, and on the wet road
-  to Pathein Gyi you choose between a friend and the win. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
+  to Pathein Gyi you choose between a friend and the win. Any time, ask a friend
+  for the Long Wet Night: 7 km from sunset into a midnight storm, with water on
+  the road and one stop for tea. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
   drift, **R** back on the road, **Esc** give up. U Sein Win sells better engines
   and tyres. After the story, start a new quarrel and race any course again.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
@@ -86,6 +88,16 @@ reach the public demo in a later release.
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
+- **Race bullock carts at the village festival.** Part of Farming Life. The notice
+  by the bus stop leads to the festival field south of Thazin, where the
+  neighbours race two laps on trodden earth: boastful Ko Phoe Htaung, hungry Ko
+  Gyi Maung, Ma Thandar who knows every bend, and U Thar Din, champion for six
+  years. Three races tell the story; after it there is a purse to win every day.
+  **W** drive, **Shift** flat out while their wind lasts, **S** ease off before a
+  bend, **A** **D** steer, **Space** in time with the beat to call the bullocks,
+  **V** the driver's seat, **Esc** give up. Feed them corn, groundnuts,
+  sunflowers or melons from your own land and they last longer. A champion's
+  bullocks plough your fields twice as fast.
 - **Let the farm work by itself.** At the farm, click **Auto farm** (or press
   **O**) and the farmer goes from job to job: plant, water, weed, cut, mill, sell
   and buy seed. While the crop grows, the clock runs ahead. Click or press
@@ -166,6 +178,8 @@ How the parts fit together:
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
   roofs, which are there in every mood.
+  `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
+  words, `track.ts` the field, `drive.ts` how carts and rivals go.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

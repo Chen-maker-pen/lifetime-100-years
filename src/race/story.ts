@@ -455,3 +455,76 @@ export const QUARRELS: { who: FriendId; my: string; en: string }[] = [
   { who: 'bobo', my: '“ဟိုကြက် ပြန်ရောက်နေပြီ။ ငါ လေ့ကျင့်ဖို့ လိုတယ်!”', en: '“That chicken is back. I need the practice!”' },
   { who: 'chaw', my: '“တစ်ယောက်ယောက်က ငါ့လက်ဖက်သုပ် စားသွားတယ်။ နောက်ဆုံးရောက်တဲ့လူက တရားခံ။”', en: '“Someone ate my tea-leaf salad. Last one home did it.”' },
 ];
+
+// ---------------------------------------------------------------------------
+// The Long Wet Night: Mandalay to Pathein Gyi the longest way there is. It
+// stands beside the story, and can be run whenever they feel like it.
+
+export const LONG = -1;
+export const NIGHT: Chapter = {
+  course: 'long', title: ['မိုးညခရီးရှည်', 'The Long Wet Night'],
+  goal: ['ပုသိမ်ကြီးကို ပထမဆုံး ရောက်အောင်မောင်းပါ', 'Be the first into Pathein Gyi'], prize: 15000,
+  field: () => [{ id: 'lone', skill: 0.85 }, { id: 'bobo', skill: 0.87 }, { id: 'chaw', skill: 0.89 }],
+  won: (p) => p === 1,
+  open: (c) => tell([
+    ['bobo', '“ပုသိမ်ကြီးမှာ မုန့်လုံးရေပေါ် ညဆိုင် ဖွင့်တယ်တဲ့။ သွားစားကြမယ်!”', '“There’s a night stall in Pathein Gyi selling rice balls in syrup. Let’s go!”'],
+    ['chaw', '“ခု? မိုးတိမ်တွေ ကြည့်ဦး။”', '“Now? Look at those clouds.”'],
+    ['bobo', '“မိုးက ရေပဲ။ ငါ့ကားက ဆားမဟုတ်ဘူး။”', '“Rain is only water. My car isn’t made of salt.”'],
+    ['lone', '“ဆိုင်က သန်းခေါင်ပိတ်တယ်။ မုန့်က တစ်ပန်းကန်ပဲ ကျန်တော့မယ်။ ဒီတစ်ခါ ဒိုင်လည်း ပါမယ်! ဦးလေးဆီက ကား ငှားထားတယ်!”', '“The stall shuts at midnight, and there’ll be one bowl left. This time the referee is racing too! I borrowed my uncle’s car!”'],
+    ['sein', '“အဝေးဆုံးလမ်းက သွား။ ကျုံး၊ ကမ်းနားလမ်း၊ မြို့ပတ်လမ်း။ လမ်းလယ်ဆိုင်မှာ ငါ လက်ဖက်ရည်နဲ့ စောင့်မယ်။ မရပ်တဲ့လူ ၁၅ စက္ကန့် ဒဏ်။”', '“Go the long way: the moat, Strand Road, the Ring Road. I’ll be at the Halfway Tea House with tea. Anyone who doesn’t stop loses fifteen seconds.”'],
+    ['chaw', '“အဖေ… ဒါက ဘေးကင်းဖို့လား၊ လက်ဖက်ရည်ရောင်းဖို့လား။”', '“Father… is that for safety, or to sell tea?”'],
+  ], [
+    say('မုန့်က ငါ့ဟာ', 'That bowl is mine', [
+      ['bobo', '“ဟား! ပန်းကန်ပြောင်ပဲ မြင်ရမယ်!”', '“Ha! You’ll see it empty!”'],
+      ['lone', '“ဒိုင်က မုန့်ကို ကြိုစစ်ဆေးခွင့်ရှိတယ်။”', '“The referee is entitled to inspect the bowl first.”'],
+    ], ready(c), () => c.rile('bobo')),
+    say('ချောစု၊ မိုးထဲ ဘယ်လိုမောင်းရမလဲ', 'Chaw Su, how do I drive in this?', [
+      ['chaw', '“ရေအိုင်ကို ရှောင်။ မရှောင်နိုင်ရင် အရှိန်လျှော့ပြီး ဖြတ်။ အရှိန်နဲ့ဝင်ရင် တာယာက ရေပေါ်မှာ လျှောသွားလိမ့်မယ်။”', '“Go round the standing water. If you can’t, slow down first. Hit it fast and the tyres will float.”'],
+      ['bobo', '“ဟေ့! သူ့ကိုပဲ ဘာလို့ ပြောပြတာလဲ!”', '“Hey! Why does nobody tell me?”'],
+      ['chaw', '“နင့်ကို ငါးနှစ်လုံးလုံး ပြောနေတာ။”', '“I have been telling you for five years.”'],
+    ], ready(c), () => c.trust('chaw', 1)),
+    say('နောက်ဆုံးရောက်တဲ့လူက အကုန်ရှင်း', 'Last one there pays for everybody', [
+      ['lone', '“ဒါဆို ငါ နုတ်ထွက်… နေဦး၊ ငါက ဒိုင်ပဲ။ ငါ့ကို မပါနဲ့။”', '“Then I resi… wait, I’m the referee. That rule isn’t for me.”'],
+      ['bobo', '“ပါတယ်!”', '“It is!”'],
+      ['chaw', '“ပါတယ်။”', '“It is.”'],
+    ], ready(c), () => c.rile('lone')),
+  ]),
+  again: ['sein', '“မိုးညက ရှည်တယ်။ လက်ဖက်ရည်က ပူတယ်။ ဘာလောစရာ ရှိလဲ။ …ကဲ၊ သွား!”', '“The night is long and the tea is hot. What’s the hurry? …Well, go on!”'],
+  grid: [
+    ['lone', 'နေဝင်တော့မယ်! အားလုံး မီးဖွင့်! ငါ့မီးခလုတ် ဘယ်မှာလဲ!', 'Sun’s going down! Lights on, everybody! Where’s my light switch?'],
+    ['bobo', 'အဲ့ဒါ ဝိုင်ပါ ခလုတ်လေ!', 'That’s the wipers!'],
+    ['chaw', 'ကောင်းတယ်။ အဲ့ဒါလည်း လိုလိမ့်မယ်။', 'Good. You’ll need those too.'],
+  ],
+  cues: [
+    [0.07, 'bobo', 'ကျုံးတစ်ပတ်! ငါးတွေ နှုတ်ဆက်တယ်!', 'Round the moat! The fish say hello!'],
+    [0.15, 'chaw', 'လေနံ့ နံတယ်။ မိုးလာပြီ။', 'Smell that? Here comes the rain.'],
+    [0.21, 'lone', 'မိုးစက်! ငါ့နှာခေါင်းပေါ်! …ပြတင်းပေါက် ပိတ်ဖို့ မေ့သွားတယ်!', 'A raindrop! On my nose! …I forgot to shut the window!'],
+    [0.29, 'bobo', 'ချိုးကွေ့ကြီး! ကမ်းနားလမ်း ကုန်ပြီ!', 'Hairpin! That’s the end of Strand Road!'],
+    [0.38, 'chaw', 'ရေအိုင်တွေ စပြီ။ လမ်းပေါ် ကြည့်မောင်း!', 'There’s water on the road now. Watch the surface!'],
+    [0.47, 'bobo', 'မြို့မီးတွေ ကုန်ပြီ။ …ချောစု၊ နင် သရဲ ကြောက်လား။', 'No more city lights. …Chaw Su, are you afraid of ghosts?'],
+    [0.505, 'chaw', 'နင့်သီချင်းသံကိုပဲ ကြောက်တာ။', 'Only of your singing.'],
+    [0.56, 'sein', 'လမ်းလယ်ဆိုင်မှာ မီးဖွင့်ထားတယ်။ လက်ဖက်ရည် ငှဲ့ပြီးပြီ။', 'The lamp is lit at the tea house. I’ve poured the tea.'],
+    [0.7, 'lone', 'မိုးကြိုး! ဒိုင်က ပွဲကို ရပ်… မရပ်ဘူး! မုန့် ကျန်သေးတယ်!', 'Thunder! The referee stops the… no he doesn’t! There’s dessert!'],
+    [0.82, 'bobo', 'ငါ ဘာမှ မမြင်ရတော့ဘူး! ဒါပေမဲ့ ငါ မြန်နေတယ်!', 'I can’t see a thing! But I’m going fast!'],
+    [0.94, 'chaw', 'ပုသိမ်ကြီး မီးတွေ! နောက်ဆုံးအားနဲ့ နင်း!', 'The lights of Pathein Gyi! Everything you’ve got!'],
+  ],
+  after: (c) => tell([
+    ['', 'ဂိုဒေါင် ပြန်ရောက်ပြီ။ ကားလေးစီးလုံး ရေတစက်စက် ကျနေတုန်း။ ပုသိမ်ကြီးက နောက်ဆုံးမုန့်တစ်ပန်းကန်က စားပွဲပေါ်မှာ။', 'Back at the garage, all four cars are still dripping. The last bowl from Pathein Gyi sits on the table.'],
+    ['bobo', '“…မင်း နိုင်တာ။ စား။ ငါ ကြည့်နေမယ်။ အနီးကပ်။”', '“…You won. Eat. I’ll just watch. From very close.”'],
+    ['lone', '“ဒိုင်က အဆိပ်ရှိမရှိ စမ်းပေးမယ်!”', '“The referee will test it for poison!”'],
+  ], [
+    say('ဇွန်း လေးချောင်း ယူခဲ့', 'Bring four spoons', [
+      ['chaw', '“ငါးချောင်း။ အဖေ လက်ဖက်ရည်အိုးနဲ့ လိုက်လာပြီ။”', '“Five. Father’s coming with the teapot.”'],
+      ['bobo', '“မန္တလေးတစ်မြို့လုံးမှာ ဒီမုန့်က အကောင်းဆုံးပဲ။ …ငါ ဒုတိယ ရတာမို့ ပိုကောင်းတာ။”', '“Best dessert in the country. …It tastes better when you’ve chased it.”'],
+    ], () => {}, () => { c.trust('bobo', 1); c.trust('chaw', 1); }),
+    say('မုန့်က ငါ့ဟာလို့ ပြောထားတယ်လေ', 'I did say it was mine', [
+      ['bobo', '“ရက်စက်လိုက်တာ! ကဲ၊ နောက်တစ်ညမှ ပြန်တွေ့မယ်! ပန်းကန်ကြီးနဲ့!”', '“So cruel! Right, another night! And a bigger bowl!”'],
+      ['chaw', '“သူ ခုကတည်းက ဆိုင်ရှင်ကို နှစ်ပန်းကန် ကြိုမှာနေပြီ။”', '“He is already ordering two for next time.”'],
+    ], () => {}, () => c.rile('bobo')),
+  ]),
+  lost: () => [
+    ['bobo', '“မုန့်က ကုန်သွားပြီ။ ပန်းကန်လေးတော့ နမ်းလို့ရတယ်။”', '“All gone. You may smell the bowl.”'],
+    ['sein', '“ရေအိုင်ရှောင်၊ လက်ဖက်ရည်သောက်၊ ပြီးမှ နင်း။ ဒီညတော့ မနက်ဖြန်လည်း ရှိသေးတယ်။”', '“Round the water, drink your tea, then put your foot down. There’s always another night.”'],
+  ],
+};
+export const chapterOf = (n: number) => (n === LONG ? NIGHT : CHAPTERS[n]);

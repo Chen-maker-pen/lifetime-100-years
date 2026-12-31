@@ -3,6 +3,8 @@ import { frontZ, SHAPES, stairLength, toWorld } from '../open/homefield';
 import { AVENUE, HILL_TOP, LOOKOUT, MOAT, NEW_ROADS, PALACE, STAIR, SUMMIT, TEMPLES } from '../mandalay/places';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN_STAIR, YANKIN_SUMMIT, YANKIN_TOP } from '../mandalay/east';
 import type { Cover } from '../sky/ground';
+import { mood } from '../mood/slot';
+import { FAIR, FAIR_LANE, HALF, LINE } from '../cartrace/track';
 import { BRIDGE, BUS_ROUTE, CART_TO_GHAT, homeField, PADDIES, STREETS, VILLAGE_LANE, VILLAGES, WORLD, type P2 } from './layout';
 
 // What lies on the land between Thazin and Mandalay, painted once from above:
@@ -54,6 +56,16 @@ export function paintCover(): Cover & { at(x: number, z: number): [number, numbe
   for (const lane of [VILLAGE_LANE, CART_TO_GHAT.slice(1), ...VILLAGES.flatMap((v) => v.lanes)]) {
     line(lane, 4.6, 'rgb(90,0,0)');
     line(lane, 3, 'rgb(150,0,120)');
+  }
+  // the festival field: the race track, and trodden ground among the stalls
+  if (mood === 'farm') {
+    line(FAIR_LANE, 4.6, 'rgb(90,0,0)');
+    line(FAIR_LANE, 3, 'rgb(150,0,120)');
+    const ring = [...LINE, LINE[0]];
+    line(ring, HALF * 2 + 2.4, 'rgb(110,0,70)');
+    line(ring, HALF * 2, 'rgb(145,0,185)');
+    for (const at of [FAIR.stage, FAIR.wheel, ...FAIR.stalls]) disc(at.x, at.z, 3, 11, '190,0,110', 0.8);
+    for (const at of FAIR.paddock) disc(at.x, at.z, 2, 6, '120,0,60', 0.7);
   }
   for (const s of STREETS) line([s.a, s.b], s.w + 3, 'rgb(40,0,200)');
   for (const s of NEW_ROADS) line(s.line, s.w + 3, 'rgb(90,0,220)');

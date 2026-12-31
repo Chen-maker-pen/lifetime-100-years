@@ -12,7 +12,7 @@ export const FRIENDS: Record<FriendId, Friend> = {
     look: { outfit: 'longyi', model: 'man', shirt: '#c8321e', longyi: '#26364f', hat: false, skin: '#a9714c' } },
   chaw: { name: ['ချောစု', 'Chaw Su'], role: ['စက်ပြင်ဆရာမ', 'the mechanic, and she knows it'], color: '#1f8a8a', car: 'coupe',
     look: { outfit: 'longyi', model: 'woman', shirt: '#1f8a8a', longyi: '#3a2430', hat: false, skin: '#b9835c' } },
-  lone: { name: ['ဖိုးလုံး', 'Phoe Lone'], role: ['ဒိုင်လူကြီး (ကိုယ့်ဘာသာ ခန့်ထား)', 'the referee, self-appointed'], color: '#d9a21e',
+  lone: { name: ['ဖိုးလုံး', 'Phoe Lone'], role: ['ဒိုင်လူကြီး (ကိုယ့်ဘာသာ ခန့်ထား)', 'the referee, self-appointed'], color: '#d9a21e', car: 'mpv',
     look: { outfit: 'longyi', model: 'farmer', shirt: '#d9a21e', longyi: '#4a2f1e', hat: false, build: 1.18, skin: '#a06a45' } },
   sein: { name: ['ဦးစိန်ဝင်း', 'U Sein Win'], role: ['ချောစုရဲ့အဖေ၊ ပြိုင်ကားသမားဟောင်း', 'Chaw Su’s father, who used to race'], color: '#8a8f96', car: 'convertible',
     look: { outfit: 'longyi', model: 'elder', shirt: '#dfe3e6', longyi: '#3a4a3c', old: true, hat: false } },

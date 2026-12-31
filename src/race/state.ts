@@ -23,6 +23,8 @@ export interface RaceState {
   engine: number; tyres: number;
   /** Quarrels already settled, so that a new one comes next. */
   quarrel: number;
+  /** The long race: told about it, how often it was lost in a row, and how often it was won. */
+  long?: { opened: boolean; tries: number; wins: number };
 }
 
 export const fresh = (): RaceState => ({
