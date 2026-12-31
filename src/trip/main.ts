@@ -7,7 +7,7 @@ import { nextWeather, override, overrideFrom, sky } from '../sky/state';
 import type { FarmHost } from '../thazin/farm/host';
 import '../thazin/thazin.css';
 import '../thazin/farm/farm.css';
-import { START } from '../thazin/terrain';
+import { HOUSE, START } from '../thazin/terrain';
 import { lawnVersion } from '../thazin/lawn';
 import { LIGHT_HOURS, lightFor, LIGHTS, Lighting, type LightName } from '../thazin/lighting';
 import { STEP_UP } from '../thazin/physics';
@@ -17,7 +17,7 @@ import { audio } from '../audio';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
 import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
-import { BUS_ROUTE, F, homeField, inFarm, VILLAGE } from './layout';
+import { BUS_ROUTE, F, homeField, inFarm, toFarm, VILLAGE } from './layout';
 import { TripUI } from './ui';
 import { createWorld } from './world';
 import { DetailCuller } from '../city/detail';
@@ -387,6 +387,19 @@ function shudder(share: number) {
   camera.rotateZ(Math.sin(elapsed * 39 + 0.4) * k * 0.25);
 }
 
+/**
+ * How far back the camera may stand when it would look through the family house's door:
+ * in the doorway, or a step behind it, not deep in the room with the wall filling the view.
+ */
+function doorwayReach() {
+  if (chapter.riding || !inFarm(player.x, player.z)) return Infinity;
+  const f = toFarm(player.x, player.z);
+  if (f.x < HOUSE.x0 || f.x > HOUSE.x1 + 3 || f.z < HOUSE.z0 || f.z > HOUSE.z1) return Infinity;
+  // farm coordinates lie turned half round, so the way back from the player is -back.x
+  const cross = (HOUSE.wallX - f.x) / -back.x;
+  return cross > 0 ? Math.max(1.9, cross - 0.2) : Infinity;
+}
+
 function updateCamera(dt: number) {
   const mode = chapter.camera();
   const aim = aiming();
@@ -441,7 +454,7 @@ function updateCamera(dt: number) {
   }
   lastFollowHeading = player.heading;
   camLift += ((mode.lift ?? 0) - camLift) * (1 - Math.exp(-dt * 1.5));
-  camDist += ((aim ? 1.7 : mode.distance ?? distance) - camDist) * (1 - Math.exp(-dt * (aim ? 12 : 2)));
+  camDist += ((aim ? 1.7 : Math.min(mode.distance ?? distance, doorwayReach())) - camDist) * (1 - Math.exp(-dt * (aim ? 12 : 2)));
   const p = pitch - camLift * 0.35;
   // taking aim, the camera comes in over the right shoulder
   const shoulder = aim ? 0.55 : 0;
