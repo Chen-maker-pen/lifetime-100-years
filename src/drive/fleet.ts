@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadBaked, LONGYIS, parts, SHIRTS, SKINS } from '../trip/people';
 import { lightCars, loadLight, type Style } from './cars';
@@ -100,7 +101,7 @@ export class Fleet {
       return flat.setAttribute('color', new THREE.BufferAttribute(a, 3));
     };
     this.simple = {
-      shirt: inst(f.shirt, new THREE.MeshStandardMaterial({ roughness: 0.85 }), ROOM * 2, true),
+      shirt: inst(f.shirt, bareMaterial({ roughness: 0.85 }), ROOM * 2, true),
       rest: inst(mergeGeometries([tint(f.cloth, LONGYIS[0]), tint(f.skin, SKINS[0]), tint(f.hair, '#14110e')])!, TRIM, ROOM * 2, true),
     };
     this.helmets = inst(new THREE.SphereGeometry(0.142, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1, 1.02, 1.12), PAINT_PLAIN, ROOM * 2, true);
@@ -205,4 +206,4 @@ export class Fleet {
   }
 }
 
-const PAINT_PLAIN = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
+const PAINT_PLAIN = bareMaterial({ roughness: 0.35, metalness: 0.1 });

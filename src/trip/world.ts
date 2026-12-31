@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compact, hullGeometry } from './vehicles';
 import { bySquare, plantTrees } from './trees';
@@ -411,7 +412,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
 
   // -------------------------------------------------------------------
   // The wide river
-  const waterMaterial = new THREE.MeshStandardMaterial({
+  const waterMaterial = bareMaterial({
     color: '#4d6460', roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.9,
     normalMap: ripples, normalScale: new THREE.Vector2(0.45, 0.45),
   });

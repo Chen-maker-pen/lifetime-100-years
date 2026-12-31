@@ -2061,7 +2061,7 @@ export function createChapter(env: ChapterEnv) {
 
   function updateTraffic(dt: number) {
     const hour = (G.minutes % 1440) / 60;
-    drive.update(dt, { hour, lamps: sky.lamps, wet: sky.wet }, [bus.root, roam.coach.root], camera.position, !ride);
+    drive.update(dt, { hour, lamps: sky.lamps, wet: sky.wet, slip: sky.slip }, [bus.root, roam.coach.root], camera.position, !ride);
     const knock = drive.knock();
     if (knock > 0.35) audio.play('crash', { x: p.x, y: p.y + 0.5, z: p.z });
     else if (knock > 0) sound.thud(knock);

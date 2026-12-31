@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addObstacle, homeField, STAIR_FOOT_Y, STAIR_RISE } from './physics';
 import {
@@ -247,7 +248,7 @@ export function createWorld(tex: Textures) {
   scene.add(horizon);
 
   // Paddy water with moving ripples that pick up the sky.
-  const waterMaterial = new THREE.MeshStandardMaterial({
+  const waterMaterial = bareMaterial({
     color: '#4a5a52', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.8,
     normalMap: tex.ripples, normalScale: new THREE.Vector2(0.25, 0.25),
   });
