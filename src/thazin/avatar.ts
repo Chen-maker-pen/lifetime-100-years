@@ -464,7 +464,7 @@ export class Avatar {
 
   /** The joints that worn things are fastened to. `chest` measures from the ground, like the body itself. */
   joints: { head: THREE.Group; wrist: THREE.Group; ankles: THREE.Group[]; chest: THREE.Group };
-  private clothes: { shirt: string; longyi: string; hat: boolean; hair?: string } | null = null;
+  clothes: { shirt: string; longyi: string; hat: boolean; hair?: string } | null = null;
 
   /** Changes clothes: now, and on the rigged body when it arrives. */
   wear(o: { shirt: string; longyi: string; hat: boolean; hair?: string }) {

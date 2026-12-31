@@ -84,6 +84,18 @@ export interface MoodHost {
   restart(): void;
 }
 
+/** A gun in the player's hands. While there is one the mouse aims it, and the everyday view gives way to it. */
+export interface Shooter {
+  /** Degrees across the sights, or null with them down. */
+  readonly fov: number | null;
+  /** Metres the eyes sink, crouching. */
+  readonly low: number;
+  trigger(down: boolean): void;
+  sights(down: boolean): void;
+  /** One notch of the wheel; 1 is away. */
+  wheel(way: number): void;
+}
+
 /** A mood while it is being played. Everything is optional. */
 export interface MoodRun {
   things?: MoodThing[];
@@ -119,6 +131,8 @@ export interface MoodRun {
   readonly pose?: Avatar['work'] | null;
   /** Walking speed, 1 as usual. */
   readonly pace?: number;
+  /** Set while the player is taking aim at things. */
+  readonly shooter?: Shooter | null;
   /** Radians the camera rolls. */
   readonly sway?: number;
   /** The last word on the camera each frame, for a blow that shakes it. */

@@ -122,7 +122,7 @@ export function createDriving(host: DriveHost) {
   const corners = (s: Spec): [number, number][] => (s.hw < 0.4 ? [[0, -s.hl], [0, s.hl], [0, 0]]
     : [[-s.hw, -s.hl], [s.hw, -s.hl], [-s.hw, s.hl], [s.hw, s.hl], [-s.hw, 0], [s.hw, 0], [0, -s.hl], [0, s.hl]]);
   function fits(s: Spec, x: number, z: number, h: number, y: number, step = 0.32) {
-    if (Math.abs(world.surface(x, z, y) - y) > step) return false;
+    if (Math.abs(world.surface(x, z, y) - y) > step || world.climbs.raised(x, z, y)) return false;
     const c = Math.cos(h);
     const n = Math.sin(h);
     return corners(s).every(([lx, lz]) => {

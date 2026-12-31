@@ -1,5 +1,6 @@
 import { beginCurse, createCurse } from '../curse';
 import { createFarmLife } from '../farmlife';
+import { beginPaint, createPaint } from '../paint';
 import { beginRace, createRace } from '../race';
 import { mood as current } from './slot';
 import type { Mood } from './types';
@@ -22,6 +23,14 @@ export const MOODS: Mood[] = [
     about: [
       'ပျောက်နေတဲ့ ခေါင်းလောင်းနဲ့ အိမ်က ထွက်သွားတဲ့ အစ်ကို။ မင်းရဲ့ စကားတွေက ဇာတ်သိမ်း ခြောက်မျိုးထဲက တစ်ခုကို ရွေးမယ်။',
       'A silent bell and a brother who left home. What you say decides which of six endings you reach.'],
+  },
+  {
+    id: 'paint', stories: 'none', image: 'moods/paint.jpg', begin: beginPaint, create: createPaint,
+    title: ['မှင်ရည်သေနတ်', 'Paint Match'],
+    line: ['တစ်ချက်ထိရင် ထွက်၊ နောက်ဆုံးကျန်သူ နိုင်', 'One hit and you’re out'],
+    about: [
+      'မန္တလေးမြို့ထဲမှာ သူငယ်ချင်းတွေနဲ့ အဖွဲ့ခွဲပြီး မှင်ရည်သေနတ် ပစ်ကြမယ်။ အမိုးပေါ်တွေ တက်၊ စနိုက်ပါ ရှာ၊ ဆိုင်ကယ်နဲ့ ကားနဲ့ လိုက်ဖမ်း။',
+      'Split into teams with your friends in the middle of Mandalay. Climb to the rooftops, find the sniper, and give chase by motorbike or car.'],
   },
   {
     id: 'race', stories: 'side', image: 'moods/race.jpg', begin: beginRace, create: createRace,

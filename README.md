@@ -62,6 +62,18 @@ reach the public demo in a later release.
   differently. A night held leaves iron behind and wakes one villager, who joins
   you: a blacksmith, a healer, a carpenter and fighters. `Z` tells them to follow
   you or guard the pagoda.
+- **Play a paint match in the Paint Match mood.** Talk to U Sein Win at the awning
+  east of the market and choose three, four or five a side. The match fills four
+  streets of the business quarter, roped off with bunting. One splash of paint
+  and you are out; the side with people left standing wins, or the side with more
+  of them after five minutes. Aim through your own eyes with the mouse, left
+  click to shoot, right click for the sights, C to crouch, R to reload, V for the
+  view from behind. Somewhere on a roof lies a sniper with a scope (right click,
+  and the wheel to zoom): U Sein Win narrows it down after a while. Fourteen
+  buildings there have outside stairs all the way to the roof. Each side has a
+  motorbike and a car, and you can shoot from both. A car takes five splashes
+  before you have to get out. Leave the ropes for seven seconds and you are out.
+  Ask a friend at the awning to be on your side, or leave it to the draw.
 - **Race in the Kings of the Moat Road mood.** Friends who never stop arguing,
   a garage on the moat road, and six races through Mandalay: three on
   motorbikes, three in cars on the wide ring road through the rice fields. A bet
@@ -164,6 +176,8 @@ How the parts fit together:
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
   `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
+  `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
+  roofs, which are there in every mood.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.

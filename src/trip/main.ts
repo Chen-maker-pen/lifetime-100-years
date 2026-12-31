@@ -155,6 +155,28 @@ function setView(next: 'first' | 'third') {
   viewSelect.value = next;
 }
 setView(view);
+
+// With a gun in hand (src/mood/types.ts, Shooter) the mouse is caught and turns the head.
+let armed = false;
+let viewBefore = view;
+let insideBefore = false;
+const caught = () => document.pointerLockElement === canvas;
+function catchMouse() {
+  try { void Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {}); } catch { /* not allowed here: dragging looks about instead */ }
+}
+/** Takes the everyday view away while there is a gun, and gives it back after. */
+function arm() {
+  const on = !!chapter.shooter;
+  if (on === armed) return;
+  armed = on;
+  aimKey = aimMouse = false;
+  if (on) { viewBefore = view; insideBefore = chapter.drive.inside; setView('first'); pitch = 0; catchMouse(); } else {
+    setView(viewBefore);
+    pitch = THREE.MathUtils.clamp(pitch, -0.6, 0.2);
+    if (caught()) document.exitPointerLock();
+    if (chapter.drive.inside !== insideBefore) chapter.drive.toggleView();
+  }
+}
 viewSelect.addEventListener('change', () => { setView(viewSelect.value === 'first' ? 'first' : 'third'); viewSelect.blur(); });
 
 /** The Light menu: shows the world at that time of day without touching the clock, until the clock's own light changes. */
@@ -200,13 +222,36 @@ const keys = new Set<string>();
 let down: { x: number; y: number; moved: number; id: number } | null = null;
 const ndc = (cx: number, cy: number) => [cx / window.innerWidth * 2 - 1, -(cy / window.innerHeight) * 2 + 1] as const;
 
+// each button by itself: pointer events only tell of the first one down
+canvas.addEventListener('mousedown', (e) => {
+  const gun = chapter.shooter;
+  if (!gun) return;
+  if (!caught()) catchMouse();
+  if (e.button === 0) gun.trigger(true);
+  if (e.button === 2) gun.sights(true);
+});
+window.addEventListener('mouseup', (e) => { if (e.button === 0) chapter.shooter?.trigger(false); if (e.button === 2) chapter.shooter?.sights(false); });
+function turnHead(dx: number, dy: number) {
+  // the odd wild jump some browsers report is not a turn of the head
+  if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
+  const k = 0.0021 * Math.tan(camera.fov * Math.PI / 360) / Math.tan(37 * Math.PI / 180);
+  yaw -= dx * k;
+  pitch = THREE.MathUtils.clamp(pitch - dy * k, -1.45, 1.35);
+}
+canvas.addEventListener('mousemove', (e) => { if (armed && caught()) turnHead(e.movementX, e.movementY); });
+
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
+  if (armed) { if (e.button === 0 && !caught()) { down = { x: e.clientX, y: e.clientY, moved: 9, id: e.pointerId }; } return; }
   if (e.button === 2) { aimMouse = true; return; }
   down = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (armed) {
+    if (down && !caught()) { turnHead(e.clientX - down.x, e.clientY - down.y); down.x = e.clientX; down.y = e.clientY; }
+    return;
+  }
   if (down && e.pointerId === down.id) {
     const dx = e.clientX - down.x;
     const dy = e.clientY - down.y;
@@ -244,6 +289,7 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 canvas.addEventListener('wheel', (e) => {
+  if (chapter.shooter) { chapter.shooter.wheel(Math.sign(e.deltaY)); e.preventDefault(); return; }
   distance = THREE.MathUtils.clamp(distance * (1 + Math.sign(e.deltaY) * 0.1), 2, 16);
   e.preventDefault();
 }, { passive: false });
@@ -260,6 +306,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
   if (!chapter.asleep && moodMenu.key(e.code)) return;
+  if (armed && e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
+  if (armed && e.code === 'KeyF') { chapter.shooter?.sights(true); return; }
   if (chapter.key(e.code)) return;
   if (chapter.asleep) return;
   if (e.code === 'KeyP') { stats = !stats; return; }
@@ -272,10 +320,10 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
-  if (e.code === 'KeyF') aimKey = false;
+  if (e.code === 'KeyF') { aimKey = false; chapter.shooter?.sights(false); }
   chapter.keyUp(e.code);
 });
-window.addEventListener('blur', () => { keys.clear(); aimKey = aimMouse = false; chapter.keyUp('KeyE'); chapter.keyUp('Space'); });
+window.addEventListener('blur', () => { keys.clear(); chapter.shooter?.trigger(false); chapter.shooter?.sights(false); aimKey = aimMouse = false; chapter.keyUp('KeyE'); chapter.keyUp('Space'); });
 
 const muteButton = document.querySelector<HTMLButtonElement>('#mute')!;
 muteButton.addEventListener('click', () => {
@@ -379,7 +427,7 @@ function walk(dt: number) {
     if (open(nx, player.z)) player.x = nx; else player.vx = 0;
     if (open(player.x, nz)) player.z = nz; else player.vz = 0;
     const moved = Math.hypot(player.x - startX, player.z - startZ);
-    if (throughEyes() || aiming()) player.heading = yaw;
+    if (throughEyes() || aiming() || armed) player.heading = yaw;
     else if (moved / Math.max(dt, 1e-4) > 0.2) {
       const want = Math.atan2(-(player.x - startX), -(player.z - startZ));
       player.heading += Math.atan2(Math.sin(want - player.heading), Math.cos(want - player.heading)) * (1 - Math.exp(-dt * 10));
@@ -430,7 +478,39 @@ function doorwayReach() {
   return cross > 0 ? Math.max(1.9, cross - 0.2) : Infinity;
 }
 
+/** Behind a gun: through the eyes, or over the shoulder, on foot or on wheels. */
+function gunCamera(gun: NonNullable<typeof chapter.shooter>, dt: number) {
+  const ride = chapter.drive.riding;
+  eyeDot.hidden = reticle.hidden = true;
+  minimap.classList.toggle('hidden', gun.fov !== null && gun.fov < 40);
+  const sighted = gun.fov !== null;
+  const eyes = view === 'first' || (sighted && gun.fov! < 40);
+  if (ride && chapter.drive.inside !== eyes) chapter.drive.toggleView();
+  // the head turns with the vehicle
+  if (ride) yaw += Math.atan2(Math.sin(player.heading - lastFollowHeading), Math.cos(player.heading - lastFollowHeading));
+  lastFollowHeading = player.heading;
+  setFov(gun.fov ?? (eyes ? 74 : 62), dt);
+  look.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  if (eyes) {
+    if (ride) camera.position.copy(chapter.drive.eye!); else camera.position.set(player.x - Math.sin(yaw) * 0.08, shownY + 1.58 + me.bob * 0.5 - gun.low, player.z - Math.cos(yaw) * 0.08);
+    me.root.visible = false;
+  } else {
+    const shoulder = ride ? 0 : sighted ? 0.42 : 0.55;
+    pivot.set(player.x + Math.cos(yaw) * shoulder, shownY + (ride ? 1.9 : 1.62 - gun.low), player.z - Math.sin(yaw) * shoulder);
+    back.copy(look).negate();
+    const want = ride ? (ride.kind === 'car' ? 6.2 : 4.4) : sighted ? 1.3 : 2.3;
+    reach = Math.min(cameraReach(world, pivot, back, want), reach + dt * 6);
+    camera.position.copy(pivot).addScaledVector(back, reach);
+    camera.position.y = Math.max(camera.position.y, world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.25);
+    me.root.visible = reach > 0.7 && ride?.kind !== 'car';
+  }
+  camera.lookAt(look.add(camera.position));
+  if (ride) shudder(0.3);
+}
+
 function updateCamera(dt: number) {
+  arm();
+  if (chapter.shooter) { gunCamera(chapter.shooter, dt); return; }
   const mode = chapter.camera();
   const aim = aiming();
   const eyes = throughEyes() && mode.kind === 'follow';
@@ -640,6 +720,7 @@ let shotCam: number[] | null = null;
   /** Runs the world on by this many seconds without drawing. */
   simulate(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { elapsed += 0.05; walk(0.05); chapter.update(0.05, elapsed); } },
   walkable: world.walkable,
+  world,
   route: BUS_ROUTE,
   /** Stands in front of the n-th roadside house, facing its steps, and says where its middle is. */
   house(n: number) {

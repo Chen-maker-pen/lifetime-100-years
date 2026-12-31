@@ -2520,6 +2520,7 @@ export function createChapter(env: ChapterEnv) {
     get bed() { return inBed ? bed : null; },
     get farm() { return farm; },
     get sway() { return run.sway ?? 0; },
+    get shooter() { return paused ? null : run.shooter ?? null; },
     view: (c: THREE.PerspectiveCamera) => run.view?.(c),
     /** Holds the clock, the mood and the player still. */
     pause(on: boolean) { paused = on || asleep; },
