@@ -3,31 +3,28 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Trishaw } from '../trip/vehicles';
 
-// The vehicles of Mandalay's streets: an underbone motorbike, a pedal
-// trishaw, a Probox-style wagon, a sedan, a pickup "line car", a minivan and
-// a small truck. Each is built once and baked down to two meshes, bodywork
-// (tinted per vehicle) and trim, so all the traffic of one kind takes two
-// draw calls and the player's own vehicle uses the very same model. Every model stands on
-// its own origin, facing -z.
+// The vehicles of Mandalay's streets that are built here: an underbone
+// motorbike, a pedal trishaw and a small truck. (The cars are modelled ahead
+// of time, see cars.ts.) Each is built once and baked down to two meshes,
+// bodywork (tinted per vehicle) and trim, so all the traffic of one kind takes
+// two draw calls and the player's own vehicle uses the very same model. Every
+// model stands on its own origin, facing -z.
 
-export type Kind = 'moto' | 'trishaw' | 'car' | 'sedan' | 'pickup' | 'van' | 'truck';
-export const KINDS: Kind[] = ['moto', 'trishaw', 'car', 'sedan', 'pickup', 'van', 'truck'];
+export type Built = 'moto' | 'trishaw' | 'truck';
+export type Kind = Built | 'car' | 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van';
+export const BUILT: Built[] = ['moto', 'trishaw', 'truck'];
 
 export interface Baked {
   /** Bodywork and glass: vertex colours over the vehicle's own colour. */
   paint: THREE.BufferGeometry;
   /** Tyres, lamps' housings, chrome, seats. */
   trim: THREE.BufferGeometry;
-  /** Windows on their own, and the lining behind the pillars and roof, for a car that can be looked into. */
-  glass?: THREE.BufferGeometry; lining?: THREE.BufferGeometry;
 }
 export interface Model extends Baked {
   length: number; width: number;
   wheels: { x: number; y: number; z: number; r: number; w: number; steers: boolean }[];
   /** Lamp centres: headlamps and tail lamps, and how big a lens is. */
   head: { x: number; y: number; z: number }[]; tail: { x: number; y: number; z: number }[]; lens: [number, number]; tailLens?: [number, number];
-  /** The middle of the glass in the right-hand door mirror. */
-  mirror?: [number, number, number];
 }
 
 // ---------------------------------------------------------------------------
@@ -182,40 +179,18 @@ interface CarSpec {
   doors: number[];
 }
 
-const CAR: Record<'car' | 'sedan' | 'pickup' | 'van' | 'truck', CarSpec> = {
-  car: {
-    L: 4.2, W: 1.69, axles: [-1.32, 1.23], r: 0.3, sill: 0.24,
-    deck: [[-2.1, 0.66], [-1.95, 0.78], [-1.1, 0.93], [0, 0.95], [2.1, 0.97]],
-    cabin: [-1.12, -0.42, 1.78, 2.06], roof: 1.5, windows: [[-0.72, 0.08], [0.17, 0.95], [1.05, 1.75]], doors: [-0.86, 0.12, 1.0],
-  },
-  sedan: {
-    L: 4.45, W: 1.72, axles: [-1.38, 1.27], r: 0.31, sill: 0.23,
-    deck: [[-2.22, 0.62], [-2.05, 0.74], [-1.15, 0.9], [0, 0.92], [1.4, 0.95], [2.05, 0.95], [2.22, 0.9]],
-    cabin: [-1.18, -0.38, 0.82, 1.55], roof: 1.44, windows: [[-0.55, 0.1], [0.19, 0.92]], doors: [-0.88, 0.14, 0.98],
-  },
-  pickup: {
-    L: 4.6, W: 1.7, axles: [-1.5, 1.4], r: 0.33, sill: 0.32,
-    deck: [[-2.3, 0.74], [-2.15, 0.87], [-1.45, 0.98], [2.3, 1.0]],
-    cabin: [-1.5, -0.95, -0.12, 0.0], roof: 1.62, windows: [[-1.05, -0.22]], doors: [-1.26, -0.12],
-  },
-  van: {
-    L: 4.55, W: 1.7, axles: [-1.42, 1.35], r: 0.31, sill: 0.27,
-    deck: [[-2.27, 0.86], [-2.15, 1.0], [-1.95, 1.06], [2.27, 1.06]],
-    cabin: [-2.02, -1.35, 2.1, 2.24], roof: 1.92, windows: [[-1.5, -0.62], [-0.5, 0.72], [0.84, 1.98]], doors: [-1.68, -0.56, 0.78],
-  },
-  truck: {
+const TRUCK: CarSpec = {
     L: 5.4, W: 1.9, axles: [-1.95, 1.55], r: 0.38, sill: 0.42,
     deck: [[-2.7, 1.05], [-2.62, 1.16], [-1.2, 1.18], [-1.0, 1.18]],
     cabin: [-2.62, -2.3, -1.15, -1.05], roof: 2.1, windows: [[-2.36, -1.4]], doors: [-2.45, -1.25],
-  },
 };
 
-function buildCar(kind: keyof typeof CAR): Model {
-  const s = CAR[kind];
+function buildTruck(): Model {
+  const s = TRUCK;
   const p = new Pile();
   const h = s.L / 2;
-  // the truck's lower body is its cab only; a chassis and a flat bed follow
-  const tail = kind === 'truck' ? -1.0 : h;
+  // the lower body is its cab only; a chassis and a flat bed follow
+  const tail = -1.0;
   const mid = (tail - h) / 2;
   const half = (tail + h) / 2;
   const wide = (z: number) => { const u = Math.min(1, Math.abs((z - mid) / half)); return s.W / 2 * (1 - 0.035 * u * u - 0.13 * Math.pow(u, 12)); };
@@ -245,14 +220,10 @@ function buildCar(kind: keyof typeof CAR): Model {
   body.unshift(face(first, -h - 0.028, 0.93));
   body.unshift(face(first, -h - 0.05, 0));
   body.push(face(last, tail + 0.018, 0.95), face(last, tail + 0.035, 0));
-  // the ends are closed underneath too; under the cabin there is no deck, so that one can look in
+  // the ends are closed underneath too
   const caps = body.length - 3;
   for (const row of body) row.push(row[0]);
-  p.add(skin(body, (i, k) => {
-    if (k === 14) return i < 2 || i > caps ? WHITE : null;
-    const z = body[i][0][2];
-    return kind === 'car' && k > 4 && k < 9 && z > s.cabin[0] + 0.06 && body[i + 1][0][2] < s.cabin[3] - 0.03 ? null : WHITE;
-  }), WHITE, true);
+  p.add(skin(body, (i, k) => (k === 14 && i >= 2 && i <= caps ? null : WHITE)), WHITE, true);
   p.box('#0c0c0d', s.W * 0.7, 0.14, half * 1.9, 0, s.sill + 0.09, mid);
 
   // cabin: pillars and roof in paint, windows cut from the same skin
@@ -279,14 +250,9 @@ function buildCar(kind: keyof typeof CAR): Model {
     const z = (stations[i] + stations[i + 1]) / 2;
     const row = k < 5 ? k : 9 - k;
     if (row === 1 && s.windows.some(([a, b]) => isIn(z, a, b))) return true;
-    const screen = isIn(z, cut[1], cut[2]) || (kind !== 'pickup' && kind !== 'truck' && isIn(z, cut[5], cut[6]));
-    return screen && row >= (kind === 'car' ? 3 : 4);
+    return isIn(z, cut[1], cut[2]) && row >= 4;
   };
-  p.add(skin(cabin, (i, k) => (pane(i, k) ? null : WHITE)), WHITE, true);
-  const glass = skin(cabin, (i, k) => (pane(i, k) ? GLASS : null));
-  // the same shape a hand's breadth further in, seen from the seats
-  const lining = flip(skin(cabin.map((row, i) => row.map(([x, y], k): [number, number, number] => [x * 0.955, Math.min(y, s.roof - 0.03) - (k > 3 && k < 7 ? 0.03 : 0.012), stations[i]])), (i, k) => (pane(i, k) ? null : '#b9b4a8')));
-
+  p.add(skin(cabin, (i, k) => (pane(i, k) ? GLASS : WHITE)), WHITE, true);
   // wheels sit in dark arches
   const wheels: Model['wheels'] = [];
   const ww = s.r * 0.66;
@@ -304,7 +270,6 @@ function buildCar(kind: keyof typeof CAR): Model {
     }
   });
 
-  let mirror: Model['mirror'];
   // shut lines, handles, mirrors, bumpers, grille, plates, wipers
   for (const side of [-1, 1]) {
     for (const z of s.doors) {
@@ -312,16 +277,14 @@ function buildCar(kind: keyof typeof CAR): Model {
       if (s.axles.some((a) => Math.abs(a - z) < s.r * 1.1)) continue;
       p.box('#3a3c3e', 0.01, top - s.sill - 0.1, 0.007, side * (wide(z) - 0.003), (top + s.sill + 0.1) / 2, z);
     }
-    for (const z of s.doors.slice(1)) p.box(kind === 'sedan' ? STEEL : BLACK, 0.03, 0.028, 0.15, side * (wide(z) * 0.985 + 0.004), lerpLine(s.deck, z) - 0.13, z - 0.14);
+    for (const z of s.doors.slice(1)) p.box(BLACK, 0.03, 0.028, 0.15, side * (wide(z) * 0.985 + 0.004), lerpLine(s.deck, z) - 0.13, z - 0.14);
     const mz = c0 + (c1 - c0) * 0.62;
     const my = lerpLine(s.deck, mz) + 0.1;
-    if (kind === 'car') mirror = [wide(mz) + 0.1, my + 0.02, mz + 0.05];
-    p.add(kind === 'car' ? new RoundedBoxGeometry(0.21, 0.145, 0.1, 3, 0.04).translate(side * mirror![0], mirror![1], mz) : new THREE.SphereGeometry(0.1, 10, 8).scale(1, 0.72, 0.6).translate(side * (wide(mz) + 0.08), my, mz), kind === 'sedan' ? WHITE : BLACK, kind === 'sedan');
+    p.add(new THREE.SphereGeometry(0.1, 10, 8).scale(1, 0.72, 0.6).translate(side * (wide(mz) + 0.08), my, mz), BLACK);
     p.box(BLACK, 0.12, 0.03, 0.04, side * (wide(mz) - 0.01), my - 0.04, mz);
     p.box(BLACK, 0.02, 0.05, half * 1.1, side * (wide(mid) * 0.995 + 0.004), s.sill + 0.05, mid + 0.02);
-    // a crease along the doors, and black trim under the windows
+    // a crease along the doors
     p.box(WHITE, 0.014, 0.018, half * 1.05, side * (wide(mid) * 0.999), s.sill + 0.33, mid + 0.02, true);
-    if (kind !== 'truck') p.box(BLACK, 0.02, 0.022, (c2 - c1) * 1.05, side * (wide(0) * 0.955 + 0.004), lerpLine(s.deck, 0) + 0.002, (c1 + c2) / 2 + 0.05);
   }
   const nose = lerpLine(s.deck, -h);
   // front: a painted bumper with a dark mouth in it, the grille between the lamps, fog lamps and plate
@@ -339,64 +302,26 @@ function buildCar(kind: keyof typeof CAR): Model {
   p.add(new THREE.CylinderGeometry(0.042, 0.042, 0.014, 16).rotateX(Math.PI / 2).translate(0, gy, -h - 0.072), '#d5d9dc');
   p.box('#b3221c', 0.34, 0.11, 0.012, 0, by + 0.045, -h - 0.112);
   p.box('#f4efe6', 0.25, 0.035, 0.012, 0, by + 0.04, -h - 0.115);
-  if (kind !== 'truck') {
-    const ty = s.sill + 0.18;
-    p.add(pod([[h - 0.2, ty, s.W * 0.985, 0.3], [h + 0.03, ty, s.W * 0.955, 0.3], [h + 0.085, ty, s.W * 0.87, 0.27], [h + 0.1, ty, s.W * 0.76, 0.2]], 6), WHITE, true);
-    p.add(pod([[h - 0.2, s.sill + 0.03, s.W * 0.93, 0.06], [h + 0.095, s.sill + 0.03, s.W * 0.78, 0.05]], 6, BLACK), BLACK);
-    const py = lerpLine(s.deck, h) - (kind === 'sedan' ? 0.2 : 0.3);
-    p.box('#b3221c', 0.34, 0.12, 0.012, 0, py, h + 0.04);
-    p.box('#f4efe6', 0.25, 0.04, 0.012, 0, py - 0.005, h + 0.043);
-    p.box(kind === 'sedan' ? STEEL : BLACK, 0.5, 0.025, 0.03, 0, py + 0.09, h + 0.045);
-    // the lid's shut line, and red reflectors low down
-    if (kind !== 'pickup') for (const side of [-1, 1]) p.box('#101112', 0.008, 0.3, 0.012, side * s.W * 0.4, ty + 0.3, h + 0.012);
-    for (const side of [-1, 1]) p.box('#8a1510', 0.13, 0.025, 0.012, side * s.W * 0.34, ty - 0.03, h + 0.096);
-    p.add(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 10, 1, true).rotateX(Math.PI / 2).translate(s.W * 0.28, s.sill, h + 0.03), STEEL);
+  p.box('#1c1d1f', 0.8, 0.16, 3.7, 0, 0.62, 0.85);
+  p.box('#6b4a30', s.W, 0.08, 3.6, 0, 0.98, 0.9);
+  for (const side of [-1, 1]) p.box(WHITE, 0.05, 0.5, 3.6, side * (s.W / 2 - 0.03), 1.27, 0.9, true);
+  p.box(WHITE, s.W, 0.5, 0.05, 0, 1.27, 2.68, true);
+  p.box(WHITE, s.W, 0.75, 0.05, 0, 1.4, -0.88, true);
+  // rice sacks aboard
+  let seed = 7;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 18; i++) {
+    p.add(new THREE.CapsuleGeometry(0.17, 0.24, 3, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1.15).rotateY((rnd() - 0.5) * 0.3)
+      .translate((i % 3 - 1) * 0.55, 1.15 + (i >= 12 ? 0.28 : 0), i >= 12 ? -0.3 + Math.floor((i - 12) / 3) * 0.5 : -0.5 + Math.floor(i / 3) * 0.75), ['#d8d0b8', '#c9bd9c', '#e2dccb'][i % 3]);
   }
-  if (kind === 'car' || kind === 'van') {
-    // roof rails and a rear wiper
-    for (const side of [-1, 1]) p.box(BLACK, 0.03, 0.035, (c2 - c1) * 0.8, side * (s.W / 2 - 0.27), s.roof + 0.02, (c1 + c2) / 2);
-  }
-  if (kind === 'pickup') {
-    // the "line car": benches down both sides under a canvas roof on a frame
-    const z0 = 0.06;
-    const z1 = h - 0.03;
-    const zm = (z0 + z1) / 2;
-    p.box('#26282a', s.W * 0.86, 0.02, z1 - z0, 0, lerpLine(s.deck, 1) + 0.034, zm);
-    for (const side of [-1, 1]) {
-      p.box(WHITE, 0.05, 0.3, z1 - z0, side * (s.W / 2 - 0.1), 1.15, zm, true);
-      p.box('#6b4a30', 0.3, 0.05, z1 - z0 - 0.1, side * 0.5, 1.3, zm);
-      for (const z of [z0 + 0.05, zm, z1 - 0.05]) p.tube(GREY, [side * (s.W / 2 - 0.1), 1.1, z], [side * (s.W / 2 - 0.14), 2.02, z], 0.022);
-      p.tube(GREY, [side * (s.W / 2 - 0.11), 1.62, z0], [side * (s.W / 2 - 0.11), 1.62, z1], 0.015);
-    }
-    p.box(GREY, s.W * 0.8, 0.05, 0.3, 0, 0.5, h + 0.2); // the step where boys ride
-    const arc = (dy: number) => [z0 - 0.1, z1 + 0.08].map((z) => Array.from({ length: 11 }, (_, k): [number, number, number] => {
-      const u = 1 - k / 5;
-      return [u * (s.W / 2 - 0.06), 2.02 + 0.16 * (1 - u * u) + dy, z];
-    }));
-    p.add(skin(arc(0.03), () => '#2b4a3c'), WHITE).add(flip(skin(arc(0), () => '#1c2f27')), WHITE);
-  }
-  if (kind === 'truck') {
-    p.box('#1c1d1f', 0.8, 0.16, 3.7, 0, 0.62, 0.85);
-    p.box('#6b4a30', s.W, 0.08, 3.6, 0, 0.98, 0.9);
-    for (const side of [-1, 1]) p.box(WHITE, 0.05, 0.5, 3.6, side * (s.W / 2 - 0.03), 1.27, 0.9, true);
-    p.box(WHITE, s.W, 0.5, 0.05, 0, 1.27, 2.68, true);
-    p.box(WHITE, s.W, 0.75, 0.05, 0, 1.4, -0.88, true);
-    // rice sacks aboard
-    let seed = 7;
-    const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < 18; i++) {
-      p.add(new THREE.CapsuleGeometry(0.17, 0.24, 3, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1.15).rotateY((rnd() - 0.5) * 0.3)
-        .translate((i % 3 - 1) * 0.55, 1.15 + (i >= 12 ? 0.28 : 0), i >= 12 ? -0.3 + Math.floor((i - 12) / 3) * 0.5 : -0.5 + Math.floor(i / 3) * 0.75), ['#d8d0b8', '#c9bd9c', '#e2dccb'][i % 3]);
-    }
-    p.box('#d9d2b0', 0.34, 0.11, 0.015, 0, 0.75, h + 0.02);
-  }
+  p.box('#d9d2b0', 0.34, 0.11, 0.015, 0, 0.75, h + 0.02);
   const lampY = nose - 0.095;
-  const tailZ = h + (kind === 'truck' ? 0.02 : 0.035);
-  const tailY = kind === 'truck' ? 0.8 : lerpLine(s.deck, h) - (kind === 'van' ? 0.05 : kind === 'sedan' ? 0.12 : 0.17);
+  const tailZ = h + 0.02;
+  const tailY = 0.8;
   return {
-    ...p.bake(), glass, lining, mirror, length: s.L, width: s.W, wheels, lens: [0.3, kind === 'sedan' ? 0.11 : 0.13], tailLens: kind === 'sedan' ? [0.3, 0.13] : kind === 'truck' ? [0.16, 0.12] : [0.12, 0.27],
+    ...p.bake(), length: s.L, width: s.W, wheels, lens: [0.3, 0.13], tailLens: [0.16, 0.12],
     head: [-1, 1].map((k) => ({ x: k * s.W * 0.352, y: lampY, z: -h - 0.012 })),
-    tail: [-1, 1].map((k) => ({ x: k * s.W * (kind === 'sedan' ? 0.36 : 0.425), y: tailY, z: tailZ - 0.03 })),
+    tail: [-1, 1].map((k) => ({ x: k * s.W * 0.425, y: tailY, z: tailZ - 0.03 })),
   };
 }
 
@@ -497,22 +422,21 @@ function buildTrishaw(): Model {
   return { ...p.bake(), length: 2, width: 1.7, wheels: [], lens: [0.07, 0.07], head: [{ x: 0, y: 0.9, z: -0.62 }], tail: [{ x: 0, y: 0.55, z: 0.82 }] };
 }
 
-const cache = new Map<Kind, Model>();
-export function modelOf(kind: Kind): Model {
+const cache = new Map<Built, Model>();
+export function modelOf(kind: Built): Model {
   let m = cache.get(kind);
   if (!m) {
-    m = kind === 'moto' ? buildMoto() : kind === 'trishaw' ? buildTrishaw() : buildCar(kind);
+    m = kind === 'moto' ? buildMoto() : kind === 'trishaw' ? buildTrishaw() : buildTruck();
     cache.set(kind, m);
   }
   return m;
 }
 
 /** The whole vehicle with its wheels fixed, for traffic. */
-export function trafficGeometry(kind: Kind): Baked {
+export function trafficGeometry(kind: Built): Baked {
   const m = modelOf(kind);
-  const paint = m.glass ? mergeGeometries([m.paint, m.glass])! : m.paint;
-  if (!m.wheels.length) return { paint, trim: m.trim };
+  if (!m.wheels.length) return { paint: m.paint, trim: m.trim };
   const p = new Pile();
   for (const w of m.wheels) wheelInto(p, w.r, w.w, w.x, w.y, w.z, kind === 'moto');
-  return { paint, trim: mergeGeometries([m.trim, ...p.trim])! };
+  return { paint: m.paint, trim: mergeGeometries([m.trim, ...p.trim])! };
 }

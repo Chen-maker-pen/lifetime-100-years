@@ -38,6 +38,7 @@ import { sky } from '../sky/state';
 import type { TripWorld } from './world';
 import { keyFor } from '../mood/slot';
 import { playing } from '../mood/moods';
+import { createShowroom } from '../showroom';
 import type { MoodHost, MoodRun } from '../mood/types';
 import { createAuto, type AutoJob } from '../auto';
 import { createDust } from '../auto/dust';
@@ -271,7 +272,7 @@ export function createChapter(env: ChapterEnv) {
     ctx: { ...env.farm, goToMandalay: () => toTown() },
     ui: farmUI, auto: () => auto.start(), scene: world.farmScene, chapterScene: world.chapterScene,
     persist: () => persist(),
-    quiet: () => !asleep && !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen() && !living.busy,
+    quiet: () => !asleep && !beats.length && !ui.routeOpen && !ui.slipOpen && !living.journalOpen() && !busy(),
     onPlan: () => cancelPlan(false),
     path(to) {
       const ok = (x: number, z: number) => world.walkable(x, z, p.y);
@@ -303,6 +304,10 @@ export function createChapter(env: ChapterEnv) {
     });
   }
   let run: MoodRun = {};
+  /** Set further down, once there are things to click. */
+  let showroom: ReturnType<typeof createShowroom> | null = null;
+  /** At a shop's counter, choosing a car, or in the middle of a game with the rings. */
+  const busy = () => living.busy || !!showroom?.isOpen;
   const living = createLiving({
     stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => run.journal?.() ?? [],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
@@ -1092,7 +1097,7 @@ export function createChapter(env: ChapterEnv) {
   /** Why the player cannot drop everything and sleep now, or null. */
   function sleepless(): string | null {
     if (run.restless) return 'အန္တရာယ်ရှိနေတုန်း အိပ်လို့ မရဘူး · You can’t sleep while you are in danger';
-    if (beats.length || ui.routeOpen || ui.slipOpen || living.busy || living.journalOpen() || farm.busy || farm.talking || run.locked || phase === 'end') return 'လက်ရှိလုပ်နေတာ အရင်ပြီးအောင်လုပ်ပါ · Finish what you are doing first';
+    if (beats.length || ui.routeOpen || ui.slipOpen || busy() || living.journalOpen() || farm.busy || farm.talking || run.locked || phase === 'end') return 'လက်ရှိလုပ်နေတာ အရင်ပြီးအောင်လုပ်ပါ · Finish what you are doing first';
     return null;
   }
 
@@ -1586,10 +1591,10 @@ export function createChapter(env: ChapterEnv) {
     scene, camera, world, game: G, me, p, folk: roam.folk, drive, ui, sound, ring: living.ring,
     name: () => name,
     free: () => free() && !ride,
-    afoot: () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !farm.busy && !farm.modal && !beats.length && !living.busy,
+    afoot: () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !farm.busy && !farm.modal && !beats.length && !busy(),
     pay: living.ctx.pay, earn: living.ctx.earn, goodwill: living.ctx.goodwill, toast: living.ctx.toast,
     say: (line) => say(lineBeat(line, () => {})),
-    reading: () => beats.length > 0 || !!menuChoices || living.journalOpen() || living.busy || ui.routeOpen || ui.slipOpen || farm.talking,
+    reading: () => beats.length > 0 || !!menuChoices || living.journalOpen() || busy() || ui.routeOpen || ui.slipOpen || farm.talking,
     dismount: offVehicle,
     walkTo, pass: sleepThrough, behindFade, setPose: env.setPose, clear: living.clear,
     load: <T extends object>(fresh: () => T): T => {
@@ -1601,6 +1606,11 @@ export function createChapter(env: ChapterEnv) {
     pop: (text) => farmUI.floatKs(text),
   };
   run = playing.create?.(moodHost) ?? {};
+  showroom = createShowroom({
+    scene, world, drive, p, money: () => G.money, pay: living.ctx.pay, toast: living.ctx.toast, hour: () => (G.minutes % 1440) / 60,
+    quiet: () => !!run.alarm, walkTo, persist: () => persist(),
+  });
+  things.push(...showroom.things.map((t): Thing => ({ ...t, menu: () => (free() && !ride ? t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) : []) })));
   // The farm that works by itself: the mood's own land first, then the family's rice.
   const dust = createDust(scene);
   const homeWork = (): AutoJob | null => {
@@ -1609,9 +1619,9 @@ export function createChapter(env: ChapterEnv) {
   };
   const onFoot = () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !run.alarm && !asleep && !carried();
   const auto = createAuto({
-    offered: () => playing.stories !== 'none' && onFoot() && where() === 'farm' && !beats.length && !farm.talking && !living.busy && !run.locked,
+    offered: () => playing.stories !== 'none' && onFoot() && where() === 'farm' && !beats.length && !farm.talking && !busy() && !run.locked,
     able: () => playing.stories !== 'none' && onFoot() && where() !== 'away' && G.village.plough.where !== 'carried',
-    held: () => paused || beats.length > 0 || !!menuChoices || farm.modal || farm.talking || living.busy || living.journalOpen() || ui.routeOpen || ui.slipOpen || !!run.locked,
+    held: () => paused || beats.length > 0 || !!menuChoices || farm.modal || farm.talking || busy() || living.journalOpen() || ui.routeOpen || ui.slipOpen || !!run.locked,
     working: () => farm.busy || farm.auto || !!run.working,
     walking: () => plan.length > 0,
     next() {
@@ -2264,7 +2274,7 @@ export function createChapter(env: ChapterEnv) {
 
   return {
     get phase() { return phase; },
-    get locked() { return asleep || paused || !!run.locked || !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || living.busy || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
+    get locked() { return asleep || paused || !!run.locked || !!ride || beats.length > 0 || ui.routeOpen || ui.slipOpen || living.journalOpen() || busy() || farm.busy || farm.talking || phase === 'lead' || phase === 'end'; },
     get auto() { return plan.length > 0 || farm.auto; },
 
     update(dt: number, time: number) {
@@ -2278,6 +2288,7 @@ export function createChapter(env: ChapterEnv) {
       updateTrishaw(dt);
       updateTraffic(dt);
       const news = roam.update(dt, (G.minutes % 1440) / 60, behind(roam.coach.root, dt));
+      showroom?.update(dt);
       living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing(), sky.rain);
       if (!paused) { run.update?.(dt, time); auto.update(dt); }
       living.deserted = !!run.alarm;
@@ -2381,7 +2392,7 @@ export function createChapter(env: ChapterEnv) {
         hoverAt = { x, y, cx, cy };
         return hovering;
       }
-      if (paused || run.locked || beats.length || ui.routeOpen || ui.slipOpen || living.busy) return false;
+      if (paused || run.locked || beats.length || ui.routeOpen || ui.slipOpen || busy()) return false;
       if (menuChoices) closeMenu();
       // at work, a click is a push
       if (!farm.modal && !farm.talking && auto.tap()) return true;
@@ -2392,6 +2403,7 @@ export function createChapter(env: ChapterEnv) {
     },
 
     key(code: string): boolean {
+      if (showroom?.key(code)) return true;
       if (asleep) {
         if (['KeyK', 'KeyE', 'Enter', 'Space', 'Escape'].includes(code)) wake();
         return true;
@@ -2400,12 +2412,12 @@ export function createChapter(env: ChapterEnv) {
         if (code === 'KeyE' || code === 'Enter' || code === 'Space') { farm.interact(); return true; }
         return farm.key(code);
       }
-      if (!beats.length && !ui.routeOpen && !ui.slipOpen && !living.busy && !living.journalOpen() && !farm.modal && !run.locked) {
+      if (!beats.length && !ui.routeOpen && !ui.slipOpen && !busy() && !living.journalOpen() && !farm.modal && !run.locked) {
         if (code === 'KeyO' && (auto.on || (playing.stories !== 'none' && onFoot() && where() === 'farm'))) { if (auto.on) auto.halt(); else auto.start(); return true; }
         if (code === 'Space' && auto.tap()) return true;
         if (auto.on && (code === 'Escape' || /^(Key[WASD]|Arrow(Up|Down))$/.test(code))) { auto.halt(); return code === 'Escape'; }
       }
-      if (!beats.length && !ui.routeOpen && !ui.slipOpen && !living.busy && !living.journalOpen() && run.key?.(code)) return true;
+      if (!beats.length && !ui.routeOpen && !ui.slipOpen && !busy() && !living.journalOpen() && run.key?.(code)) return true;
       if (!beats.length && !ui.routeOpen && !ui.slipOpen && !farm.modal && living.key(code)) return true;
       if (beats.length) {
         const n = Number(code.replace('Digit', ''));
@@ -2459,6 +2471,8 @@ export function createChapter(env: ChapterEnv) {
 
     camera(): CameraMode {
       if (inBed) return bedside;
+      const looking = showroom?.camera();
+      if (looking) return looking;
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);
         const h = rideRoot()!.rotation.y;
@@ -2531,6 +2545,7 @@ export function createChapter(env: ChapterEnv) {
       skip(m: number) { G.pass(m); },
       get living() { return living; },
       get mood() { return run.debug; },
+      get showroom() { return showroom; },
       auto,
       get roam() { return roam; },
       drive,

@@ -12,6 +12,7 @@ export const TAXI_PLACES: TaxiPlace[] = [
   { at: { x: 74, z: 11 }, name: ['ဆိပ်ကမ်း', 'the ghat'] },
   { at: { x: 140, z: 57 }, name: ['မြို့ကားဂိတ်', 'the bus station'] },
   { at: { x: 230.8, z: -88 }, name: ['နန်းတော်တံခါး', 'the palace gate'] },
+  { at: { x: 277, z: -102 }, name: ['ကားပြခန်း', 'the car showroom'] },
   { at: { x: 128, z: 10 }, name: ['လက်ဖက်ရည်ဆိုင်', 'the tea shop'] },
   { at: { x: 155, z: -52 }, name: ['ရွှေဆိုင်းတန်း', 'the gold beaters’ street'] },
   { at: { x: 296, z: 60.6 }, name: ['အရှေ့ဘက် ရုံးတန်း', 'the offices in the east'] },

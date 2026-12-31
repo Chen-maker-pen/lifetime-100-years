@@ -56,7 +56,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     const f = FRIENDS[e.id];
     const { s, side } = grid(i);
     const at = placeOn(course, s, side);
-    const ride = new Ride(`race-${e.id}`, course.kind, e.color ?? f.color, [f.name[0], f.name[1]], false, at.x, at.z, at.h);
+    const ride = new Ride(`race-${e.id}`, course.kind, e.color ?? f.color, [f.name[0], f.name[1]], false, at.x, at.z, at.h, f.car);
     scene.add(ride.root);
     drive.guests.push(ride);
     let body: Avatar | null = null;

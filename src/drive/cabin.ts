@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { modelOf } from './models';
+import { shapeOf, specOf, type Shape, type Style } from './cars';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Body } from './handling';
@@ -8,8 +8,10 @@ import type { Body } from './handling';
 // and the driver's hands on it, seats, doors, mirrors, wipers, a jasmine
 // garland, and the map on the screen in the middle. Right-hand drive, as most
 // cars in Myanmar are. The windows are real glass, so it shows from outside.
+//
+// Everything is laid out in the plain wagon's measures, and `Fit` moves it to
+// where another car's windscreen, roof, doors and floor are.
 
-export const GLASS = new THREE.MeshPhysicalMaterial({ color: '#10171b', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false, envMapIntensity: 1.6 });
 /** A little light of its own: a cabin is never as black as shadow alone would make it. */
 const soft = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ ...o, emissive: '#ffffff', emissiveIntensity: 0 });
 const inner = (m: THREE.MeshStandardMaterial) => {
@@ -51,10 +53,57 @@ class Kit {
   bake() { return mergeGeometries(this.list)!; }
 }
 
-function fittings() {
+/** The wagon the cabin was drawn for: foot and top of the windscreen, bonnet height at its foot, roof, and inside of the door. */
+const WAGON = { cowl: -1.13, head: -0.4, belt: 0.954, top: 1.49, half: 0.755 };
+/** Between these heights things keep their size: the dials, the wheel, the hands. */
+const LOW = 0.75;
+const HIGH = 1.03;
+
+class Fit {
+  readonly d: Shape;
+  readonly dz: number;
+  /** Where the dashboard meets the windscreen. */
+  readonly front: number;
+  /** Across, as a share of the wagon's width. */
+  readonly k: number;
+  private dy: number;
+  private head: number;
+  private foot: number;
+  private slant: (y: number) => number;
+  constructor(style: Style) {
+    const d = this.d = shapeOf(style);
+    const [foot, top] = d.cab;
+    // halfway between where the screen's foot and its top would put the driver: some feet are far down the bonnet
+    this.dz = 0.5 * (foot - WAGON.cowl) + 0.5 * (top - WAGON.head);
+    this.front = foot + 0.07 - this.dz;
+    this.dy = d.belt - WAGON.belt;
+    this.k = (d.width / 2 - 0.095) / WAGON.half;
+    this.head = (d.top - HIGH - this.dy) / (WAGON.top - HIGH);
+    this.foot = (LOW + this.dy - d.belt * 0.33) / (LOW - 0.31);
+    this.slant = (y) => foot + (top - foot) * Math.min(1, (y - d.belt) / (d.top - d.belt));
+  }
+  y(y: number) { return y > HIGH ? HIGH + this.dy + (y - HIGH) * this.head : y < LOW ? LOW + this.dy + (y - LOW) * this.foot : y + this.dy; }
+  at(x: number, y: number, z: number): V { return [x * this.k, this.y(y), z + this.dz]; }
+  /** Just inside the windscreen at this height. */
+  screen(y: number) { return this.slant(this.y(y)) + 0.22; }
+  /** Where the seats end, in the wagon's measures. */
+  get back() { return this.d.cab[3] - this.dz; }
+  bend(g: THREE.BufferGeometry) {
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...this.at(p.getX(i), p.getY(i), p.getZ(i)));
+    return g;
+  }
+}
+
+function fittings(fit: Fit) {
   const k = new Kit();
+  const back = fit.back;
+  const rows = fit.d.rows > 1;
+  // doors and floor run from the dashboard to behind the last seat
+  const z0 = -0.8, z1 = rows ? Math.min(1.9, back - 0.12) : 0.95;
+  const long = z1 - z0, mid = (z0 + z1) / 2;
   // dashboard: the top slopes up from the windscreen to a soft lip, then falls away to the knees
-  k.mould(DASH, [[-1.06, 0.9], [-0.95, 0.945], [-0.62, 0.975], [-0.55, 0.965], [-0.53, 0.94], [-0.57, 0.86], [-0.6, 0.72], [-0.68, 0.6], [-1.02, 0.6]], -0.74, 0.74);
+  k.mould(DASH, [[fit.front, 0.9], [Math.min(-0.8, fit.front + 0.11), 0.945], [-0.62, 0.975], [-0.55, 0.965], [-0.53, 0.94], [-0.57, 0.86], [-0.6, 0.72], [-0.68, 0.6], [Math.min(-0.8, fit.front + 0.04), 0.6]], -0.74, 0.74);
   k.box('#8c8a84', 0.7, 0.012, 0.012, [-0.38, 0.868, -0.558], [0, 0, 0], 0.005);
   k.box(DARK, 0.5, 0.13, 0.012, [-0.42, 0.775, -0.578], [-0.18, 0, 0]); // glovebox
   k.box(TRIMLINE, 0.07, 0.014, 0.02, [-0.42, 0.825, -0.566]);
@@ -74,16 +123,16 @@ function fittings() {
   k.add(new THREE.SphereGeometry(0.027, 12, 9).translate(0, 0.71, -0.262), '#0d0d0e');
   k.box(DARK, 0.035, 0.035, 0.24, [-0.02, 0.6, 0.1], [0.25, 0, 0]);
   // floor, doors with armrest and window sill
-  k.box('#26272a', 1.4, 0.03, 2.9, [0, 0.31, 0.45]);
+  k.box('#26272a', 1.4, 0.03, long + 0.25, [0, 0.31, mid - 0.12]);
   for (const s of [-1, 1]) {
-    k.box(DOOR, 0.05, 0.56, 2.65, [s * 0.755, 0.64, 0.55]);
-    k.box(DARK, 0.075, 0.03, 2.65, [s * 0.75, 0.935, 0.55], [0, 0, 0], 0.014);
-    for (const z of [-0.05, 0.9]) {
+    k.box(DOOR, 0.05, 0.56, long, [s * 0.755, 0.64, mid]);
+    k.box(DARK, 0.075, 0.03, long, [s * 0.75, 0.935, mid], [0, 0, 0], 0.014);
+    for (const z of rows ? [-0.05, 0.9] : [-0.05]) {
       k.box(DASH, 0.075, 0.05, 0.5, [s * 0.715, 0.76, z + 0.05], [0, 0, 0], 0.022);
       k.box(TRIMLINE, 0.02, 0.025, 0.1, [s * 0.725, 0.86, z - 0.12], [0, 0, 0], 0.008);
     }
     // sun visors against the roof
-    k.box('#a39e92', 0.42, 0.016, 0.15, [s * 0.32, 1.425, -0.31], [0.22, 0, 0], 0.007);
+    if (!fit.d.open) k.box('#a39e92', 0.42, 0.016, 0.15, [s * 0.32, 1.425, fit.screen(1.425) + 0.09 - fit.dz], [0.22, 0, 0], 0.007);
   }
   // seats: two in front, a bench behind
   const seat = (x: number, z: number, w: number) => {
@@ -95,12 +144,17 @@ function fittings() {
     k.box(CLOTH, 0.26, 0.15, 0.09, [x, 1.16, 0.58], [0.15, 0, 0], 0.04);
     for (const s of [-1, 1]) k.box('#46494d', 0.07, 0.5, 0.18, [x + s * 0.22, 0.82, 0.47], [0.2, 0, 0], 0.03);
   }
-  seat(0, 1.15, 1.3);
-  k.box('#3a3b3e', 1.36, 0.03, 0.62, [0, 0.93, 1.68]); // luggage cover
+  if (rows) {
+    // as many benches as the car is long, the last against the back
+    const last = Math.min(back - 0.62, 2.9);
+    const n = Math.max(1, Math.floor((last - 0.3) / 0.85));
+    for (let i = 1; i <= n; i++) seat(0, n > 1 ? 0.3 + (last - 0.3) * i / n : Math.min(1.15, last), 1.3);
+    if (back > 2.1 && n === 1) k.box('#3a3b3e', 1.36, 0.03, 0.62, [0, 0.93, 1.68]); // luggage cover
+  }
   // inside mirror on its stalk
-  k.box('#191a1c', 0.235, 0.066, 0.022, [0.04, 1.335, -0.4], [0.05, 0.22, 0], 0.012);
-  k.box('#191a1c', 0.014, 0.075, 0.014, [0.035, 1.395, -0.415], [0.2, 0, 0], 0.005);
-  return k.bake();
+  k.box('#191a1c', 0.235, 0.066, 0.022, [0.04, 1.335, fit.screen(1.335) - fit.dz], [0.05, 0.22, 0], 0.012);
+  k.box('#191a1c', 0.014, 0.075, 0.014, [0.035, 1.395, fit.screen(1.335) - 0.015 - fit.dz], [0.2, 0, 0], 0.005);
+  return fit.bend(k.bake());
 }
 
 function canvas(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void) {
@@ -114,10 +168,10 @@ function canvas(w: number, h: number, paint: (c: CanvasRenderingContext2D) => vo
   return t;
 }
 
-/** Top of the speed dial, km/h, and the swing of both needles either side of upright. */
-const DIAL = 160;
+/** The swing of both needles either side of upright. */
 const SWING = 2.2;
-const dials = () => canvas(768, 256, (c) => {
+/** `most` is the top of the speed dial, km/h. */
+const dials = (most: number) => canvas(768, 256, (c) => {
   c.fillStyle = '#07090b';
   c.fillRect(0, 0, 768, 256);
   const dial = (x: number, most: number, by: number, label: string, red: number) => {
@@ -148,7 +202,7 @@ const dials = () => canvas(768, 256, (c) => {
     c.fillText(label, x, 200);
   };
   dial(200, 8, 1, 'x1000 r/min', 0.8);
-  dial(568, DIAL, 20, 'km/h', 2);
+  dial(568, most, most / 8, 'km/h', 2);
   c.fillStyle = '#59e07a';
   c.font = '600 22px system-ui, sans-serif';
   c.fillText('D', 384, 96);
@@ -159,8 +213,10 @@ const dials = () => canvas(768, 256, (c) => {
   c.fillText('E        F', 384, 176);
 });
 
-interface Shared { fit: THREE.BufferGeometry; dials: THREE.Texture; sign: THREE.Texture; view: THREE.MeshStandardMaterial; rim: THREE.BufferGeometry; }
+interface Shared { sign: THREE.Texture; view: THREE.MeshStandardMaterial; rim: THREE.BufferGeometry; }
 let shared: Shared | null = null;
+const fits = new Map<Style, THREE.BufferGeometry>();
+const faces = new Map<number, THREE.MeshBasicMaterial>();
 
 const SKIN = inner(soft({ color: '#a8714c', roughness: 0.7 }));
 const SHIRT = inner(soft({ color: '#e6e2d6', roughness: 0.9 }));
@@ -187,6 +243,9 @@ function rimGeometry() {
 
 export class Cabin {
   readonly root = new THREE.Group();
+  /** Small things nobody can make out from across the road. */
+  private small = new THREE.Group();
+  private dial: number;
   private wheel = new THREE.Group();
   private speed: THREE.Mesh;
   private revs: THREE.Mesh;
@@ -203,9 +262,15 @@ export class Cabin {
   private swingV = 0;
   private was = 0;
 
-  constructor() {
+  /** The driver's eyes in a car of this style. */
+  static eye(style: Style) { return new THREE.Vector3(...new Fit(style).at(0.36, 1.25, 0.16)); }
+
+  constructor(style: Style) {
+    const fit = new Fit(style);
+    const d = fit.d;
+    this.dial = specOf(style).top > 38 ? 240 : 160;
     shared ??= {
-      fit: fittings(), dials: dials(), rim: rimGeometry(),
+      rim: rimGeometry(),
       // what lies behind, as a mirror this small shows it: sky, a line of roofs and trees, and the road running away
       view: new THREE.MeshStandardMaterial({
         roughness: 0.25, map: canvas(256, 128, (c) => {
@@ -233,34 +298,40 @@ export class Cabin {
       to.add(o);
       return o;
     };
-    put(shared.fit, FITTINGS);
+    if (!fits.has(style)) fits.set(style, fittings(fit));
+    put(fits.get(style)!, FITTINGS).receiveShadow = true;
+    // the driver's place keeps its size and only moves
+    const place = new THREE.Group();
+    place.position.set(0.36 * (fit.k - 1), d.belt - WAGON.belt, fit.dz);
+    this.root.add(place, this.small);
+    if (!faces.has(this.dial)) faces.set(this.dial, new THREE.MeshBasicMaterial({ map: dials(this.dial), toneMapped: false }));
 
     // dials, tilted up to the driver's eyes
     const panel = new THREE.Group();
     panel.position.set(0.36, 0.952, -0.498);
     panel.rotation.x = -0.36;
-    this.root.add(panel);
-    put(new THREE.PlaneGeometry(0.345, 0.115), new THREE.MeshBasicMaterial({ map: shared.dials, toneMapped: false }), [0, 0, 0], [0, 0, 0], panel);
+    place.add(panel);
+    put(new THREE.PlaneGeometry(0.345, 0.115), faces.get(this.dial)!, [0, 0, 0], [0, 0, 0], panel);
     const needle = new THREE.PlaneGeometry(0.0028, 0.045).translate(0, 0.017, 0);
     this.revs = put(needle, NEEDLE, [-0.0827, -0.001, 0.002], [0, 0, 0], panel);
     this.speed = put(needle, NEEDLE, [0.0827, -0.001, 0.002], [0, 0, 0], panel);
 
     // the screen in the middle carries the corner map
     this.map = new THREE.MeshBasicMaterial({ color: '#0d1a22', toneMapped: false });
-    put(new THREE.PlaneGeometry(0.235, 0.132), this.map, [0, 0.927, -0.508], [-0.2, 0, 0]);
+    put(new THREE.PlaneGeometry(0.235, 0.132), this.map, fit.at(0, 0.927, -0.508), [-0.2, 0, 0], this.small);
 
     // steering wheel
     const hold = new THREE.Group();
     hold.position.copy(WHEEL.at);
     hold.rotation.x = WHEEL.tilt;
-    this.root.add(hold);
+    place.add(hold);
     hold.add(this.wheel);
     put(shared.rim, RIM, [0, 0, 0], [0, 0, 0], this.wheel);
     put(new THREE.CylinderGeometry(0.03, 0.04, 0.2, 12).rotateX(Math.PI / 2), RUBBER, [0, 0, -0.11], [0, 0, 0], hold);
     for (const s of [-1, 1]) put(new THREE.CylinderGeometry(0.006, 0.009, 0.13, 8), RUBBER, [s * 0.085, 0.02, -0.06], [0, 0, s * 1.35], hold);
 
     // the driver's hands and forearms
-    this.root.add(this.arms);
+    place.add(this.arms);
     for (const s of [-1, 1]) {
       const hand = new THREE.Group();
       put(new RoundedBoxGeometry(0.06, 0.085, 0.045, 3, 0.02), SKIN, [s * 0.008, 0, 0.018], [0, 0, 0], hand);
@@ -276,28 +347,30 @@ export class Cabin {
     put(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), SKIN, [0.36, 1.13, 0.31], [0, 0, 0], this.driver);
     put(new THREE.SphereGeometry(0.098, 18, 14).scale(0.86, 1.12, 1), SKIN, [0.36, 1.25, 0.29], [0, 0, 0], this.driver);
     put(new THREE.SphereGeometry(0.106, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.9, 1.12, 1.05), HAIR, [0.36, 1.258, 0.302], [0.35, 0, 0], this.driver);
-    this.root.add(this.driver);
+    // a low roof means a driver who sits low
+    this.driver.scale.y = Math.min(1, (d.top - 0.06 - (d.belt - WAGON.belt)) / 1.4);
+    place.add(this.driver);
 
     // mirrors: the inside one, and the glass set in the housings on the doors
-    put(new THREE.PlaneGeometry(0.215, 0.05), shared.view, [0.0425, 1.335, -0.388], [0.05, 0.22, 0]);
-    const [mx, my, mz] = modelOf('car').mirror!;
-    for (const s of [-1, 1]) put(new THREE.PlaneGeometry(0.17, 0.108), shared.view, [s * mx, my, mz + 0.003]);
+    put(new THREE.PlaneGeometry(0.215, 0.05), shared.view, [0.0425 * fit.k, fit.y(1.335), fit.screen(1.335) + 0.02], [0.05, 0.22, 0], this.small);
+    const [mx, my, mz] = d.mirror;
+    for (const s of [-1, 1]) put(new THREE.PlaneGeometry(0.155, 0.095), shared.view, [s * mx, my, mz + 0.014], [0, s * 0.12, 0], this.small);
 
     // wipers lying along the foot of the windscreen
     for (const x of [-0.42, 0.28]) {
       const arm = new THREE.Group();
-      arm.position.set(x, 0.965, -1.075);
-      arm.rotation.x = -0.88;
+      arm.position.set(x * fit.k, d.belt + 0.011, d.cab[0] + 0.055);
+      arm.rotation.x = -Math.atan2(d.cab[1] - d.cab[0], d.top - d.belt);
       const blade = new THREE.Group();
       put(new THREE.BoxGeometry(0.42, 0.012, 0.008), RUBBER, [0.27, 0.012, 0.02], [0, 0, 0], blade);
       put(new THREE.BoxGeometry(0.3, 0.008, 0.01), RUBBER, [0.15, 0, 0.026], [0, 0, 0.04], blade);
       arm.add(blade);
-      this.root.add(arm);
+      this.small.add(arm);
       this.wipers.push(blade);
     }
 
     // jasmine for luck, hung from the mirror
-    this.garland.position.set(0.035, 1.3, -0.4);
+    this.garland.position.set(0.035, fit.y(1.3), fit.screen(1.335));
     const buds: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 26; i++) {
       const a = i / 26 * Math.PI * 2;
@@ -306,17 +379,20 @@ export class Cabin {
     for (let i = 0; i < 4; i++) buds.push(new THREE.SphereGeometry(0.008, 6, 5).translate((i % 2) * 0.008, -0.108 - i * 0.012, 0));
     put(mergeGeometries(buds)!, PETAL, [0, 0, 0], [0, 0, 0], this.garland);
     this.garland.scale.setScalar(0.72);
-    this.root.add(this.garland);
+    this.small.add(this.garland);
 
     // the sign on the roof
     const face = new THREE.MeshBasicMaterial({ map: shared.sign });
     const side = new THREE.MeshStandardMaterial({ color: '#ffd23a', roughness: 0.4 });
-    this.sign = put(new THREE.BoxGeometry(0.4, 0.125, 0.12), side, [0, 1.6, -0.1]);
+    this.sign = put(new THREE.BoxGeometry(0.4, 0.125, 0.12), side, [0, d.top + 0.11, (d.cab[1] + d.cab[2]) / 2 - 0.3]);
     this.sign.material = [side, side, side, side, face, face];
     this.sign.visible = false;
     this.driver.visible = this.arms.visible = false;
     this.pose(0);
   }
+
+  /** Seen from close enough to make out the needles. */
+  detail(on: boolean) { this.small.visible = on; }
 
   private view = false;
   inside(on: boolean) { this.view = on; }
@@ -351,7 +427,7 @@ export class Cabin {
     this.sign.visible = !!o.hired;
     this.pose(b.steer * 4.5);
     const set = (m: THREE.Mesh, k: number) => { m.rotation.z += (SWING - Math.min(1, Math.max(0, k)) * SWING * 2 - m.rotation.z) * Math.min(1, dt * 12); };
-    set(this.speed, Math.abs(b.v) * 3.6 / DIAL);
+    set(this.speed, Math.abs(b.v) * 3.6 / this.dial);
     set(this.revs, o.driven ? 0.1 + b.rpm * 0.72 : 0);
     // wipers beat in the rain and finish their stroke when it stops
     if (o.driven && (o.wet > 0.25 || this.wipe % 1 > 0.02)) this.wipe += dt * 0.85; else this.wipe = 0;

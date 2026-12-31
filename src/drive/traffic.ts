@@ -32,15 +32,18 @@ export interface Driver {
 
 export interface Horn { x: number; z: number; kind: Kind; byPlayer: boolean; /** 1 next to the player, 0 out of earshot. */ level: number; }
 
-const SIZE: Record<Kind, [number, number]> = { moto: [0.95, 0.36], trishaw: [1.0, 0.75], car: [2.15, 0.88], sedan: [2.27, 0.9], pickup: [2.4, 0.9], van: [2.33, 0.9], truck: [2.8, 0.98] };
-const PACE: Record<Kind, number> = { moto: 1.12, trishaw: 0.46, car: 1, sedan: 1, pickup: 0.93, van: 0.95, truck: 0.8 };
-const TOWN: [Kind, number][] = [['moto', 0.55], ['car', 0.14], ['sedan', 0.09], ['pickup', 0.1], ['van', 0.05], ['truck', 0.02], ['trishaw', 0.09]];
-const COUNTRY: [Kind, number][] = [['moto', 0.44], ['pickup', 0.18], ['car', 0.13], ['truck', 0.12], ['van', 0.08], ['sedan', 0.05]];
+/** Half length and half width. */
+const SIZE: Record<Kind, [number, number]> = { moto: [0.95, 0.36], trishaw: [1.0, 0.75], car: [2.15, 0.88], sedan: [2.36, 0.91], hatch: [2.02, 0.88], suv: [2.31, 0.94], pickup: [2.46, 0.9], van: [2.45, 0.9], truck: [2.8, 0.98] };
+const PACE: Record<Kind, number> = { moto: 1.12, trishaw: 0.46, car: 1, sedan: 1, hatch: 1.02, suv: 1.02, pickup: 0.93, van: 0.95, truck: 0.8 };
+const TOWN: [Kind, number][] = [['moto', 0.55], ['car', 0.09], ['sedan', 0.07], ['hatch', 0.05], ['suv', 0.04], ['pickup', 0.09], ['van', 0.05], ['truck', 0.02], ['trishaw', 0.09]];
+const COUNTRY: [Kind, number][] = [['moto', 0.44], ['pickup', 0.18], ['car', 0.09], ['truck', 0.12], ['van', 0.08], ['sedan', 0.04], ['suv', 0.05], ['hatch', 0.02]];
 const COLORS: Record<Kind, string[]> = {
   moto: ['#a8221c', '#1d3f7a', '#17181a', '#8a1c30', '#d8d8d4', '#1f5a3a', '#c8641e'],
   trishaw: ['#2f7a4a', '#2a5a8a', '#8a2f2a', '#a8742a'],
   car: ['#eceae4', '#eceae4', '#c9ccce', '#8f979c', '#3c4044', '#6a1f22'],
   sedan: ['#eceae4', '#26282b', '#b9bdbf', '#5a6a78', '#7a1f22', '#c9b98a'],
+  hatch: ['#eceae4', '#a8221c', '#2a5a8a', '#b9bdbf', '#d8b13a', '#3f6a5a'],
+  suv: ['#f0efea', '#17191c', '#8f979c', '#2b3a4e', '#5a2024'],
   pickup: ['#2f5f8a', '#e8e4d8', '#5a6a3a', '#8a2a24', '#c9c4b4'],
   van: ['#eceae4', '#c9ccce', '#d9c89a', '#4a5a66'],
   truck: ['#2a5f9a', '#c9a02a', '#3a7a4a', '#b8442a'],
