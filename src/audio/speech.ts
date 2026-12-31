@@ -38,6 +38,7 @@ const KNOWN: [start: string, sex: Sex, age: Age, own?: Tuned][] = [
   ['ကိုဖိုးထောင်', 'm', 'grown', { pitch: 1.14, throat: 0.95, pace: 1.08, lilt: 1.55, edge: 0.6 }],
   ['ဦးသာဒင်', 'm', 'old', { pitch: 0.8, throat: 0.93, pace: 0.82, lilt: 0.7, age: 0.55, breath: 0.1 }],
   ['ကိုထက်', 'm', 'grown', { pitch: 0.82, throat: 0.92, pace: 1.04, lilt: 0.8, breath: 0.2, edge: 0.4 }], ['မောင်ဖြိုး', 'm', 'young', { pitch: 1.29, throat: 1.1, pace: 1.06, lilt: 1.4 }],
+  ['ဘိုးဘွားများ', 'm', 'old', { pitch: 0.84, throat: 0.92, pace: 0.84, lilt: 0.95, breath: 0.25, age: 0.75 }],
   ['ရွာသူရွာသားများ', 'm', 'grown'], ['ရွာသား', 'm', 'grown'], ['လူငယ်', 'm', 'young'],
 ];
 const BODIES: Record<string, [Sex, Age]> = { man: ['m', 'grown'], farmer: ['m', 'old'], woman: ['f', 'young'], auntie: ['f', 'old'] };

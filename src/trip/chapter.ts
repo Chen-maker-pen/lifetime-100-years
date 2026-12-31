@@ -2400,6 +2400,7 @@ export function createChapter(env: ChapterEnv) {
       if (menuChoices) closeMenu();
       // at work, a click is a push
       if (!farm.modal && !farm.talking && auto.tap()) return true;
+      if (!farm.modal && !farm.talking && living.tap(x, y)) return true;
       const t = look(x, y);
       if (!t && run.click?.()) return true;
       t?.open();

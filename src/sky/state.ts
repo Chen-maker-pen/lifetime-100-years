@@ -86,6 +86,9 @@ export function seasonOf(day: number): Season {
   return picked ?? SEASONS[Math.floor(Math.max(0, day - 1) / SEASON_DAYS) % SEASONS.length];
 }
 
+/** The evening the rains end: the last day of the season, or any day when the rains were picked. */
+export const lastOfRains = (day: number) => seasonOf(day) === 'rainy' && (!!picked || (day - 1) % SEASON_DAYS === SEASON_DAYS - 1);
+
 /** What the season has done to the land by this minute; each takes its first morning to settle in. */
 function land(minutes: number) {
   const day = Math.floor(minutes / 1440) + 1;
@@ -119,8 +122,10 @@ export function showers(day: number): Spell[] {
   const rains = season === 'rainy';
   // the big afternoon downpour, which may run on into the evening
   if (chance(day, 1) < (rains ? 0.92 : 0.08)) {
-    const start = 13.5 + chance(day, 2) * 5;
-    out.push({ start, end: start + 1.8 + chance(day, 3) * 2.6, strength: 0.6 + chance(day, 4) * 0.4, storm: chance(day, 5) < 0.45 });
+    // the sky clears in time for the festival of lights
+    const lights = rains && lastOfRains(day);
+    const start = 13.5 + chance(day, 2) * (lights ? 0.8 : 5);
+    out.push({ start, end: start + 1.8 + chance(day, 3) * (lights ? 0.6 : 2.6), strength: 0.6 + chance(day, 4) * 0.4, storm: chance(day, 5) < 0.45 });
   }
   // a lighter shower around dawn or in the night
   if (chance(day, 6) < (rains ? 0.55 : 0)) {

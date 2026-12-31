@@ -6,6 +6,7 @@ import { homeField, F, PADDIES, SPOT, VILLAGES, type P2 } from '../trip/layout';
 import { SHAPES, toWorld, frontZ, stairLength } from '../open/homefield';
 import type { Shopfront } from '../city/city';
 import { createShops } from '../shops';
+import { createFestivals } from '../festival';
 import type { Avatar } from '../thazin/avatar';
 import type { Way } from '../drive/route';
 import { createActivities, type Vehicle } from './activities';
@@ -220,8 +221,14 @@ export function createLiving(host: LivingHost) {
     scene, ground, p, ctx, game, hour, day, clear, sound,
     pass: host.pass, free: host.free, vehicle: () => host.vehicle?.() ?? null, way: host.way, say: host.say,
     shout: (at, text, who) => bubbles.say(at, text, undefined, who),
+    taken: () => fest.green,
+  });
+  const fest = createFestivals({
+    scene, camera, ground, p, me: host.me, ctx, held: host.stories !== 'none', free: () => host.free() && !game.on, vehicle: () => !!host.vehicle?.(), clear, say: host.say,
+    saying: () => !!host.saying?.(), shout: (at, text, who) => bubbles.say(at, text, undefined, who), taken: () => bell.gathered(hour()),
   });
   people.add(doing.stills);
+  people.add(fest.stills);
   folk.regard = (r) => (s.goodwill <= -8 ? -1 : s.goodwill >= 8 || s.met[r.id] ? 1 : 0);
   folk.onHurt = (t) => { goodwill(-2); bubbles.say(() => ({ x: t.x, y: t.y + 1.85, z: t.z }), any(BARKS.hurt), undefined, t.r.name[0]); };
   const shops = createShops({
@@ -414,6 +421,7 @@ export function createLiving(host: LivingHost) {
   function next(): { my: string; en: string; at?: P2 | null } | null {
     if (!host.free()) return null;
     if (doing.target) return doing.target;
+    if (s.tracked === 'fest') { const g = fest.goal(); if (g) return g; }
     if (s.tracked?.startsWith('do:')) { const g = doing.goal(s.tracked.slice(3)); if (g) return g; }
     if (s.parcel && (s.tracked === 'parcel' || !s.tracked)) {
       const d = drop()!;
@@ -455,7 +463,7 @@ export function createLiving(host: LivingHost) {
     if (!s.owned.stall) sale.push({ title: ['ဆိုင်ခန်း', 'A market stall'], text: ['ကမ်းနားဈေးက ဒေါ်သန်း နားတော့မယ်', `Daw Than at the riverside market is retiring (${ks(s.goodwill >= 15 ? PRICE.stallFriend : PRICE.stall)})`] });
     sale.push({ title: ['အထုပ်ပို့အလုပ်', 'Parcel work'], text: ['ကမ်းနားဈေးက ကိုသူရဆီမှာ အမြဲရှိတယ်', 'Ko Thura at the riverside market always has some'] });
     journal.show({
-      standing: standing(s.goodwill), goodwill: s.goodwill, mood: host.moodRows(), open,
+      standing: standing(s.goodwill), goodwill: s.goodwill, mood: [...host.moodRows(), ...fest.row(track('fest'), s.tracked === 'fest')], open,
       offers: [...offers().map((m) => ({ title: m.main ? m.title : place(m.giver), text: m.teaser, main: m.main })), ...sale], owned,
       doing: doing.rows(track, s.tracked),
       done: MISSIONS.filter((m) => s.missions[m.id]?.end).map((m) => ({ title: m.title, text: m.ends[s.missions[m.id].end!] })),
@@ -565,6 +573,7 @@ export function createLiving(host: LivingHost) {
       } }] : []),
     },
     ...doing.things,
+    ...fest.things,
     ...shops.things,
     {
       id: 'stall', r: 1.1, pos: () => v3(stallSpot.x, ground.surface(stallFront.x, stallFront.z) + 1.9, stallSpot.z),
@@ -613,22 +622,24 @@ export function createLiving(host: LivingHost) {
     ring: game,
     greeting, extra, next,
     /** A story, a parcel, a race or a passenger is being followed; otherwise the farm says what comes next. */
-    get tracking() { return s.tracked !== null || !!doing.target; },
+    get tracking() { return s.tracked !== null || !!doing.target || fest.playing; },
     journalOpen: () => journal.isOpen,
     /** A game of timing or a shop's counter has the screen. */
     get busy() { return game.on || shops.isOpen; },
     shops,
     /** Gives up the fare, the race or whatever else is under way. */
-    stopJobs() { doing.cancel(); },
+    stopJobs() { doing.cancel(); fest.cancel(); },
+    /** A click on the view, -1 to 1 each way: a throw, while there is something to throw. */
+    tap: (x: number, y: number) => fest.tap(x, y),
     key(code: string) {
-      if (game.key(code) || shops.key(code)) return true;
+      if (game.key(code) || shops.key(code) || fest.key(code)) return true;
       if (shops.isOpen) return false;
       if (code === 'KeyJ') { if (journal.isOpen) journal.close(); else view(); return true; }
       if (code === 'Escape' && journal.isOpen) { journal.close(); return true; }
       return false;
     },
     /** Dots for the corner map: people with something to ask. */
-    dots: () => [...mapDots, ...doing.dots()],
+    dots: () => [...mapDots, ...doing.dots(), ...fest.dots()],
     /** The guide line for the map, while there is a passenger. */
     get route() { return doing.route; },
     /** Pedestrians, for drivers to brake for. */
@@ -665,6 +676,7 @@ export function createLiving(host: LivingHost) {
       doing.update(dt, time, hand);
       people.extras = doing.extras();
       bell.update(dt, time, hour(), p, hand);
+      fest.update(dt, time, people.empty);
       bubbles.update(dt, camera);
       parcelMesh.visible = !!s.parcel && !!hand && host.free();
       if (parcelMesh.visible) { hand!.getWorldPosition(parcelMesh.position); }
@@ -697,7 +709,7 @@ export function createLiving(host: LivingHost) {
     },
     save: () => { if (host.saving()) saveLiving(s); },
     /** Where the player's own bed is, for tests. */
-    debug: { doing: () => doing, bell, game, get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, host, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
+    debug: { doing: () => doing, fest, bell, game, get state() { return s; }, set state(v: LivingState) { s = v; }, reset() { s = fresh(); }, ctx, host, people, house, step, bed, stallFront, dropAt, deliver, openHours, marketTraders },
   };
 }
 

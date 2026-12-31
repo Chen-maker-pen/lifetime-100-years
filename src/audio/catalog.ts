@@ -51,6 +51,9 @@ export const ONCE = info({
   'paint.long': { level: 0.7, range: 170, near: 8, takes: 2 },
   'paint.splat': { level: 0.5, range: 45, near: 2, takes: 4 },
   'paint.whizz': { level: 0.4, range: 20, takes: 2 },
+  'fest.water': { level: 0.5, range: 40, near: 2, takes: 3 },
+  'fest.snow': { level: 0.5, range: 40, near: 2, takes: 3 },
+  'fest.drum': { level: 0.4, range: 80, near: 4 },
   'paint.load': { level: 0.35, range: 15 },
   tuning: { level: 0.25, range: 20 },
 });

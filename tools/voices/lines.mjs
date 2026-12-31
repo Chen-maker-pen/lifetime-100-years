@@ -98,6 +98,7 @@ const SAID = {
   'living/index.ts': { greeting: BOTH, line: BOTH },
   'curse/crew.ts': { HELLO: BOTH },
   'paint/people.ts': { CRIES: BOTH },
+  'festival/throw.ts': { CRIES: BOTH },
   'farmlife/index.ts': { gossip: ['m'] },
   'farmlife/village.ts': { YARNS: ['m'], fallback: BOTH, word: BOTH },
   'farmlife/nights.ts': { said: ['m'] },

@@ -1,0 +1,22 @@
+/* water running down the view, or snow stuck to it */
+.festwet { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.festwet[hidden] { display: none; }
+.festwet.water {
+  background:
+    radial-gradient(ellipse 34px 46px at 18% 30%, #ffffff55 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse 22px 60px at 31% 62%, #ffffff44 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse 48px 58px at 72% 24%, #ffffff55 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse 26px 80px at 83% 58%, #ffffff44 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse 20px 26px at 60% 78%, #ffffff55 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse 16px 40px at 9% 76%, #ffffff44 0 30%, #bfe4f733 60%, #0000 72%),
+    radial-gradient(ellipse at 50% 50%, #0000 55%, #9fd4ee44);
+}
+.festwet.snow {
+  background:
+    radial-gradient(circle 70px at 14% 22%, #fffffff2 0 45%, #ffffff66 65%, #0000 75%),
+    radial-gradient(circle 44px at 24% 36%, #ffffffe6 0 40%, #0000 72%),
+    radial-gradient(circle 90px at 88% 74%, #fffffff2 0 40%, #ffffff55 64%, #0000 76%),
+    radial-gradient(circle 36px at 76% 86%, #ffffffe6 0 40%, #0000 72%),
+    radial-gradient(circle 52px at 80% 12%, #ffffffd9 0 40%, #0000 74%),
+    radial-gradient(ellipse at 50% 50%, #0000 60%, #ffffff88);
+}
