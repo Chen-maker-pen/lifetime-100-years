@@ -176,7 +176,7 @@ const SET_WEATHER: Record<Weather, { cloud: number; rain: number; wet: number; s
   snow: { cloud: 0.9, rain: 0, wet: 0, storm: false, snow: 0.8 },
 };
 /** Looks only: a fixed hour or weather for pictures and testing. The game clock is not touched. */
-export const override: { hour: number | null; weather: Weather | null; /** Weather part of the way from one kind to another; it wins over `weather`. */ mix: { cloud: number; rain: number; wet: number; storm: boolean } | null } = { hour: null, weather: null, mix: null };
+export const override: { hour: number | null; weather: Weather | null; /** Weather part of the way from one kind to another; it wins over `weather`. */ mix: { cloud: number; rain: number; snow: number; wet: number; storm: boolean } | null } = { hour: null, weather: null, mix: null };
 
 /** Reads `?hour=18.2` and `?weather=clear|cloudy|rain|storm|snow` and `?season=hot|rainy|snow` from a page address. */
 export function overrideFrom(params: URLSearchParams) {

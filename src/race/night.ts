@@ -124,7 +124,7 @@ export function createNight(scene: THREE.Object3D, world: TripWorld) {
       while (i < EVENING.length - 1 && EVENING[i][0] < way) i++;
       const a = EVENING[i - 1], b = EVENING[i], t = Math.max(0, Math.min(1, (way - a[0]) / (b[0] - a[0])));
       const wet = mix(a[4], b[4], t);
-      override.mix = { cloud: mix(a[2], b[2], t), rain: mix(a[3], b[3], t), wet, storm: a[5] && b[5] || (b[5] ? t > 0.7 : a[5] && t < 0.5) };
+      override.mix = { cloud: mix(a[2], b[2], t), rain: mix(a[3], b[3], t), snow: 0, wet, storm: a[5] && b[5] || (b[5] ? t > 0.7 : a[5] && t < 0.5) };
       water.opacity = Math.min(0.8, wet);
       return mix(a[1], b[1], t);
     },
