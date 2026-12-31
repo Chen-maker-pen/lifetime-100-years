@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bareMaterial } from '../sky/bare';
+import { sky } from '../sky/state';
 import { painted } from '../mandalay/kit';
 import type { TripWorld } from '../trip/world';
 import { signBoard } from '../trip/world';
@@ -69,7 +71,7 @@ export function createGround(scene: THREE.Object3D, world: TripWorld) {
   root.add(bales);
 
   // ----- Wet patches, lying on the ground
-  const wet = new THREE.MeshStandardMaterial({ color: '#5b4028', roughness: 0.5, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false });
+  const wet = bareMaterial({ color: '#5b4028', roughness: 0.78, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false });
   for (const p of MUD) {
     const pos: number[] = [], idx: number[] = [];
     const rings = 5, seg = 34;
@@ -88,6 +90,26 @@ export function createGround(scene: THREE.Object3D, world: TripWorld) {
     const o = new THREE.Mesh(g, wet);
     o.receiveShadow = true;
     root.add(o);
+  }
+
+  // ----- Under snow the track shows as a trodden, slushy band
+  const slush = bareMaterial({ color: '#8d7f72', roughness: 0.95, vertexColors: true, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
+  const band = new THREE.Mesh(new THREE.BufferGeometry(), slush);
+  {
+    const pos: number[] = [], tint: number[] = [], idx: number[] = [];
+    const n = Math.round(LAP / 2), across = [-1.08, -0.8, -0.35, 0.05, 0.4, 0.8, 1.08];
+    for (let i = 0; i <= n; i++) across.forEach((e, j) => {
+      const p = placeAt(i * LAP / n, e * HALF);
+      pos.push(p.x, y(p.x, p.z) + 0.04, p.z);
+      tint.push(1, 1, 1, Math.abs(e) > 1 ? 0 : 0.6 + 0.4 * Math.sin(i * 0.9 + j * 2.1) * Math.sin(i * 0.31 + j));
+      if (i < n && j < across.length - 1) { const a = i * across.length + j, b = a + across.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    });
+    band.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    band.geometry.setAttribute('color', new THREE.Float32BufferAttribute(tint, 4));
+    band.geometry.setIndex(idx);
+    band.geometry.computeVertexNormals();
+    band.receiveShadow = true;
+    root.add(band);
   }
 
   // ----- The arch, and the line across the track
@@ -226,6 +248,8 @@ export function createGround(scene: THREE.Object3D, world: TripWorld) {
     /** The crowd is on its feet: 0 to 1. */
     cheer(k: number) { excited = Math.max(excited, k); },
     update(dt: number, time: number) {
+      slush.opacity = sky.cover * 0.62;
+      band.visible = sky.cover > 0.02;
       wheel.rotation.x += dt * 0.55;
       for (const s of seats) s.rotation.x = -wheel.rotation.x + Math.sin(time * 1.4 + s.position.y) * 0.08;
       excited = Math.max(0, excited - dt * 0.35);

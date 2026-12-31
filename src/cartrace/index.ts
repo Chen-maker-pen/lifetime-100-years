@@ -8,6 +8,8 @@ import { Bubbles, type JournalRow } from '../living/journal';
 import type { T2 } from '../living/missions';
 import type { MoodHost, MoodThing } from '../mood/types';
 import { createRaceHud, lapTime, type ResultRow } from '../race/hud';
+import { mark } from '../sky/bare';
+import { sky } from '../sky/state';
 import { Avatar } from '../thazin/avatar';
 import type { P2 } from '../trip/layout';
 import { myNum } from '../trip/ui';
@@ -118,12 +120,16 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     c.fillStyle = g;
     c.fillRect(0, 0, 64, 64);
   });
-  const puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: soft, color: '#cdb088', transparent: true, opacity: 0.5, depthWrite: false }), MANY);
+  const powder = mark(new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.5, depthWrite: false }), 'NO_SNOW');
+  const EARTH = new THREE.Color('#cdb088'), SNOW = new THREE.Color('#e9eef5');
+  const puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), powder, MANY);
   puffs.frustumCulled = false;
   const dust = Array.from({ length: MANY }, () => ({ x: 0, y: -50, z: 0, age: 9, big: 0 }));
   let puffed = 0;
   const m4 = new THREE.Matrix4(), puffAt = new THREE.Vector3(), puffBig = new THREE.Vector3();
   function kick(c: Cart, dt: number) {
+    // nothing flies up from wet ground
+    if (sky.wet > 0.35 && sky.cover < 0.3) return;
     if (c.v < 3 || Math.random() > dt * c.v * 1.5 || inMud(c.s, c.side)) return;
     const e = Math.random() < 0.5 ? -0.75 : 0.75;
     const x = c.x + Math.cos(c.h) * e + Math.sin(c.h) * 0.6, z = c.z - Math.sin(c.h) * e + Math.cos(c.h) * 0.6;
@@ -132,6 +138,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
   function settle(dt: number) {
     puffs.visible = !!heat;
     if (!heat) return;
+    powder.color.lerpColors(EARTH, SNOW, sky.cover);
     dust.forEach((d, i) => {
       d.age += dt;
       const k = d.age / 1.7;

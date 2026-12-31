@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bareMaterial } from '../sky/bare';
 import { Avatar, type Look } from '../thazin/avatar';
 import { Cart, CART, fuse, Ox } from '../thazin/farm/rigs';
 import type { Cart as Going } from './drive';
@@ -20,8 +21,8 @@ export class Rig {
   private time = Math.random() * 9;
 
   constructor(woods: Woods, color: string, hides: [string, string][], look: Look | null) {
-    const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
-    const gold = new THREE.MeshStandardMaterial({ color: '#e6b94a', roughness: 0.5, metalness: 0.3 });
+    const cloth = bareMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
+    const gold = bareMaterial({ color: '#e6b94a', roughness: 0.5, metalness: 0.3 });
     this.cart = new Cart(woods);
     this.cart.update(0, true, 0, 0);
     // no load and no prop stick in a race
