@@ -275,7 +275,8 @@ export function createActivities(host: ActivityHost) {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   const km = (m: number) => (m >= 950 ? [`${(m / 1000).toFixed(1)} ကီလိုမီတာ`, `${(m / 1000).toFixed(1)} km`] : [`${Math.round(m / 10) * 10} မီတာ`, `${Math.round(m / 10) * 10} m`]);
   function hailFare(v: Vehicle) {
-    const from = pick(corners.filter((c) => { const d = dist(c.at, p); return d > 18 && d < 130; }));
+    // near by road as well: one just over the wall may be a long way round
+    const from = pick(corners.filter((c) => { const d = dist(c.at, p); return d > 18 && d < 130 && (host.way({ x: p.x, z: p.z, h: v.h }, c.at)?.length ?? Infinity) < 260; }));
     if (!from) return;
     // nobody asks to be pedalled up the hill
     const trips = corners.filter((c) => dist(c.at, from.at) > 60).map((to) => ({ to, far: host.way(from.at, to.at)?.length ?? 0 }))
@@ -332,7 +333,8 @@ export function createActivities(host: ActivityHost) {
     x.lost = 0;
     const aboard = x.is === 'aboard';
     const goal = aboard ? x.to.at : x.from.at;
-    if (!aboard && dist(goal, p) > 190) { fare = null; return; }
+    // they give up only once the driver has clearly gone elsewhere
+    if (!aboard && dist(goal, p) > 190 && (x.way?.length ?? Infinity) > 380) { fare = null; return; }
     // looked up afresh as they drive, so a missed turn only bends the line
     x.look -= dt;
     if (x.look <= 0) { x.look = 0.5; x.way = host.way({ x: p.x, z: p.z, h: v.h }, goal); }
@@ -342,7 +344,7 @@ export function createActivities(host: ActivityHost) {
         // round to the door and in; whoever drives off at once has them aboard already
         x.boarding += dt;
         const door = doorAt(v, sideOf(v, x.who));
-        if (tread(x.who, door, 2.1, dt, true) || Math.abs(v.speed) > 1.2 || x.boarding > 6) {
+        if (tread(x.who, door, 2.8, dt, true) || Math.abs(v.speed) > 1.2 || x.boarding > 6) {
           x.boarding = null;
           x.who.stride = 0;
           x.who.fall = null;
