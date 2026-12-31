@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The cars, as shaped</title>
+<style>body{margin:0;background:#8fa3ad}</style>
+<script type="module">
+// The models of tools/cars on their own: shoot(['sedan', ...], 'front'|'back'|'side'|'top', light copies?) (dev server only)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true;
+document.body.append(r.domElement);
+const s = new THREE.Scene();
+s.background = new THREE.Color('#b9c4ca');
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
+s.environmentIntensity = 0.7;
+const sun = new THREE.DirectionalLight('#fff1dc', 2.2);
+sun.position.set(-5, 8, -6); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 }); sun.shadow.mapSize.set(2048, 2048);
+s.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6f6e6b' }));
+ground.receiveShadow = true;
+s.add(ground);
+const shapes = await (await fetch('/src/drive/shapes.json?raw&t=' + Date.now())).text().then((t) => (t.startsWith('{') ? JSON.parse(t) : (0, eval)(t.replace('export default', '').replace(/\/\/#.*$/gm, '').trim()))).then((v) => (typeof v === 'string' ? JSON.parse(v) : v));
+const P = (o) => new THREE.MeshPhysicalMaterial({ vertexColors: true, ...o });
+const mats = {
+  paint: P({ roughness: 0.4, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 }), gloss: P({ roughness: 0.12 }), trim: P({ roughness: 0.65 }), chrome: P({ roughness: 0.16, metalness: 1 }),
+  glass: P({ color: '#10171b', roughness: 0.04, transparent: true, opacity: 0.45, depthWrite: false }), tinted: P({ color: '#07090a', roughness: 0.04, transparent: true, opacity: 0.86, depthWrite: false }),
+  lens: P({ color: '#ffffff', roughness: 0.02, transparent: true, opacity: 0.14, depthWrite: false }), ruby: P({ color: '#a01008', roughness: 0.05, transparent: true, opacity: 0.45, depthWrite: false }),
+  head: P({ roughness: 0.2, emissive: '#ffffff', emissiveIntensity: 0.5 }), tail: P({ roughness: 0.3, emissive: '#ff2010', emissiveIntensity: 0.4 }), lining: P({ roughness: 0.95 }),
+};
+const c = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, 0.05, 300);
+const load = (u) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u + '?' + Date.now());
+let shown = [];
+window.shoot = async (names, view = 'front', low = false, color = '#a8221c', at = null) => {
+  shown.forEach((o) => s.remove(o)); shown = [];
+  let x = 0, count = 0;
+  for (const n of names) {
+    const g = (await load(`/models/${low ? 'low' : 'car'}-${n}.glb`)).scene;
+    const paint = mats.paint.clone(); paint.color.set(color);
+    g.traverse((o) => { if (!o.isMesh) return; const k = o.name.replace(/_\d+$/, ''); if (k.startsWith('wheel')) return; o.material = k === 'paint' ? paint : mats[k]; o.castShadow = o.receiveShadow = !o.material.transparent; count += o.geometry.index.count / 3; });
+    const d = shapes[n];
+    const wheel = []; g.traverse((o) => { if (o.isMesh && o.name.startsWith('wheel')) wheel.push(o); });
+    for (const o of wheel) { o.removeFromParent(); o.material = mats[o.name.replace('wheel-', '').replace(/_\d+$/, '')]; for (const [i, z] of d.axles.entries()) for (const e of [-1, 1]) { const w = new THREE.Group(); const q = o.clone(); w.add(q); w.rotation.y = e < 0 ? Math.PI : 0; w.position.set(e * d.track[i], d.r, z); g.add(w); } }
+    g.position.x = x; x += 2.6;
+    s.add(g); shown.push(g);
+  }
+  const mid = (x - 2.6) / 2, k = names.length > 1 ? 1 + names.length * 0.25 : 1;
+  if (at) { c.position.set(...at.slice(0, 3)); c.lookAt(...at.slice(3)); }
+  else { const v = { front: [-4.6, 2.0, -7.6], back: [4.6, 2.2, 7.6], side: [-10, 1.0, 0], top: [0.01, 11, 0], nose: [0, 1, -10], tail: [0, 1, 10] }[view]; c.position.set(mid + v[0] * k, v[1] * k, v[2] * k); c.lookAt(mid, 0.6, 0); }
+  r.render(s, c);
+  return count;
+};
+window.ready = true;
+</script>

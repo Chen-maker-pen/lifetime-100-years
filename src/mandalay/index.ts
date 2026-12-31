@@ -7,6 +7,7 @@ import { Mirror } from './mirror';
 import { buildNewTown } from './newtown';
 import { buildPalace } from './palace';
 import { CAUSEWAY, HILL, inMoat, lakeDepth, MOAT, onCauseway, onUbein, PALACE, type P2 } from './places';
+import { buildShowroom, inShowroom } from './showroom';
 import { buildStrand } from './strand';
 import { buildTemples } from './temples';
 import { buildUbein } from './ubein';
@@ -102,6 +103,7 @@ export function buildLandmarks(host: LandmarkHost) {
   buildNewTown(site, m, mirror.material, host.minutes);
   buildYankin(site, m);
   buildStrand(site, m);
+  buildShowroom(site, m);
 
   /** Raised floors by 16 m square. */
   const cells = new Map<string, Floor[]>();
@@ -127,7 +129,7 @@ export function buildLandmarks(host: LandmarkHost) {
     surface(x: number, z: number): number | null {
       if (x < 40) return null;
       if (z > 170 && x > 200) return onUbein(x, z, 0.3);
-      if (z > -100) return z < 370 && x < 80 ? floorAt(x, z) : null;
+      if (z > -100) return z < 370 && x < 80 || inShowroom(x, z) ? floorAt(x, z) : null;
       if (onCauseway(x, z)) return host.level + 0.12;
       if (promenade(x, z)) return host.level + 0.12;
       return floorAt(x, z);

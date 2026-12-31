@@ -86,7 +86,7 @@ const SLOTS: [string, Slot][] = [['Body', 'skin'], ['Shirt', 'shirt'], ['Longyi'
 const baked = new Map<string, Promise<Baked | null>>();
 
 /** Packed (quantized) attributes as plain floats, so that they can be moved about. */
-function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+export function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
   const out = new Float32Array(a.count * a.itemSize);
   for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
   return new THREE.BufferAttribute(out, a.itemSize);

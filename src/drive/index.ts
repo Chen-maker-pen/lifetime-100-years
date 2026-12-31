@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Avatar } from '../thazin/avatar';
 import { F, SPOT, VILLAGES } from '../trip/layout';
 import type { TripWorld } from '../trip/world';
+import { isStyle, specOf, type Style } from './cars';
 import { Fleet } from './fleet';
 import { drive as roll, IDLE, SPECS, type Controls, type RideKind, type Spec } from './handling';
 import { DriveHud } from './hud';
@@ -29,8 +30,8 @@ export interface DriveHost {
   someone(x: number, z: number): boolean;
 }
 
-export interface Gift { id: string; kind: RideKind; color?: string; name?: [string, string]; at?: { x: number; z: number; h?: number }; }
-interface Parked { id: string; kind: RideKind; color: string; name: [string, string]; x: number; z: number; h: number; }
+export interface Gift { id: string; kind: RideKind; /** For a car, which one. */ style?: Style; color?: string; name?: [string, string]; at?: { x: number; z: number; h?: number }; }
+interface Parked { id: string; kind: RideKind; style?: Style; color: string; name: [string, string]; x: number; z: number; h: number; }
 
 const KEY = keyFor('garage.solo');
 const NAMES: Record<RideKind, [string, string]> = { moto: ['ဆိုင်ကယ်', 'Motorbike'], trishaw: ['ဆိုက်ကား', 'Trishaw'], car: ['ကား', 'Car'] };
@@ -67,6 +68,9 @@ const SHARED: [string, RideKind, string, { x: number; z: number }, number][] = [
   ['yankin-foot', 'moto', '#1f5a3a', { x: 1586, z: -228 }, -Math.PI / 2],
   ['yankin-top', 'moto', '#c8641e', { x: 1713, z: -259 }, Math.PI / 2],
 ];
+
+/** The cars among them that are not the plain wagon. */
+const LENT: Record<string, Style> = { 'thazin-car': 'hatch', 'market-car': 'sedan', 'hill-foot-car': 'mpv', 'patheingyi-car': 'suv' };
 
 export function createDriving(host: DriveHost) {
   const { scene, world, me, p } = host;
@@ -147,15 +151,14 @@ export function createDriving(host: DriveHost) {
     return { hits, side: hits ? side / hits : 0 };
   }
   /** A clear parking place as near as can be, off the carriageway. */
-  function place(kind: RideKind, x: number, z: number, h: number) {
-    const s = SPECS[kind];
+  function place(s: Spec, x: number, z: number, h: number) {
     // two-wheelers keep to the edge of the lane, so clear of them too; failing that, just clear of the cars
     for (const clear of [2, 1.25]) for (let r = 0; r < 22; r += 0.8) for (let i = 0; i < (r ? 14 : 1); i++) {
       const a = i / 14 * Math.PI * 2;
       const qx = x + Math.cos(a) * r;
       const qz = z + Math.sin(a) * r;
       if (net.lanes.some((l) => l.pts.some((q) => Math.hypot(q.x - qx, q.z - qz) < s.hw + clear))) continue;
-      if (rides.some((o) => o !== now && Math.hypot(o.body.x - qx, o.body.z - qz) < s.hl + SPECS[o.kind].hl * 0.6)) continue;
+      if (rides.some((o) => o !== now && Math.hypot(o.body.x - qx, o.body.z - qz) < s.hl + o.spec.hl * 0.6)) continue;
       for (const turn of [h, h + Math.PI / 2]) if (fits(s, qx, qz, turn, world.surface(qx, qz, world.surface(qx, qz)), 0.2) && !touching(s, qx, qz, turn, world.surface(qx, qz)).hits) return { x: qx, z: qz, h: turn };
     }
     return { x, z, h };
@@ -163,7 +166,7 @@ export function createDriving(host: DriveHost) {
 
   function settle(r: Ride) {
     const b = r.body;
-    const s = SPECS[r.kind];
+    const s = r.spec;
     r.y = world.surface(b.x, b.z, r.y || p.y);
     tilt(r, s, 1);
     r.lean = r.kind === 'moto' ? 0.13 : 0;
@@ -198,24 +201,26 @@ export function createDriving(host: DriveHost) {
 
   // ----- What the player owns, kept in the browser
   function save() {
-    const list: Parked[] = rides.filter((r) => r.owned).map((r) => ({ id: r.id, kind: r.kind, color: r.color, name: r.name, x: r.body.x, z: r.body.z, h: r.body.h }));
+    const list: Parked[] = rides.filter((r) => r.owned).map((r) => ({ id: r.id, kind: r.kind, ...(r.kind === 'car' ? { style: r.style } : {}), color: r.color, name: r.name, x: r.body.x, z: r.body.z, h: r.body.h }));
     if (!list.length) return;
     try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
   }
   let kept: Parked[] = [];
   try { kept = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Parked[]; } catch { /* unreadable: start without */ }
   if (Array.isArray(kept)) for (const k of kept) {
-    if (k && k.kind in SPECS && Number.isFinite(k.x) && Number.isFinite(k.z)) add(new Ride(k.id, k.kind, k.color, k.name ?? NAMES[k.kind], true, k.x, k.z, k.h || 0));
+    if (k && k.kind in SPECS && Number.isFinite(k.x) && Number.isFinite(k.z)) add(new Ride(k.id, k.kind, k.color, k.name ?? NAMES[k.kind], true, k.x, k.z, k.h || 0, isStyle(k.style) ? k.style : 'wagon'));
   }
   for (const [id, kind, color, at, h] of SHARED) {
-    const s = place(kind, at.x, at.z, h);
-    add(new Ride(`shared-${id}`, kind, color, NAMES[kind], false, s.x, s.z, s.h));
+    const style = LENT[id] ?? 'wagon';
+    const s = place(kind === 'car' ? specOf(style) : SPECS[kind], at.x, at.z, h);
+    add(new Ride(`shared-${id}`, kind, color, NAMES[kind], false, s.x, s.z, s.h, style));
   }
   window.addEventListener('beforeunload', save);
 
   // ----- Getting on and off
   function mount(r: Ride) {
     now = last = r;
+    r.seen(0);
     const b = r.body;
     b.v = b.slide = b.steer = b.drift = b.held = b.boost = 0;
     b.gear = 1;
@@ -229,7 +234,7 @@ export function createDriving(host: DriveHost) {
     if (!now) return;
     const r = now;
     const b = r.body;
-    const s = SPECS[r.kind];
+    const s = r.spec;
     now = null;
     b.v = b.slide = b.drift = b.held = b.boost = 0;
     r.dive = 0;
@@ -270,7 +275,7 @@ export function createDriving(host: DriveHost) {
 
   // ----- Driving
   const circles = (r: Ride): Obstacle[] => {
-    const s = SPECS[r.kind];
+    const s = r.spec;
     const n = s.hl > 1.5 ? [-1, 0, 1] : [0];
     const vx = -Math.sin(r.body.h) * r.body.v;
     const vz = -Math.cos(r.body.h) * r.body.v;
@@ -279,7 +284,7 @@ export function createDriving(host: DriveHost) {
 
   function step(r: Ride, dt: number, others: Obstacle[]) {
     const b = r.body;
-    const own = SPECS[r.kind];
+    const own = r.spec;
     const s = r.tune ? { ...own, top: own.top * r.tune.top, pull: own.pull * r.tune.pull, corner: own.corner * r.tune.corner } : r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
     const from = { ...b };
     const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
@@ -395,10 +400,11 @@ export function createDriving(host: DriveHost) {
     rides, guests, traffic, net, obstacles, hud,
     /** Sets a guest down on the road where its body now is, `moved` metres on from last time. */
     carry(r: Ride, dt: number, moved: number) {
-      if (dt > 0) tilt(r, SPECS[r.kind], Math.min(1, dt * 11)); else settle(r);
-      tyres.roll(r, SPECS[r.kind], traffic.wet, true);
+      if (dt > 0) tilt(r, r.spec, Math.min(1, dt * 11)); else settle(r);
+      tyres.roll(r, r.spec, traffic.wet, true);
       r.pose(moved);
       r.lamps(lamps, true, false);
+      r.seen(Math.hypot(r.body.x - p.x, r.body.z - p.z));
     },
     /** Called with each vehicle as it joins the world (and for all there are now). */
     set onRide(fn: (r: Ride) => void) { onNew = fn; rides.forEach(fn); },
@@ -410,16 +416,20 @@ export function createDriving(host: DriveHost) {
     /** Hands the player a vehicle of their own. */
     give(g: Gift) {
       const old = rides.find((r) => r.id === g.id);
-      if (old) return old;
+      if (old) {
+        if (g.style && old.kind === 'car' && old.style !== g.style) { old.dress(g.style); settle(old); }
+        return old;
+      }
+      const style = g.style ?? 'wagon';
       const near = g.at ?? { x: p.x + 2, z: p.z + 2, h: p.heading };
-      const at = place(g.kind, near.x, near.z, near.h ?? 0);
-      const r = add(new Ride(g.id, g.kind, g.color ?? '#a8221c', g.name ?? NAMES[g.kind], true, at.x, at.z, at.h));
+      const at = place(g.kind === 'car' ? specOf(style) : SPECS[g.kind], near.x, near.z, near.h ?? 0);
+      const r = add(new Ride(g.id, g.kind, g.color ?? '#a8221c', g.name ?? NAMES[g.kind], true, at.x, at.z, at.h, style));
       save();
       return r;
     },
     /** Parks a vehicle at another place, or as near to it as there is room. */
     move(r: Ride, x: number, z: number, h: number) {
-      const at = place(r.kind, x, z, h);
+      const at = place(r.spec, x, z, h);
       Object.assign(r.body, at, { v: 0, slide: 0, drift: 0, held: 0, boost: 0 });
       r.y = world.surface(at.x, at.z);
       settle(r);
@@ -431,11 +441,11 @@ export function createDriving(host: DriveHost) {
     get state() {
       if (!now) return null;
       const b = now.body;
-      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, drift: b.drift, boost: b.boost, top: SPECS[now.kind].top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
+      return { id: now.id, kind: now.kind, speed: b.v, slide: b.slide, drift: b.drift, boost: b.boost, top: now.spec.top, rpm: b.rpm, throttle: controls.go, x: b.x, z: b.z, h: b.h };
     },
     /** The nearest running engines in traffic. */
     engines(n = 3) {
-      return traffic.drivers.map((d) => ({ id: d.id, kind: d.kind === 'sedan' ? 'car' as const : d.kind === 'pickup' ? 'truck' as const : d.kind, x: d.at.x, z: d.at.z, speed: d.v, d: Math.hypot(d.at.x - p.x, d.at.z - p.z) }))
+      return traffic.drivers.map((d) => ({ id: d.id, kind: d.kind === 'sedan' || d.kind === 'hatch' || d.kind === 'suv' ? 'car' as const : d.kind === 'pickup' ? 'truck' as const : d.kind, x: d.at.x, z: d.at.z, speed: d.v, d: Math.hypot(d.at.x - p.x, d.at.z - p.z) }))
         .filter((d) => d.kind !== 'trishaw').sort((a, b) => a.d - b.d).slice(0, n);
     },
     /** What anyone in the way would be run into by, or null when it is too slow to knock a person down. */
@@ -443,7 +453,7 @@ export function createDriving(host: DriveHost) {
       if (!now) return null;
       const b = now.body;
       if (Math.abs(b.v) < (now.kind === 'trishaw' ? 4.4 : 3)) return null;
-      const s = SPECS[now.kind];
+      const s = now.spec;
       const n = Math.sin(b.h);
       const c = Math.cos(b.h);
       return { x: b.x, z: b.z, y: now.y, h: b.h, hl: s.hl, hw: s.hw, vx: -n * b.v + c * b.slide, vz: -c * b.v - n * b.slide };
@@ -501,15 +511,17 @@ export function createDriving(host: DriveHost) {
       if (beam.visible && now && now.kind !== 'trishaw') {
         beam.intensity = 26 * sky.lamps;
         now.root.updateMatrixWorld();
-        const nose = -SPECS[now.kind].hl - 0.1;
-        now.root.localToWorld(beam.position.set(0, now.kind === 'car' ? 0.75 : 1, nose));
+        const nose = -now.spec.hl - 0.1;
+        now.root.localToWorld(beam.position.set(0, now.kind === 'car' ? now.shape.head[1] : 1, nose));
         now.root.localToWorld(beam.target.position.set(0, 0.1, nose - 14));
       }
       far -= dt;
       if (far <= 0) {
         far = 0.4;
         for (const r of rides) {
-          r.root.visible = r === now || Math.hypot(r.body.x - camera.x, r.body.z - camera.z) < 150;
+          const d = Math.hypot(r.body.x - camera.x, r.body.z - camera.z);
+          r.root.visible = r === now || d < 150;
+          if (r.root.visible) r.seen(r === now ? 0 : d);
           if (r.root.visible && r !== now) r.live(0.4, { wet: 0, light: 1 - sky.lamps, driven: false });
         }
       }
@@ -523,7 +535,7 @@ export function createDriving(host: DriveHost) {
       if (traffic.hit(x, z, r)) return true;
       return rides.some((o) => {
         if (o === now) return false;
-        const s = SPECS[o.kind];
+        const s = o.spec;
         const dx = x - o.body.x;
         const dz = z - o.body.z;
         const c = Math.cos(o.body.h);

@@ -6,6 +6,7 @@ import { Bubbles } from '../living/journal';
 import type { T2 } from '../living/missions';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
 import type { Ride } from '../drive';
+import { SPECS } from '../drive/handling';
 import { toFarm, VILLAGE } from '../trip/layout';
 import { override, type Weather } from '../sky/state';
 import { COURSES, courseOf, findOn, GARAGE, layCourse, placeOn, type Course, type CourseId } from './courses';
@@ -73,7 +74,8 @@ export function createRace(host: MoodHost): MoodRun {
   function mine(kind: 'moto' | 'car') {
     const r = kind === 'moto'
       ? drive.give({ id: BIKE, kind, color: '#1f5fae', name: ['ကိုယ့်ပြိုင်ဆိုင်ကယ်', 'My racing bike'], at: BIKE_AT })
-      : drive.give({ id: CAR, kind, color: '#c8871b', name: ['ရွှေဟင်္သာ', 'The Golden Hintha'], at: CAR_AT });
+      : drive.give({ id: CAR, kind, style: 'muscle', color: '#c8871b', name: ['ရွှေဟင်္သာ', 'The Golden Hintha'], at: CAR_AT });
+    if (kind === 'car') r.handle(SPECS.car); // the races were set for the plain car's engine
     r.tune = tuneOf(s);
     return r;
   }

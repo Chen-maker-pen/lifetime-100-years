@@ -22,6 +22,7 @@ import { buildNightStreet, STREET, type NightStreet } from '../farmlife/street';
 import { STALL as TODDY } from '../farmlife/places';
 import { mood } from '../mood/slot';
 import { buildLandmarks } from '../mandalay';
+import { inShowroom, SHOWROOM_FLOOR, SHOWROOM_LOT } from '../mandalay/showroom';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
 import { strandGap } from '../mandalay/riverside';
 import { HILL_ROAD, hillHeight, kept, lineGap, NEW_ROADS, PALACE, STAIR, SUMMIT } from '../mandalay/places';
@@ -880,6 +881,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     streets: TOWN_STREETS, towers: TOWERS, old: true, blocks: [], prefix: '',
     cleared: [
       ...MARKETS.map((m) => ({ x0: m.x - m.hx - 6, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 })),
+      // the car showroom on 26th Street, across from the moat
+      SHOWROOM_LOT,
       // Strand Road, along the river
       { x0: 40, x1: 69, z0: -400, z1: -60 }, { x0: 40, x1: 72.5, z0: -60, z1: -8 }, { x0: 40, x1: 73.5, z0: 9, z1: 200 }, { x0: 66, x1: 100, z0: 112, z1: 124 },
     ],
@@ -889,6 +892,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   const lotOf = (t: Tower, pad: number): Rect => ({ x0: t.x - t.w / 2 - pad, x1: t.x + t.w / 2 + pad, z0: t.z - t.d / 2 - pad, z1: t.z + t.d / 2 + pad });
   for (const t of EAST_TOWERS) colliders.push({ ...lotOf(t, 0.3), h: towerHeight(t) });
   for (const m of MARKETS) special.push({ x0: m.x - m.hx - 1, x1: m.x + m.hx + 9, z0: m.z - m.hz - 2, z1: m.z + m.hz + 2 });
+  special.push(SHOWROOM_LOT);
   const fair = MARKETS.find((m) => m.id === 'patheingyi')!;
   const east: Rect[] = [
     ...EAST_TOWERS.map((t) => lotOf(t, 3)), CLOCK_SQUARE,
@@ -1159,6 +1163,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     const r = homeField.room(x, y, z);
     if (r) return r;
     if (nights?.roofed(x, y, z)) return 'wall';
+    if (inShowroom(x, z, y - BANK_Y - SHOWROOM_FLOOR)) return 'showroom';
     // under a market stall's tarp the camera stays under it too
     if (x > 70 && x < 92 && y > BANK_Y + 2.15 && y < BANK_Y + 3.1 && [-6, -10.6, 15].some((row) => Math.abs(z - row) < 1.7)) return 'wall';
     return x > 60 && solid(x, z, y - groundHeight(x, z)) ? 'wall' : '';

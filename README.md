@@ -344,6 +344,13 @@ Money and the clock carry over to the farm save.
 
 Shared motorbikes, trishaws and cars stand in every village and around town.
 
+**Cars.** Seventeen body styles, from a micro car to a limousine, are shaped ahead
+of time by `tools/cars` (Python: `numpy`, `scipy`, `scikit-image`, `fast-simplification`), which
+writes `public/models/car-*.glb` (close to), `low-*.glb` (traffic and further off) and
+`src/drive/shapes.json`. **Thiha Motors** (`src/showroom/`, on 26th Street across from
+the moat, 07:00 to 21:00) sells sixteen of them for 240,000 to 5,000,000 Ks in a
+choice of eight colours. A bought car waits on the forecourt and stays the player's.
+
 | Key | Action |
 | --- | --- |
 | **W** / **S** | Go / brake, then reverse |

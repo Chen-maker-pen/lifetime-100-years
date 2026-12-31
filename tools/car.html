@@ -3,7 +3,8 @@
 <title>The player's car</title>
 <style>body{margin:0;background:#8fa3ad}</style>
 <script type="module">
-// The player's own car, outside and from the driver's seat: ?view=back|front|side|eye&night&steer=0.3 (dev server only)
+// The player's own car, outside and from the driver's seat (dev server only):
+//   await shoot('back'|'front'|'side'|'chase'|'eye', 'sedan', { night, steer, color, wet, far })
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Ride } from '/src/drive/ride.ts';
@@ -27,12 +28,14 @@ const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 200).rotateX(-Math.PI 
 s.add(ground, line);
 const c = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 300);
 const VIEWS = { back: [2.6, 2, 5.2], front: [-2.8, 1.5, -4.6], side: [-5.4, 1.1, 0.2], chase: [0, 2.6, 6.8] };
-window.shoot = (view, night = false, steer = 0, color = '#eceae4', wet = 0) => {
+window.shoot = async (view, style = 'wagon', { night = false, steer = 0, color = '#eceae4', wet = 0, far = false } = {}) => {
   s.background = new THREE.Color(night ? '#141c2c' : '#b9cbd6');
   s.environmentIntensity = night ? 0.12 : 0.55;
   sun.intensity = night ? 0.05 : 2.6; hemi.intensity = night ? 0.15 : 0.8;
   if (window.ride) s.remove(window.ride.root);
-  const ride = window.ride = new Ride('a', 'car', color, ['', ''], true, 0, 0, 0);
+  const ride = window.ride = new Ride('a', 'car', color, ['', ''], true, 0, 0, 0, style);
+  ride.seen(far ? 60 : 4);
+  while (!ride[far ? 'light' : 'full']) await new Promise((f) => setTimeout(f, 30));
   s.add(ride.root);
   Object.assign(ride.body, { steer, v: 14, rpm: 0.6, gear: 3 });
   const eye = view === 'eye';

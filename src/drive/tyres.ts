@@ -78,7 +78,7 @@ export class Tyres {
     const slip = r.kind === 'trishaw' ? 0 : Math.min(1, Math.max(0, Math.abs(b.slide) - 0.9) / 3);
     const c = Math.cos(b.h);
     const n = Math.sin(b.h);
-    const wheels = r.kind === 'car' ? [-0.72, 0.72] : [0];
+    const wheels = r.kind === 'car' ? [-r.shape.track[1], r.shape.track[1]] : [0];
     this.due += slip * (r.kind === 'car' ? 1.5 : 0.7);
     wheels.forEach((lx, i) => {
       const lz = s.base / 2;
@@ -87,7 +87,7 @@ export class Tyres {
       if (slip < 0.08) { this.last[i] = null; return; }
       const y = r.y + 0.025;
       if (road) {
-        const w = r.kind === 'car' ? 0.1 : 0.05;
+        const w = r.kind === 'car' ? r.shape.tyre / 2 : 0.05;
         // across the way it is travelling, not across the tyre
         const vx = -n * b.v + c * b.slide;
         const vz = -c * b.v - n * b.slide;

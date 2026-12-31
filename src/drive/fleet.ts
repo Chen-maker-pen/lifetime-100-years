@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadBaked, LONGYIS, parts, SHIRTS, SKINS } from '../trip/people';
-import { lensGeometry, KINDS, MOTO, modelOf, PAINT, trafficGeometry, TRIM, type Kind } from './models';
+import { lightCars, loadLight, type Style } from './cars';
+import { BUILT, lensGeometry, MOTO, modelOf, PAINT, trafficGeometry, TRIM, type Built, type Kind } from './models';
 import { MOST, type Driver } from './traffic';
 
-// Draws all the traffic with instancing: two draw calls for each kind of
-// vehicle however many there are, two for every lamp on the road, one for
-// the pools of light in front of them, and a handful for the riders.
+// Draws all the traffic with instancing: one draw call for each style of car
+// and two for each other kind of vehicle however many there are, two for the
+// lamps of those, one for the pools of light in front of them, and a handful
+// for the riders.
+
+/** Which model each kind of car wears. */
+const STYLE: Record<Exclude<Kind, Built>, Style> = { car: 'wagon', sedan: 'sedan', hatch: 'hatch', suv: 'suv', pickup: 'linecar', van: 'van' };
 
 const ROOM = MOST + 2;
 /** Riders this close get the Blender villagers' bodies; the rest a simple figure. */
@@ -39,7 +44,8 @@ export const poolGeometry = () => new THREE.PlaneGeometry(4.4, 13).rotateX(-Math
 
 export class Fleet {
   readonly root = new THREE.Group();
-  private bodies = new Map<Kind, [THREE.InstancedMesh, THREE.InstancedMesh]>();
+  private bodies = new Map<Built, [THREE.InstancedMesh, THREE.InstancedMesh]>();
+  private cars = new Map<Kind, ReturnType<typeof lightCars>>();
   private heads: THREE.InstancedMesh;
   private tails: THREE.InstancedMesh;
   private pools: THREE.InstancedMesh;
@@ -66,7 +72,15 @@ export class Fleet {
       this.root.add(o);
       return o;
     };
-    for (const k of KINDS) {
+    for (const [kind, style] of Object.entries(STYLE) as [Kind, Style][]) loadLight(style).then((g) => {
+      if (!g) return;
+      const c = lightCars(g, ROOM);
+      c.mesh.count = 0;
+      c.mesh.frustumCulled = false;
+      this.root.add(c.mesh);
+      this.cars.set(kind, c);
+    });
+    for (const k of BUILT) {
       const g = trafficGeometry(k);
       this.bodies.set(k, [inst(g.paint, PAINT, ROOM, true), inst(g.trim, TRIM, ROOM, true)]);
     }
@@ -113,7 +127,7 @@ export class Fleet {
 
   /** Lays out every vehicle for this frame. lamps 0..1: headlamps on. */
   draw(drivers: Driver[], dt: number, lamps: number, eye: THREE.Vector3) {
-    const all: THREE.InstancedMesh[] = [...[...this.bodies.values()].flat(), this.heads, this.tails, this.pools, this.simple.shirt, this.simple.rest, this.helmets, ...this.detailed.man, ...this.detailed.woman];
+    const all: THREE.InstancedMesh[] = [...[...this.bodies.values()].flat(), ...[...this.cars.values()].map((c) => c.mesh), this.heads, this.tails, this.pools, this.simple.shirt, this.simple.rest, this.helmets, ...this.detailed.man, ...this.detailed.woman];
     for (const o of all) o.count = 0;
     (this.pools.material as THREE.MeshBasicMaterial).opacity = lamps * 0.55;
     const near = drivers.filter((d) => d.kind === 'moto' || d.kind === 'trishaw')
@@ -131,16 +145,23 @@ export class Fleet {
       }
       this.e.set(d.at.pitch, d.at.h, lean);
       this.m.compose(this.p.set(d.at.x, d.at.y, d.at.z), this.q.setFromEuler(this.e), this.one);
-      const [paint, trim] = this.bodies.get(d.kind)!;
-      this.put(paint, this.m, this.c.set(d.color));
-      this.put(trim, this.m);
-      const model = modelOf(d.kind);
-      const lens = (mesh: THREE.InstancedMesh, at: { x: number; y: number; z: number }, size: [number, number], color: THREE.Color) => {
-        this.n.makeScale(size[0], size[1], d.kind === 'moto' ? 0.06 : 0.12).setPosition(at.x, at.y, at.z).premultiply(this.m);
-        this.put(mesh, this.n, color);
-      };
-      for (const at of model.head) lens(this.heads, at, model.lens, this.c.copy(HEAD).multiplyScalar(0.75 + lamps * 3));
-      for (const at of model.tail) lens(this.tails, at, model.tailLens ?? model.lens, this.c.copy(TAIL).multiplyScalar(d.braking ? 2.6 : 0.45 + lamps * 0.8));
+      if (d.kind === 'moto' || d.kind === 'trishaw' || d.kind === 'truck') {
+        const [paint, trim] = this.bodies.get(d.kind)!;
+        this.put(paint, this.m, this.c.set(d.color));
+        this.put(trim, this.m);
+        const model = modelOf(d.kind);
+        const lens = (mesh: THREE.InstancedMesh, at: { x: number; y: number; z: number }, size: [number, number], color: THREE.Color) => {
+          this.n.makeScale(size[0], size[1], d.kind === 'moto' ? 0.06 : 0.12).setPosition(at.x, at.y, at.z).premultiply(this.m);
+          this.put(mesh, this.n, color);
+        };
+        for (const at of model.head) lens(this.heads, at, model.lens, this.c.copy(HEAD).multiplyScalar(0.75 + lamps * 3));
+        for (const at of model.tail) lens(this.tails, at, model.tailLens ?? model.lens, this.c.copy(TAIL).multiplyScalar(d.braking ? 2.6 : 0.45 + lamps * 0.8));
+      } else {
+        const car = this.cars.get(d.kind);
+        if (!car) continue; // its model is still on the way
+        car.lamp.setXY(car.mesh.count, 0.15 + lamps * 3, d.braking ? 2.4 : lamps * 0.8);
+        this.put(car.mesh, this.m, this.c.set(d.color));
+      }
       if (lamps > 0.05 && d.kind !== 'trishaw') {
         this.n.makeTranslation(0, 0, -d.half).premultiply(this.m);
         this.put(this.pools, this.n);
@@ -161,6 +182,7 @@ export class Fleet {
       o.instanceMatrix.needsUpdate = true;
       if (o.instanceColor) o.instanceColor.needsUpdate = true;
     }
+    for (const c of this.cars.values()) if (c.mesh.visible) c.lamp.needsUpdate = true;
   }
 
   private rider(x: number, y: number, z: number, look: number, woman: boolean, detail: boolean, helmet: boolean) {
