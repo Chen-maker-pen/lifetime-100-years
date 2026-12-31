@@ -29,6 +29,7 @@ import { roadAt } from './roadnames';
 import { SUNSET } from '../mandalay/riverside';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
 import { Bus, Ferry, makeSack, Trishaw } from './vehicles';
+import { voices } from '../audio/voices';
 import { createRoam, SADDLE, setOnRoad, stopFare, STOPS, talk, label, type Stop, type TalkLine, type Townsman } from './roam';
 import { createDriving, type Ride as Vehicle } from '../drive';
 import { findWay } from '../drive/route';
@@ -113,6 +114,7 @@ interface Beat {
   en: string;
   choices?: (DialogChoice & { then?: (input?: string) => void })[];
   input?: string;
+  voice?: string | null;
 }
 
 type Phase =
@@ -142,6 +144,7 @@ export function createChapter(env: ChapterEnv) {
   const pyiHeld = () => (G.player.bag.rice ?? 0) + (G.village.cart.load.rice ?? 0);
   let timeScale = 1;
   let name = readName();
+  voices.player = () => name;
 
   // -----------------------------------------------------------------------
   // People
@@ -459,7 +462,7 @@ export function createChapter(env: ChapterEnv) {
     const b = beats[0];
     if (!b) { ui.dialog(null, speaker); return; }
     ui.dialog({
-      who: b.who, my: b.my, en: b.en, input: b.input,
+      who: b.who, my: b.my, en: b.en, input: b.input, voice: b.voice,
       choices: b.choices ?? [{ my: 'ဆက်ရန်', en: 'Continue' }],
     }, speaker);
   }
@@ -1200,7 +1203,7 @@ export function createChapter(env: ChapterEnv) {
   // Open world: talking, cycling, riding the country bus and the ferry
 
   function lineBeat(line: TalkLine, done: () => void): Beat {
-    return { who: line.who, my: line.my, en: line.en, choices: line.choices.map((c) => ({ my: c.my, en: c.en, disabled: c.disabled, note: c.note, then: () => {
+    return { who: line.who, my: line.my, en: line.en, voice: line.voice, choices: line.choices.map((c) => ({ my: c.my, en: c.en, disabled: c.disabled, note: c.note, then: () => {
       const next = c.pick?.() ?? null;
       if (next) sayNow(lineBeat(next, done));
       else done();
@@ -2347,7 +2350,7 @@ export function createChapter(env: ChapterEnv) {
       if (subs.length) {
         subT += dt;
         ui.subtitle(subs[0]);
-        if (subT > subs[0].t) { subs.shift(); subT = 0; if (!subs.length) ui.subtitle(null); }
+        if (subT > subs[0].t && (!voices.speaking || subT > 20)) { subs.shift(); subT = 0; if (!subs.length) ui.subtitle(null); }
       }
       // sound
       hear(dt);

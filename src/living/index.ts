@@ -148,7 +148,7 @@ export function createLiving(host: LivingHost) {
     if (why === 'hurt') goodwill(-2);
     if (barkRest > 0) return;
     barkRest = 1.2;
-    bubbles.say(over(who), any(BARKS[why]));
+    bubbles.say(over(who), any(BARKS[why]), undefined, `${who.body}#${who.id}`);
   };
 
   // -----------------------------------------------------------------------
@@ -219,10 +219,10 @@ export function createLiving(host: LivingHost) {
   doing = createActivities({
     scene, ground, p, ctx, game, hour, day, clear, sound,
     pass: host.pass, free: host.free, vehicle: () => host.vehicle?.() ?? null, way: host.way, say: host.say,
-    shout: (at, text) => bubbles.say(at, text),
+    shout: (at, text, who) => bubbles.say(at, text, undefined, who),
   });
   people.add(doing.stills);
-  folk.onHurt = (t) => { goodwill(-2); bubbles.say(() => ({ x: t.x, y: t.y + 1.85, z: t.z }), any(BARKS.hurt)); };
+  folk.onHurt = (t) => { goodwill(-2); bubbles.say(() => ({ x: t.x, y: t.y + 1.85, z: t.z }), any(BARKS.hurt), undefined, t.r.name[0]); };
   const shops = createShops({
     scene, p, me: host.me, ctx, shops: host.shops, free: host.free, minutes: host.minutes, walkTo: host.walkTo, clear, surface: ground.surface, chime: host.chime, radio: host.radio,
     news: () => { const m = offers()[0]; return m ? m.teaser : null; },
@@ -371,21 +371,22 @@ export function createLiving(host: LivingHost) {
   function passerTalk(w: Passer) {
     people.talking = w;
     const who = ({ market: 'ဈေးဝယ် · A shopper', trader: 'ဈေးသည် · A trader', town: 'လမ်းသွားလမ်းလာ · A passer-by', village: 'ရွာသူရွာသား · A villager', field: 'ကောက်စိုက်သမ · A planter', donor: 'အလှူရှင် · A giver', keeper: 'ဆိုင်ရှင် · A shopkeeper' } as const)[w.where];
+    const voice = `${w.body}#${w.id}`;
     const [my, en] = s.goodwill <= -8 ? ['…', '(They look away.)'] : PASSING[w.where][w.id % PASSING[w.where].length];
     const bye: TalkChoice = { my: 'ကောင်းပါပြီ။', en: 'Goodbye.', pick: () => { people.talking = null; return null; } };
     const jar: TalkChoice[] = s.missions.jam?.step === 'sell' && s.flags.jars > 0 && (w.where === 'town' || w.where === 'market') && !asked.has(w.id) ? [{
       my: `ဇီးယို တစ်ပုလင်း ${ks(PRICE.jar)}`, en: `Plum jam from Zee Kone, ${ks(PRICE.jar)} a jar?`, pick: () => {
         asked.add(w.id);
-        if (w.id % 10 < 3) return { who, my: '“မလိုသေးပါဘူး။”', en: '“Not today, thanks.”', choices: [bye] };
+        if (w.id % 10 < 3) return { who, voice, my: '“မလိုသေးပါဘူး။”', en: '“Not today, thanks.”', choices: [bye] };
         s.flags.jars--;
         s.flags.jamCash += PRICE.jar;
         host.coins();
         if (s.flags.jars === 0) ctx.go('jam', 'home'); else keep();
-        return { who, my: `“အနံ့လေးက ငယ်ငယ်ကလိုပဲ။ တစ်ပုလင်းပေး။” (ကျန် ${s.flags.jars})`, en: `“Smells just like when I was small. One, please.” (${s.flags.jars} left)`, choices: [bye] };
+        return { who, voice, my: `“အနံ့လေးက ငယ်ငယ်ကလိုပဲ။ တစ်ပုလင်းပေး။” (ကျန် ${s.flags.jars})`, en: `“Smells just like when I was small. One, please.” (${s.flags.jars} left)`, choices: [bye] };
       } }] : [];
     const stall = w.where === 'trader' ? shops.stallNear(w) : null;
     const wares: TalkChoice[] = stall && host.free() && !shops.shut(stall) ? [{ my: 'ဘာတွေ ရောင်းလဲ။', en: 'What are you selling?', pick: () => { people.talking = null; shops.open(stall); return null; } }] : [];
-    host.say({ who, my: `“${my}”`, en: `“${en}”`, choices: [...jar, ...wares, bye] });
+    host.say({ who, voice, my: `“${my}”`, en: `“${en}”`, choices: [...jar, ...wares, bye] });
   }
   const asked = new Set<number>();
 
@@ -491,7 +492,7 @@ export function createLiving(host: LivingHost) {
           s.almsDay = day();
           goodwill(2);
           host.chime();
-          bubbles.say(() => ({ x: p.x, y: p.y + 1.9, z: p.z }), ['သာဓု သာဓု သာဓု', 'Well done, well done, well done'], 4);
+          bubbles.say(() => ({ x: p.x, y: p.y + 1.9, z: p.z }), ['သာဓု သာဓု သာဓု', 'Well done, well done, well done'], 4, 'man#3');
           if (s.missions.alms?.step === 'dawn') ctx.go('alms', 'told'); else keep();
         };
         return [
@@ -543,7 +544,7 @@ export function createLiving(host: LivingHost) {
         if (m.step === 'tell') return [{ my: 'ဦးဖိုးသာနဲ့ စကားပြောမယ်', en: 'Speak with U Phoe Thar', ok: true, go: () => host.say(gathering(ctx)) }];
         if (m.step === 'strike') return [{ my: 'ခေါင်းလောင်း ထိုးပြီး အမျှဝေမယ်', en: 'Strike the bell and share the merit', ok: true, go: () => {
           ringIt();
-          bubbles.say(() => ({ x: p.x, y: p.y + 2.1, z: p.z }), ['အမျှ… အမျှ… အမျှ…', 'Share in this merit…'], 3);
+          bubbles.say(() => ({ x: p.x, y: p.y + 2.1, z: p.z }), ['အမျှ… အမျှ… အမျှ…', 'Share in this merit…'], 3, 'man#1');
           const line = strike(ctx);
           if (line) setTimeout(() => host.say(line), 1800);
         } }];
@@ -599,7 +600,7 @@ export function createLiving(host: LivingHost) {
       t.look = { x: p.x, z: p.z, t: 2.5 };
       const who = host.name();
       const line: T2 = !s.met[t.r.id] ? ['မင်္ဂလာပါ။', 'Mingalaba.'] : s.goodwill <= -8 ? ['…သူပဲ။', '…That’s the one.'] : s.goodwill >= 8 ? [`ဟေ့ ${who}! နေကောင်းလား။`, `Hey, ${who}! How are you?`] : ['ဘယ်သွားမလို့လဲ။', 'Where are you off to?'];
-      bubbles.say(() => (t.indoors ? null : { x: t.x, y: t.y + (t.stand.sit && !t.route ? 1.45 : 1.85), z: t.z }), line);
+      bubbles.say(() => (t.indoors ? null : { x: t.x, y: t.y + (t.stand.sit && !t.route ? 1.45 : 1.85), z: t.z }), line, undefined, t.r.name[0]);
       return;
     }
   }

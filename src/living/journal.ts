@@ -1,3 +1,4 @@
+import { voices } from '../audio/voices';
 import * as THREE from 'three';
 import type { T2 } from './missions';
 import './living.css';
@@ -58,7 +59,9 @@ export class Bubbles {
   private list: Shown[] = [];
   private v = new THREE.Vector3();
 
-  say(at: Shown['at'], text: T2, seconds = 3.2) {
+  /** `who` says it aloud as well: a name, or a body and a number (src/audio/speech.ts). */
+  say(at: Shown['at'], text: T2, seconds = 3.2, who = '') {
+    if (who) voices.call(who, text[0], at);
     if (this.list.length >= 3) this.list.shift()!.e.remove();
     const e = el('div', 'bark');
     e.append(el('b', '', text[0]), el('small', '', text[1]));

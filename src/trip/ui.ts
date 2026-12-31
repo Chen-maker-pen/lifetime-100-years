@@ -2,6 +2,7 @@ import { count } from '../thazin/farm/logic';
 import { ITEMS, type ItemId } from '../thazin/farm/rules';
 import type { Bag } from '../thazin/farm/state';
 import type { OwnRow } from '../shops';
+import { voices } from '../audio/voices';
 
 // The HUD. The farm, the rice trip and the city share its one menu, one
 // conversation box and one row of notices. One rule all the way through: hovering shows a thing's
@@ -12,7 +13,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 
 export interface MenuItem { my: string; en: string; ok: boolean; reason?: string; }
 export interface DialogChoice { my: string; en: string; disabled?: boolean; note?: string; }
-export interface DialogView { who: string; my: string; en: string; choices: DialogChoice[]; input?: string; }
+export interface DialogView { who: string; my: string; en: string; choices: DialogChoice[]; input?: string; /** Whose voice, for someone without a name; null when nothing is said aloud. */ voice?: string | null; }
 export interface RouteCard { key: string; my: string; en: string; rows: { my: string; en: string; value: string }[]; ok: boolean; reason?: string; }
 
 export const kyat = (n: number) => `${Math.round(n).toLocaleString('en-US')} Ks`;
@@ -254,14 +255,22 @@ export class TripUI {
   /** Whose words are on screen. */
   get speaker(): Speaker | null { return this.speakers[this.speakers.length - 1]?.by ?? null; }
 
+  /** The line last said aloud. */
+  private aloud = '';
   private showDialog() {
     const top = this.speakers[this.speakers.length - 1];
     const key = top ? JSON.stringify(top.view) : '';
     if (key === this.dialogKey) return;
     this.dialogKey = key;
     this.dialogEl.hidden = !top;
-    if (!top) return;
+    if (!top) { this.aloud = ''; voices.hush(); return; }
     const { by, view } = top;
+    // only the answers may have changed
+    const aloud = `${view.who}|${view.my}`;
+    if (aloud !== this.aloud) {
+      this.aloud = aloud;
+      if (view.voice === null) voices.hush(); else voices.say(view.voice ?? view.who, view.my);
+    }
     this.dialogEl.querySelector('.who')!.textContent = view.who;
     this.dialogEl.querySelector('.say')!.textContent = view.my;
     this.dialogEl.querySelector('.say-en')!.textContent = view.en;
@@ -287,9 +296,15 @@ export class TripUI {
 
   get dialogInput() { return this.dialogEl.querySelector<HTMLInputElement>('input')!.value; }
 
+  /** A line is shown again every frame, and said once. */
+  private subsSaid = new WeakSet<object>();
   subtitle(line: { who: string; my: string; en: string } | null) {
     this.subEl.hidden = !line;
     if (!line) return;
+    if (!this.subsSaid.has(line)) {
+      this.subsSaid.add(line);
+      if (!this.speakers.length) voices.say(line.who, line.my);
+    }
     const html = `<p class="who"></p><p class="my"></p><p class="en"></p>`;
     if (!this.subEl.firstChild) this.subEl.innerHTML = html;
     this.subEl.querySelector('.who')!.textContent = line.who;

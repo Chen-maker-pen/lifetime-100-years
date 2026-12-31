@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { voices as voicesAloud } from '../audio/voices';
 import { audio } from '../audio';
 import type { Game } from '../game';
 import { Bubbles } from '../living/journal';
@@ -196,7 +197,7 @@ export function createCurse(host: MoodHost): MoodRun {
       const role = MATES.find(([id]) => id === t.r.id)?.[1];
       if (role) {
         band.join();
-        bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), JOINED[0], 6);
+        bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), JOINED[0], 6, t.r.name[0]);
         host.toast([`${t.r.name[0]} (${t.r.role[0]}) အဖော်ဖြစ်လာပြီ — ${HELP[role][0]}`, `${t.r.name[1]} stands with you: ${HELP[role][1]}`], true);
       }
   }
@@ -210,7 +211,7 @@ export function createCurse(host: MoodHost): MoodRun {
     hidden: () => unseen > 0,
     healed: (t) => healed.has(t.r.id),
     onHealed(t) {
-      bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), THANKS[Math.floor(Math.random() * THANKS.length)], 4);
+      bubbles.say(() => ({ x: t.x, y: t.y + 1.9, z: t.z }), THANKS[Math.floor(Math.random() * THANKS.length)], 4, t.r.name[0]);
       giveBack(t);
     },
     mates: () => band.list,
@@ -961,7 +962,7 @@ export function createCurse(host: MoodHost): MoodRun {
     if (voices.length) {
       if (voiceT === 0) host.ui.subtitle({ who: voices[0][0], my: voices[0][1], en: voices[0][2] });
       voiceT += dt;
-      if (voiceT > 6) { voices.shift(); voiceT = 0; if (!voices.length) host.ui.subtitle(null); }
+      if (voiceT > 6 && (!voicesAloud.speaking || voiceT > 20)) { voices.shift(); voiceT = 0; if (!voices.length) host.ui.subtitle(null); }
     }
     hud.show({ falls: s.falls, breath: breath.v, spent: breath.spent, night: gloom >= 1 && !reading && !out, toddy: s.toddy, hidden: unseen, fear: calm, over: !!s.end || hud.paged,
       chapter: CHAPTERS[chapterOf(s.step) - 1], n: chapterOf(s.step), light: chapterOf(s.step) >= 4 ? light : null, band: band.able ? s.stay ? 'စေတီမှာ စောင့် · Guarding' : `လိုက်နေတယ် · With you ×${band.following}` : null,
