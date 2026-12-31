@@ -2513,6 +2513,17 @@ export function createChapter(env: ChapterEnv) {
     get seat() { return roam.bike ? SADDLE : me.work === 'sit' && !ride && !farm.driving ? 0.4 : 0; },
     /** Someone is standing there (never traps a player already too close). */
     inTheWay: (x: number, z: number) => (roam.folk.blocked(x, z) && !roam.folk.blocked(p.x, p.z)) || (drive.blocks(x, z) && !drive.blocks(p.x, p.z)),
+    /** What the new player's guide (src/guide) watches. */
+    get seen() {
+      const talking = beats.length > 0 || farm.talking;
+      return {
+        goal: nextStep(), mapOpen: mapBig, journalOpen: living.journalOpen(),
+        engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
+        away: !talking && (asleep || !!run.alarm || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
+      };
+    },
+    /** The way there on foot, round houses and fences; null when it is too far to say. */
+    wayTo: (at: P2) => footpath(p, at, (x, z) => world.walkable(x, z, p.y) && world.walkable(x + 0.3, z, p.y) && world.walkable(x - 0.3, z, p.y)),
     persist,
     sleep,
     wake,

@@ -42,6 +42,9 @@ reach the public demo in a later release.
 
 ## Features
 
+- **Learn as you go.** A first-time player gets a short guide: one key at a time, a
+  gold arrow that leads round houses to the place to go, and a page with every key.
+  Skip it at any time; **/** or the **Guide** button brings it back.
 - **Pick a Game Mood.** The **Game Mood** button (or **N**) chooses the story
   line to live in. Each mood has its own goals and its own save. *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
@@ -168,6 +171,7 @@ purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
 | **J**, **M**, **B** | Journal, map, bag |
 | **K** | Sleep Mode: home and to bed from anywhere, and wake up again |
 | **L** | Light: by the clock, or held at day, sunset or night |
+| **/** | Guide: every key, driving, and where each Game Mood begins |
 
 How the parts fit together:
 
@@ -180,6 +184,10 @@ How the parts fit together:
   roofs, which are there in every mood.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
+- `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,
+  `index.ts` watches the game (`chapter.seen`) and moves on when a thing has been
+  done. It starts by itself only where nobody has played before; `?guide` starts it
+  for a look, and `?dev` keeps it away.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

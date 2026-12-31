@@ -27,6 +27,7 @@ import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
 import { MoodMenu } from '../mood/menu';
 import { playing } from '../mood/moods';
+import { Guide } from '../guide';
 import { setGrowth } from '../thazin/farm/rules';
 
 // The one page of the game: Thazin with the player's farm, five more villages,
@@ -306,8 +307,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   sound.unlock();
-  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
   if (e.repeat) return;
+  if (!chapter.asleep && !moodMenu.isOpen && guide.key(e.code)) return;
   if (!chapter.asleep && moodMenu.key(e.code)) return;
   if (armed && e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
   if (armed && e.code === 'KeyF') { chapter.shooter?.sights(true); return; }
@@ -357,6 +359,14 @@ const moodMenu = new MoodMenu({
   save: () => chapter.persist(), forget: () => game.freeze(), restart: () => game.restart(),
   onOpen: () => keys.clear(),
 });
+const guide = new Guide({
+  camera, fresh: game.fresh, force: params.has('guide'), never: dev,
+  ground: (x, z) => world.surface(x, z),
+  way: (to) => chapter.wayTo(to),
+  held: (code) => keys.has(code),
+  onOpen: () => keys.clear(),
+});
+press('#guide', () => guide.open());
 let sure = 0;
 press('#new', (b) => {
   if (performance.now() - sure < 4000) { game.restart(); return; }
@@ -619,7 +629,7 @@ function frame(now: number) {
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
   wind.value = elapsed;
-  chapter.pause(moodMenu.isOpen);
+  chapter.pause(moodMenu.isOpen || guide.isOpen);
   const sx = player.x;
   const sz = player.z;
   walk(dt);
@@ -674,6 +684,7 @@ function frame(now: number) {
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
+  guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
   world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
@@ -747,4 +758,5 @@ let shotCam: number[] | null = null;
   audio,
   voices,
   ui,
+  guide,
 };
