@@ -1,3 +1,4 @@
+import { freshFair, type FairState } from '../cartrace/state';
 import type { CropId } from './crops';
 
 // What the farming mood writes down. Money, rice and the clock are the
@@ -45,10 +46,12 @@ export interface FarmState {
   best: number;
   /** Things that are only said once. */
   told: Record<string, boolean>;
+  /** The cart races at the village festival. */
+  fair: FairState;
 }
 
 export const fresh = (): FarmState => ({
-  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, sow: '', sung: 0, danced: 0, best: 0, told: {},
+  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, sow: '', sung: 0, danced: 0, best: 0, told: {}, fair: freshFair(),
 });
 
 export const ROWS = 6;

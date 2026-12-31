@@ -74,6 +74,16 @@ reach the public demo in a later release.
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
+- **Race bullock carts at the village festival.** Part of Farming Life. The notice
+  by the bus stop leads to the festival field south of Thazin, where the
+  neighbours race two laps on trodden earth: boastful Ko Phoe Htaung, hungry Ko
+  Gyi Maung, Ma Thandar who knows every bend, and U Thar Din, champion for six
+  years. Three races tell the story; after it there is a purse to win every day.
+  **W** drive, **Shift** flat out while their wind lasts, **S** ease off before a
+  bend, **A** **D** steer, **Space** in time with the beat to call the bullocks,
+  **V** the driver's seat, **Esc** give up. Feed them corn, groundnuts,
+  sunflowers or melons from your own land and they last longer. A champion's
+  bullocks plough your fields twice as fast.
 - **Let the farm work by itself.** At the farm, click **Auto farm** (or press
   **O**) and the farmer goes from job to job: plant, water, weed, cut, mill, sell
   and buy seed. While the crop grows, the clock runs ahead. Click or press
@@ -149,6 +159,8 @@ How the parts fit together:
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
   `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
+  `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
+  words, `track.ts` the field, `drive.ts` how carts and rivals go.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).

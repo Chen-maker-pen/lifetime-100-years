@@ -21,6 +21,7 @@ import type { Avatar } from '../thazin/avatar';
 import { buildNightStreet, STREET, type NightStreet } from '../farmlife/street';
 import { STALL as TODDY } from '../farmlife/places';
 import { mood } from '../mood/slot';
+import { FAIR_SOLIDS, onField } from '../cartrace/track';
 import { buildLandmarks } from '../mandalay';
 import { inShowroom, SHOWROOM_FLOOR, SHOWROOM_LOT } from '../mandalay/showroom';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_GATE, TOWN_PAGODA, YANKIN, YANKIN_ROAD, YANKIN_STAIR } from '../mandalay/east';
@@ -1000,6 +1001,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
         if (segDistance({ x, z }, a, b).d < 7) return true;
       }
       for (const s of STREETS) if (segDistance({ x, z }, s.a, s.b).d < s.w / 2 + 2) return true;
+      if (mood === 'farm' && onField(x, z)) return true; // the festival field
       for (const c of colliders) if (inRect(x, z, c, 1.5)) return true;
       for (const s of special) if (inRect(x, z, s, 1)) return true;
       if (paddyAt(x, z, 1.5)) return true;
@@ -1104,6 +1106,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       if (list) list.push(c); else cells.set(k, [c]);
     }
   };
+  if (mood === 'farm') colliders.push(...FAIR_SOLIDS);
   colliders.forEach(file);
   landmarks.solids.forEach(file);
   for (const t of treeTrunks) file({ x0: t.x - 0.42, x1: t.x + 0.42, z0: t.z - 0.42, z1: t.z + 0.42 });

@@ -68,6 +68,8 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
   finished(task: Task, plot: Plot, row: Row, crop: CropId | undefined, mine: boolean): void;
   over(task: Task, plot: Plot, rows: number, mine: boolean, labour?: boolean): void;
   fast(): boolean;
+  /** Bullocks that have won a race plough in half the time. */
+  strong(): boolean;
 }) {
   const yard = host.world.farmyard;
   const teams = [makeTeam(host.world.materials), makeTeam(host.world.materials)];
@@ -193,7 +195,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
         else {
           const body = { ...toFarm(host.p.x, host.p.z), heading: host.p.heading - Math.PI };
           const j = mine;
-          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1) * tempo.value, true);
+          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1) * (j.task === 'plough' && o.strong() ? 2 : 1) * tempo.value, true);
           const at = F(body.x, body.z);
           host.p.x = at.x;
           host.p.z = at.z;
