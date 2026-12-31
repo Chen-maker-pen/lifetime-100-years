@@ -81,6 +81,8 @@ export function createDriving(host: DriveHost) {
   beam.visible = false;
   scene.add(beam, beam.target);
   const rides: Ride[] = [];
+  /** Vehicles that someone else is driving in earnest, such as the others in a race (src/race). They are moved by whoever put them here. */
+  const guests: Ride[] = [];
   const listeners: ((h: Horn) => void)[] = [];
   const obstacles: (() => Obstacle[])[] = [];
   let now: Ride | null = null;
@@ -277,7 +279,7 @@ export function createDriving(host: DriveHost) {
   function step(r: Ride, dt: number, others: Obstacle[]) {
     const b = r.body;
     const own = SPECS[r.kind];
-    const s = r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
+    const s = r.tune ? { ...own, top: own.top * r.tune.top, pull: own.pull * r.tune.pull, corner: own.corner * r.tune.corner } : r.owned ? own : { ...own, top: own.top * TIRED, pull: own.pull * 0.9 };
     const from = { ...b };
     const next = roll(b, s, controls, { onRoad: onRoad(b.x, b.z), slope: r.pitch, wet: traffic.wet }, dt);
     // something it is already up against does not hold it, so long as it gets no deeper in
@@ -387,7 +389,14 @@ export function createDriving(host: DriveHost) {
   let far = 0;
 
   return {
-    rides, traffic, net, obstacles, hud,
+    rides, guests, traffic, net, obstacles, hud,
+    /** Sets a guest down on the road where its body now is, `moved` metres on from last time. */
+    carry(r: Ride, dt: number, moved: number) {
+      if (dt > 0) tilt(r, SPECS[r.kind], Math.min(1, dt * 11)); else settle(r);
+      tyres.roll(r, SPECS[r.kind], traffic.wet, true);
+      r.pose(moved);
+      r.lamps(lamps, true, false);
+    },
     /** Called with each vehicle as it joins the world (and for all there are now). */
     set onRide(fn: (r: Ride) => void) { onNew = fn; rides.forEach(fn); },
     get riding() { return now; },
@@ -455,6 +464,7 @@ export function createDriving(host: DriveHost) {
       const list: Obstacle[] = [];
       for (const b of buses) if (b.visible) for (const k of [-3.6, -1.2, 1.2, 3.6]) list.push({ x: b.position.x - Math.sin(b.rotation.y) * k, z: b.position.z - Math.cos(b.rotation.y) * k, r: 1.3 });
       for (const r of rides) if (r !== now && Math.hypot(r.body.x - p.x, r.body.z - p.z) < 300) list.push(...circles(r));
+      for (const r of guests) list.push(...circles(r));
       const people = obstacles.flatMap((fn) => fn());
       if (now) step(now, dt, list);
       pin();

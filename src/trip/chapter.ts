@@ -306,7 +306,8 @@ export function createChapter(env: ChapterEnv) {
   const living = createLiving({
     stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => run.journal?.() ?? [],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
-    free: () => free() && !ride,
+    // nobody hails a cab from someone in the middle of a race or a fight
+    free: () => free() && !ride && !run.alarm,
     name: () => name,
     money: () => G.money, setMoney: (n) => { G.money = n; },
     minutes: () => G.minutes,
@@ -1582,7 +1583,7 @@ export function createChapter(env: ChapterEnv) {
 
   const MOOD_KEY = keyFor('mood.solo');
   const moodHost: MoodHost = {
-    scene, camera, world, game: G, me, p, folk: roam.folk, ui, sound, ring: living.ring,
+    scene, camera, world, game: G, me, p, folk: roam.folk, drive, ui, sound, ring: living.ring,
     name: () => name,
     free: () => free() && !ride,
     afoot: () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !farm.busy && !farm.modal && !beats.length && !living.busy,
@@ -2105,7 +2106,7 @@ export function createChapter(env: ChapterEnv) {
     ui.road(road && !mapBig ? [road.my, road.en] : null);
     const step = nextStep();
     const way = living.route;
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : way ? 2.4 : 3.2, whole: mapBig, route: way && { line: way.line, name: way.to.name, sure: way.aboard } });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : way ? 2.4 : 3.2, whole: mapBig, route: run.route?.() ?? (way && { line: way.line, name: way.to.name, sure: way.aboard }) });
   }
 
   // -----------------------------------------------------------------------
@@ -2220,6 +2221,7 @@ export function createChapter(env: ChapterEnv) {
     add('coach', 'bus', roam.coach.root, roam.run.v, 20, ride?.kind === 'coach');
     if (ferryState.mode === 'crossing') add('ferry', 'boat', ferry.root, 5, 9, ride?.kind === 'boat');
     for (const e of drive.engines(6)) runners.push({ id: `car${e.id}`, kind: ENGINE_OF[e.kind] ?? 'car', x: e.x, z: e.z, speed: e.speed, top: 16 });
+    for (const r of drive.guests) if (r.kind !== 'trishaw') runners.push({ id: r.id, kind: ENGINE_OF[r.kind] ?? 'car', x: r.body.x, z: r.body.z, speed: Math.abs(r.body.v), top: 28 });
     const own = drive.state;
     if (own && own.kind !== 'trishaw') runners.push({ id: own.id, kind: ENGINE_OF[own.kind] ?? 'car', x: own.x, y: p.y + 0.5, z: own.z, speed: Math.abs(own.speed), top: own.top, riding: true });
     // tyres cry out as the vehicle starts to slide
