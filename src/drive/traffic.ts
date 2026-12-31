@@ -60,6 +60,8 @@ export class Traffic {
   readonly drivers: Driver[] = [];
   /** Things in the road besides the drivers themselves, refreshed by the page each frame. */
   obstacles: Obstacle[] = [];
+  /** The roads are closed: everyone has gone home. */
+  closed = false;
   hour = 12;
   wet = 0;
   onHorn: (h: Horn) => void = () => {};
@@ -99,6 +101,11 @@ export class Traffic {
       const d = this.drivers[i];
       const k = Math.hypot(d.at.x - x, d.at.z - z);
       if (k > DROP || (d.stuck > 25 && k > 60)) { this.release(d); this.drivers.splice(i, 1); }
+    }
+    if (this.closed) {
+      for (const d of this.drivers.splice(0)) this.release(d);
+      this.fresh = true;
+      return;
     }
     const near = this.fresh ? 25 : NEAR;
     let road = 0;

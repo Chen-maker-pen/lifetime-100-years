@@ -1,5 +1,6 @@
 import { beginCurse, createCurse } from '../curse';
 import { createFarmLife } from '../farmlife';
+import { beginRace, createRace } from '../race';
 import { mood as current } from './slot';
 import type { Mood } from './types';
 
@@ -21,6 +22,14 @@ export const MOODS: Mood[] = [
     about: [
       'ပျောက်နေတဲ့ ခေါင်းလောင်းနဲ့ အိမ်က ထွက်သွားတဲ့ အစ်ကို။ မင်းရဲ့ စကားတွေက ဇာတ်သိမ်း ခြောက်မျိုးထဲက တစ်ခုကို ရွေးမယ်။',
       'A silent bell and a brother who left home. What you say decides which of six endings you reach.'],
+  },
+  {
+    id: 'race', stories: 'side', image: 'moods/race.jpg', begin: beginRace, create: createRace,
+    title: ['ကျုံးဘုရင်', 'Kings of the Moat Road'],
+    line: ['ပြိုင်၊ ငြင်း၊ ရယ်၊ ထပ်ပြိုင်', 'Race, argue, laugh, race again'],
+    about: [
+      'သူငယ်ချင်းတွေနဲ့ လက်ဖက်ရည်ဖိုး လောင်းပြီး စပြိုင်တာက ဂိုဒေါင်တစ်လုံးလုံးကို ကယ်ရတဲ့ပွဲ ဖြစ်သွားတယ်။ ဆိုင်ကယ်ပွဲ ၃ ပွဲ၊ ကားပွဲ ၃ ပွဲ။ မိုးရေထဲမှာ သူငယ်ချင်းလား၊ အနိုင်လား ရွေးရမယ်။',
+      'A race for the tea bill turns into a race to save the garage. Three on motorbikes, three in cars, friends who never stop arguing, and one wet road where you must choose between a friend and the win.'],
   },
   {
     id: 'zombie', stories: 'none', image: 'moods/zombie.jpg', begin: beginCurse, create: createCurse,

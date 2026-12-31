@@ -17,6 +17,8 @@ export class Ride {
   pitch = 0;
   roll = 0;
   lean = 0;
+  /** The work of a good mechanic: how much better than new. */
+  tune: { top: number; pull: number; corner: number } | null = null;
   /** Nose down under braking, up under power. */
   dive = 0;
   /** How far the pedals have gone round. */
