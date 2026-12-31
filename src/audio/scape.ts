@@ -29,6 +29,10 @@ export interface Around {
   /** 0..1 */
   rain?: number;
   wind?: number;
+  /** Snow on the ground, 0..1: no insects, frogs or geckos. */
+  cold?: number;
+  /** The hot season, 0..1: louder cicadas. */
+  heat?: number;
   /** Under a roof, 0..1. */
   sheltered?: number;
   /** On the river there are no crickets or dogs. */
@@ -48,7 +52,7 @@ const CALLERS: Caller[] = [
   { name: 'crow', every: 26, from: 15, to: 80, up: 8, when: (a) => (between(a.hour, 5.5, 18.6) ? 0.4 + a.town : 0) },
   { name: 'rooster', every: 17, from: 20, to: 140, when: (a) => (between(a.hour, 4, 7.5) ? 1 : between(a.hour, 7.5, 16) ? 0.12 : 0) * (1 - a.town * 0.7) },
   { name: 'dog', every: 40, from: 25, to: 100, when: (a) => (between(a.hour, 18.5, 5) ? 1.2 : 0.5) },
-  { name: 'gecko', every: 55, from: 8, to: 40, up: 3, when: (a) => (between(a.hour, 19.3, 4.5) ? 1 : 0) },
+  { name: 'gecko', every: 55, from: 8, to: 40, up: 3, when: (a) => (between(a.hour, 19.3, 4.5) ? 1 - (a.cold ?? 0) : 0) },
   { name: 'hens', every: 34, from: 10, to: 32, when: (a) => (between(a.hour, 6, 17.5) ? 1 - a.town : 0) },
 ];
 
@@ -85,10 +89,11 @@ export class Scape {
 
     // the air
     this.wind.set({ level: wind * (0.5 + 0.7 * wind) });
+    const warm = 1 - (a.cold ?? 0);
     const country = 1 - a.town * 0.75;
-    this.crickets.set({ level: land * country * (between(hour, 18.3, 5.6) ? 1 : 0) * (1 - rain * 0.8) });
-    this.cicadas.set({ level: land * country * open(9, 17.5, 1.5)(hour) * (1 - rain) });
-    this.frogs.set({ level: land * country * Math.min(1, rain * 1.2 + (between(hour, 19, 4.5) ? 0.3 : 0)) });
+    this.crickets.set({ level: land * country * (between(hour, 18.3, 5.6) ? 1 : 0) * (1 - rain * 0.8) * warm });
+    this.cicadas.set({ level: land * country * open(9, 17.5, 1.5)(hour) * (1 - rain) * warm * (0.75 + 0.25 * (a.heat ?? 0)) });
+    this.frogs.set({ level: land * country * Math.min(1, rain * 1.2 + (between(hour, 19, 4.5) ? 0.3 : 0)) * warm });
     this.drizzle.set({ level: Math.min(1, rain * 2.5) * (1 - rain * 0.6) });
     // on a roof the rain drums lower and nearer
     this.downpour.set({ level: rain * rain * (1 + 0.5 * (a.sheltered ?? 0)), rate: 1 - 0.25 * (a.sheltered ?? 0) });

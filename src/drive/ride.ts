@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bare, bareMaterial } from '../sky/bare';
 import { Trishaw } from '../trip/vehicles';
 import { Cabin, LINING } from './cabin';
 import { lacquer, lightCars, loadCar, loadLight, MATS, numberPlate, plateGeometry, shapeOf, specOf, type Shape, type Style } from './cars';
@@ -60,8 +61,8 @@ export class Ride {
     this.pool.visible = false;
     this.root.add(this.pool);
     if (kind === 'car') {
-      this.heads = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#fff0cc', emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 });
-      this.tails = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 });
+      this.heads = bareMaterial({ vertexColors: true, emissive: '#fff0cc', emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 });
+      this.tails = bareMaterial({ vertexColors: true, emissive: '#ff2414', emissiveIntensity: 0, roughness: 0.3 });
       this.dress(style);
       return;
     }
@@ -71,7 +72,7 @@ export class Ride {
       this.trishaw = new Trishaw(color);
       this.root.add(this.trishaw.root);
     } else {
-      const paint = PAINT.clone();
+      const paint = bare(PAINT.clone());
       paint.color.set(color);
       for (const [g, mat] of [[m.paint, paint], [m.trim, TRIM]] as const) {
         const o = new THREE.Mesh(g, mat);

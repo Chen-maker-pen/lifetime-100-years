@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { MIRRORED } from './kit';
 import { PONDS } from './east';
 import { LAKE, MOAT, PALACE, WATER } from './places';
@@ -33,7 +34,7 @@ export class Mirror {
       box(LAKE.x - LAKE.rx, LAKE.z - LAKE.rz, LAKE.x + LAKE.rx, LAKE.z + LAKE.rz),
       ...PONDS.map((p) => box(p.x - p.rx, p.z - p.rz, p.x + p.rx, p.z + p.rz)),
     ];
-    this.material = new THREE.MeshStandardMaterial({ color: '#3f5550', roughness: 0.08, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.18, 0.18) });
+    this.material = bareMaterial({ color: '#3f5550', roughness: 0.08, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.18, 0.18) });
     this.material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 mMatrix; varying vec4 vMirror; varying vec3 vStill;')

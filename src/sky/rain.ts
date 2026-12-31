@@ -1,42 +1,30 @@
 import * as THREE from 'three';
+import { ROOF_GLSL, roofUniforms } from './roofs';
 import { sky } from './state';
 
 // Monsoon rain: streaks in a box that travels with the camera and rings where
-// drops land. A small picture of the world from straight above says how high
-// the nearest roof or leaf is, so it stays dry under houses, shelters and
-// trees and drops burst on roofs instead of floors.
+// drops land. It stays dry under houses, shelters and trees (roofs.ts), and
+// drops burst on roofs instead of floors.
 
 const BOX = new THREE.Vector3(26, 15, 26);
 const STREAKS = 7000;
 const RINGS = 900;
-const VIEW = 72;
 
 export class Rain {
   readonly group = new THREE.Group();
-  private eye = new THREE.OrthographicCamera(-VIEW / 2, VIEW / 2, VIEW / 2, -VIEW / 2, 1, 160);
-  private roofs = new THREE.WebGLRenderTarget(512, 512, { depthTexture: new THREE.DepthTexture(512, 512, THREE.UnsignedIntType), samples: 0 });
-  private flat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
-  private seen = { x: 1e9, z: 1e9, age: 99 };
   private streaks: THREE.Mesh<THREE.InstancedBufferGeometry>;
   private rings: THREE.Mesh<THREE.InstancedBufferGeometry>;
   private u = {
     uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uBox: { value: BOX }, uSlant: { value: new THREE.Vector2() },
-    uRoofs: { value: null as THREE.Texture | null }, uFrom: { value: new THREE.Vector3() }, uView: { value: VIEW },
+    ...roofUniforms,
     uLight: { value: new THREE.Color() }, uClear: { value: 0 }, uRain: { value: 0 },
   };
 
-  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
-    this.u.uRoofs.value = this.roofs.depthTexture;
-    this.eye.up.set(0, 0, -1);
+  constructor() {
     const under = /* glsl */`
-      uniform float uTime; uniform vec3 uEye; uniform vec3 uBox; uniform vec2 uSlant; uniform sampler2D uRoofs; uniform vec3 uFrom; uniform float uView; uniform float uClear; uniform float uRain;
+      uniform float uTime; uniform vec3 uEye; uniform vec3 uBox; uniform vec2 uSlant; uniform float uClear; uniform float uRain;
       float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-      /** Height of whatever is highest at this spot. */
-      float roof(vec2 at) {
-        vec2 uv = vec2((at.x - uFrom.x) / uView + 0.5, 0.5 - (at.y - uFrom.z) / uView);
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return -100.0;
-        return uFrom.y - 1.0 - texture2D(uRoofs, uv).r * 159.0;
-      }`;
+      ${ROOF_GLSL}`;
     const quad = (n: number) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
@@ -107,11 +95,10 @@ export class Rain {
     this.group.visible = false;
   }
 
-  /** `hide` lists what must not count as a roof: the player, vehicles they ride, the sky. */
-  update(dt: number, time: number, camera: THREE.Camera, light: THREE.Color, hide: THREE.Object3D[], inVehicle: boolean) {
+  update(time: number, camera: THREE.Camera, light: THREE.Color, inVehicle: boolean) {
     const on = sky.rain > 0.02;
     this.group.visible = on;
-    if (!on) { this.seen.age = 99; return; }
+    if (!on) return;
     this.u.uTime.value = time;
     this.u.uEye.value.copy(camera.position);
     this.u.uSlant.value.set(0.1 + sky.wind * 0.32, sky.wind * 0.16);
@@ -121,31 +108,5 @@ export class Rain {
     this.u.uLight.value.copy(light).lerp(new THREE.Color(1, 1, 1), 0.25 + sky.flash * 0.6);
     this.streaks.geometry.instanceCount = Math.round(STREAKS * Math.min(1, 0.2 + sky.rain * 0.9));
     this.rings.geometry.instanceCount = Math.round(RINGS * Math.min(1, 0.15 + sky.rain));
-    this.seen.age += dt;
-    if (Math.hypot(camera.position.x - this.seen.x, camera.position.z - this.seen.z) > 14 || this.seen.age > 6) this.lookDown(camera, hide);
-  }
-
-  private lookDown(camera: THREE.Camera, hide: THREE.Object3D[]) {
-    this.seen = { x: camera.position.x, z: camera.position.z, age: 0 };
-    this.eye.position.set(camera.position.x, camera.position.y + 90, camera.position.z);
-    this.eye.lookAt(camera.position.x, 0, camera.position.z);
-    this.eye.updateMatrixWorld();
-    this.u.uFrom.value.copy(this.eye.position);
-    const { renderer, scene } = this;
-    const was = hide.map((o) => o.visible);
-    for (const o of hide) o.visible = false;
-    this.group.visible = false;
-    const shadows = renderer.shadowMap.autoUpdate;
-    const material = scene.overrideMaterial;
-    const target = renderer.getRenderTarget();
-    renderer.shadowMap.autoUpdate = false;
-    scene.overrideMaterial = this.flat;
-    renderer.setRenderTarget(this.roofs);
-    renderer.render(scene, this.eye);
-    renderer.setRenderTarget(target);
-    scene.overrideMaterial = material;
-    renderer.shadowMap.autoUpdate = shadows;
-    this.group.visible = true;
-    hide.forEach((o, i) => { o.visible = was[i]; });
   }
 }

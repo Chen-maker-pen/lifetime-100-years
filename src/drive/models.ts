@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Trishaw } from '../trip/vehicles';
@@ -32,8 +33,8 @@ export interface Model extends Baked {
 
 /** A lamp's glass, one unit across: soft-cornered for cars, round for the motorbike. */
 export const lensGeometry = (round: boolean) => (round ? new THREE.SphereGeometry(0.5, 12, 8) : new RoundedBoxGeometry(1, 1, 1, 3, 0.3));
-export const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.25 });
-export const TRIM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
+export const PAINT = bareMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.25 });
+export const TRIM = bareMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
 
 const GLASS = '#151c21';
 const WHITE = '#ffffff';
