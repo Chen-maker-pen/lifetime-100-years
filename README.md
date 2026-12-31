@@ -354,7 +354,7 @@ choice of eight colours. A bought car waits on the forecourt and stays the playe
 | Key | Action |
 | --- | --- |
 | **W** / **S** | Go / brake, then reverse |
-| **A** / **D** | Steer |
+| **A** / **D** | Steer; at speed the back slides out and the vehicle follows the road round, or takes the side road you hold towards |
 | **Space** | Handbrake |
 | **Shift** | Pedal harder (trishaw) |
 | **H**, **V**, **E** | Horn, driver's-seat view, get off (also on-screen buttons) |
@@ -362,6 +362,13 @@ choice of eight colours. A bought car waits on the forecourt and stays the playe
 - `handling.ts` is how vehicles drive and `traffic.ts` how other drivers behave;
   neither uses three.js. `roads.ts` builds the lanes and junctions from `STREETS`
   and `BUS_ROUTE`, so a new street gets traffic by itself.
+- `lead.ts` reads the road ahead of a fast vehicle (above about 32 km/h): how
+  sharply to turn to stay between its edges and how much speed the bends will
+  bear. `handling.ts` turns that into a drift. Slower than about 22 km/h, or with
+  the handbrake on a straight, the vehicle goes wherever it is steered.
+- `rearview.ts` draws what is behind for the car's three mirrors, only in the
+  driver's-seat view, every other frame, and only what has the `BEHIND` layer
+  (`src/city/detail.ts`).
 - `models.ts` builds the vehicles and `fleet.ts` draws all the traffic instanced:
   two draw calls per kind of vehicle, however many there are.
   `tools/vehicles.html` (on the dev server) shows the models up close.

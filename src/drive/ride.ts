@@ -206,7 +206,7 @@ export class Ride {
   }
 
   /** From the driver's seat the driver's own body is left out, and the arms come into view. */
-  inside(on: boolean) { this.cabin?.inside(on); }
+  inside(on: boolean, mirrors?: THREE.Material) { this.cabin?.inside(on, mirrors); }
 
   /** What moves by itself while it is driven: needles, wipers, the garland on the mirror. `light` is 1 by day and 0 at night. */
   live(dt: number, o: { wet: number; light: number; driven: boolean; hired?: boolean }) { this.cabin?.live(dt, this.body, o); }

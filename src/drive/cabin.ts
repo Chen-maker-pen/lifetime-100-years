@@ -152,7 +152,7 @@ function fittings(fit: Fit) {
     if (back > 2.1 && n === 1) k.box('#3a3b3e', 1.36, 0.03, 0.62, [0, 0.93, 1.68]); // luggage cover
   }
   // inside mirror on its stalk
-  k.box('#191a1c', 0.235, 0.066, 0.022, [0.04, 1.335, fit.screen(1.335) - fit.dz], [0.05, 0.22, 0], 0.012);
+  k.box('#191a1c', 0.31, 0.098, 0.022, [0.04, 1.335, fit.screen(1.335) - fit.dz], [0.05, 0.22, 0], 0.012);
   k.box('#191a1c', 0.014, 0.075, 0.014, [0.035, 1.395, fit.screen(1.335) - 0.015 - fit.dz], [0.2, 0, 0], 0.005);
   return fit.bend(k.bake());
 }
@@ -352,9 +352,18 @@ export class Cabin {
     place.add(this.driver);
 
     // mirrors: the inside one, and the glass set in the housings on the doors
-    put(new THREE.PlaneGeometry(0.215, 0.05), shared.view, [0.0425 * fit.k, fit.y(1.335), fit.screen(1.335) + 0.02], [0.05, 0.22, 0], this.small);
+    // each shows its own part of the one picture of what is behind, left and right as in a looking-glass
+    const glass = (w: number, h: number, u0: number, u1: number, v: number) => {
+      const g = new THREE.PlaneGeometry(w, h);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), 0.5 + (uv.getY(i) - 0.5) * v);
+      return g;
+    };
+    // its housing is as tall as the roof of this car leaves room for
+    const tall = fit.y(1.375) - fit.y(1.295);
+    this.mirrors.push(put(glass(0.29 * fit.k, tall, 0.74, 0.26, Math.min(1, tall * 7.2)), shared.view, [0.0425 * fit.k, fit.y(1.335), fit.screen(1.335) + 0.02], [0.05, 0.22, 0], this.small));
     const [mx, my, mz] = d.mirror;
-    for (const s of [-1, 1]) put(new THREE.PlaneGeometry(0.155, 0.095), shared.view, [s * mx, my, mz + 0.014], [0, s * 0.12, 0], this.small);
+    for (const s of [-1, 1]) this.mirrors.push(put(s > 0 ? glass(0.135, 0.09, 0.42, 0.1, 0.86) : glass(0.135, 0.09, 0.9, 0.58, 0.86), shared.view, [s * (mx - 0.014), my, mz + 0.014], [0, s * 0.12, 0], this.small));
 
     // wipers lying along the foot of the windscreen
     for (const x of [-0.42, 0.28]) {
@@ -395,7 +404,12 @@ export class Cabin {
   detail(on: boolean) { this.small.visible = on; }
 
   private view = false;
-  inside(on: boolean) { this.view = on; }
+  private mirrors: THREE.Mesh[] = [];
+  /** From the driver's seat the mirrors show what is really behind. */
+  inside(on: boolean, mirrors?: THREE.Material) {
+    this.view = on;
+    for (const m of this.mirrors) m.material = on && mirrors ? mirrors : shared!.view;
+  }
 
   private rim = new THREE.Vector3();
   private dir = new THREE.Vector3();
