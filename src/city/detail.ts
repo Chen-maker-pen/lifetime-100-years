@@ -11,6 +11,11 @@ const PERSON = 13;
 /** Smallest angular radius worth drawing: about three pixels on a 720-line screen. */
 const LEAST = 0.0042;
 
+/** What a car's mirrors show has this layer: they are small, so far less is worth drawing in them. */
+export const BEHIND = 3;
+const LEAST_BEHIND = 0.014;
+const REACH_BEHIND = 320;
+
 interface Entry { mesh: THREE.Mesh; centre: THREE.Vector3; /** Of the whole mesh. */ spread: number; /** Of one copy of it. */ size: number; /** Beyond this it never shows, whatever its size: many small things drawn as one. */ reach: number; /** Nearer than this something finer stands in its place. */ from: number; /** A person's full shape. */ full?: THREE.BufferGeometry; }
 
 export class DetailCuller {
@@ -30,7 +35,9 @@ export class DetailCuller {
     const m4 = new THREE.Matrix4();
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || this.seen.has(mesh)) return;
+      if (this.seen.has(o)) return;
+      if (!mesh.isMesh || !mesh.frustumCulled) o.layers.enable(BEHIND); // lights and the sky
+      if (!mesh.isMesh) return;
       if ((mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) { // a person, wherever the pose has put them
         this.seen.add(mesh);
         this.list.push({ mesh, centre: new THREE.Vector3(), spread: 0, size: 0.9, reach: Infinity, from: 0, full: mesh.geometry });
@@ -69,6 +76,7 @@ export class DetailCuller {
       const d = c.copy(e.centre).applyMatrix4(e.mesh.matrixWorld).distanceTo(eye) - e.spread;
       // its own layer, so it never fights with code that sets `visible`
       if (d > 30 && e.size < d * LEAST * this.strict || d - e.size > e.reach || e.from > 0 && d - e.size < e.from) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
+      if (e.mesh.layers.isEnabled(0) && d < REACH_BEHIND && e.size > d * LEAST_BEHIND) e.mesh.layers.enable(BEHIND); else e.mesh.layers.disable(BEHIND);
       if (e.full) {
         const far = d > PERSON;
         // cut one new shape at a time, so that a crowd coming into view does not make a hitch
