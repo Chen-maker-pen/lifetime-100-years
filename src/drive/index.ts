@@ -365,6 +365,8 @@ export function createDriving(host: DriveHost) {
       if (jammed < STUCK || !touching(own, b.x, b.z, b.h, r.y).hits) { jammed = 0; anchor = { x: b.x, z: b.z }; }
     } else if (controls.go) jammed += dt;
     const moved = Math.hypot(b.x - from.x, b.z - from.z) * (b.v < 0 ? -1 : 1);
+    // up and down with the slope at once; the springs only smooth out what is left
+    r.y += moved * Math.sin(r.pitch);
     tilt(r, own, Math.min(1, dt * 11));
     const yaw = Math.atan2(Math.sin(b.h - from.h), Math.cos(b.h - from.h)) / Math.max(dt, 1e-3);
     const lean = own.leans ? (Math.abs(b.v) < 0.5 ? 0.05 : Math.max(-0.75, Math.min(0.75, b.v * yaw / 9.8))) : -Math.max(-0.065, Math.min(0.065, b.v * yaw * 0.007));
