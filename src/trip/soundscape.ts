@@ -93,7 +93,7 @@ export function createSoundscape() {
       const town = s.x > 60 ? Math.max(0, 1 - Math.hypot(s.x - 170, s.z - 10) / 230) : 0;
       scape.setLevel('mill', s.mill);
       audio.listen(dt, s.x, s.y + 1.5, s.z, s.yaw, sky.sheltered * 0.8);
-      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat, rain: sky.rain, wind: Math.min(1, sky.wind + 0.4 * Math.max(0, Math.min(1, (s.y - 20) / 60))), sheltered: sky.sheltered });
+      scape.update(dt, { ...s, town: Math.min(1, town * 1.6), water: s.boat, rain: sky.rain, cold: sky.cover, heat: sky.heat, wind: Math.min(1, sky.wind + 0.4 * Math.max(0, Math.min(1, (s.y - 20) / 60))), sheltered: sky.sheltered });
       if (sky.strikes !== strikes) { strikes = sky.strikes; scape.strike(sky.strikeAway); }
 
       let tyres = 0;

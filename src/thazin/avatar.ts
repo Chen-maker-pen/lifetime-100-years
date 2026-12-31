@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bare, bareMaterial } from '../sky/bare';
 import { Retarget, whenVillager, type ModelName } from './villager';
 
 // A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
@@ -284,14 +285,14 @@ export class Avatar {
   constructor(look: Look = {}) {
     const outfit = look.outfit ?? 'farmer';
     const skinColor = look.skin ?? SKIN;
-    const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', map: skinTexture(skinColor), roughness: 0.52 });
-    const shorts = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.92 });
-    const cloth = new THREE.MeshStandardMaterial({ color: '#8b98ab', roughness: 0.95 });
-    const shirt = new THREE.MeshStandardMaterial({ color: look.shirt ?? '#e7dcc4', roughness: 0.88 });
-    const longyi = new THREE.MeshStandardMaterial({ color: look.longyi ?? '#41513f', roughness: 0.9 });
-    const hair = new THREE.MeshStandardMaterial({ color: look.old ? '#8d8a84' : '#141210', roughness: 0.75 });
-    const dark = new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 0.4 });
-    const lip = new THREE.MeshStandardMaterial({ color: '#6b3a2c', roughness: 0.6 });
+    const skin = bareMaterial({ color: '#ffffff', map: skinTexture(skinColor), roughness: 0.52 });
+    const shorts = bareMaterial({ color: '#2b3442', roughness: 0.92 });
+    const cloth = bareMaterial({ color: '#8b98ab', roughness: 0.95 });
+    const shirt = bareMaterial({ color: look.shirt ?? '#e7dcc4', roughness: 0.88 });
+    const longyi = bareMaterial({ color: look.longyi ?? '#41513f', roughness: 0.9 });
+    const hair = bareMaterial({ color: look.old ? '#8d8a84' : '#141210', roughness: 0.75 });
+    const dark = bareMaterial({ color: '#1a1210', roughness: 0.4 });
+    const lip = bareMaterial({ color: '#6b3a2c', roughness: 0.6 });
     // nobody goes bare-chested; the shaped stand-in wears the same clothes as the model
     const bare = false as boolean;
     const torsoMat = shirt;
@@ -356,7 +357,7 @@ export class Avatar {
     if (look.hat ?? outfit === 'farmer') {
       // conical woven bamboo hat, tied under the chin
       shared.hat ??= weaveTexture();
-      const straw = new THREE.MeshStandardMaterial({ map: shared.hat, roughness: 0.85, side: THREE.DoubleSide });
+      const straw = bareMaterial({ map: shared.hat, roughness: 0.85, side: THREE.DoubleSide });
       const cone = part(new THREE.ConeGeometry(0.31, 0.17, 36, 1, true), straw, h, 0, 0.215, 0.01);
       cone.rotation.x = 0.04;
       part(new THREE.TorusGeometry(0.308, 0.008, 5, 36), straw, h, 0, 0.13, 0.016).rotation.x = Math.PI / 2;
@@ -533,7 +534,7 @@ export class Avatar {
       m.castShadow = true;
       m.receiveShadow = true;
       whole.push(m);
-      const mat = (m.material as THREE.MeshStandardMaterial).clone();
+      const mat = bare((m.material as THREE.MeshStandardMaterial).clone());
       m.material = mat;
       const name = m.name.replace(/_\d+$/, '');
       // double-sided cloth would shadow itself in stripes; cast from the back faces only

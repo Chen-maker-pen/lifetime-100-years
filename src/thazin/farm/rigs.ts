@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Procedural models for chapter 2: a pair of zebu bullocks, the two-wheeled
@@ -87,11 +88,11 @@ export class Ox {
   readonly bellWorld = new THREE.Vector3();
 
   constructor(base = '#d8d0c0', shade = 'rgba(70,60,50,0.55)') {
-    const hide = new THREE.MeshStandardMaterial({ map: hideTexture(base, shade), roughness: 0.88 });
-    const dark = new THREE.MeshStandardMaterial({ color: '#3b332c', roughness: 0.7 });
-    const horn = new THREE.MeshStandardMaterial({ color: '#4a4036', roughness: 0.45 });
-    const brass = new THREE.MeshStandardMaterial({ color: '#b98a3c', roughness: 0.35, metalness: 0.7 });
-    const cord = new THREE.MeshStandardMaterial({ color: '#8c2d22', roughness: 0.9 });
+    const hide = bareMaterial({ map: hideTexture(base, shade), roughness: 0.88 });
+    const dark = bareMaterial({ color: '#3b332c', roughness: 0.7 });
+    const horn = bareMaterial({ color: '#4a4036', roughness: 0.45 });
+    const brass = bareMaterial({ color: '#b98a3c', roughness: 0.35, metalness: 0.7 });
+    const cord = bareMaterial({ color: '#8c2d22', roughness: 0.9 });
     const r = this.root;
 
     // barrel of the body, deeper at the chest
@@ -221,7 +222,7 @@ export class Cart {
 
   constructor(materials: { wood: THREE.Material; darkWood: THREE.Material; bamboo: THREE.Material }) {
     const { wood, darkWood, bamboo } = materials;
-    const iron = new THREE.MeshStandardMaterial({ color: '#3c3a36', roughness: 0.6, metalness: 0.4 });
+    const iron = bareMaterial({ color: '#3c3a36', roughness: 0.6, metalness: 0.4 });
     const r = this.root;
     const axleY = 0.72;
     for (const side of [-1, 1]) {
@@ -268,8 +269,8 @@ export class Cart {
     // cargo: the plough lies lengthwise; sacks of paddy and white rice bags
     this.ploughSlot.position.set(0.18, bedY + 0.06, -0.1);
     r.add(this.ploughSlot);
-    const sackMaterial = new THREE.MeshStandardMaterial({ color: '#cbb98f', roughness: 0.95 });
-    const riceMaterial = new THREE.MeshStandardMaterial({ color: '#f1ede2', roughness: 0.9 });
+    const sackMaterial = bareMaterial({ color: '#cbb98f', roughness: 0.95 });
+    const riceMaterial = bareMaterial({ color: '#f1ede2', roughness: 0.9 });
     const sackGeometry = new THREE.CapsuleGeometry(0.22, 0.36, 4, 10).scale(1, 0.72, 1);
     for (let i = 0; i < 4; i++) {
       const s = new THREE.Mesh(sackGeometry, sackMaterial);
@@ -321,7 +322,7 @@ export const PLOUGH = {
 /** Wooden plough: sole with an iron share, a curved handle and a long beam. */
 export function makePlough(materials: { wood: THREE.Material; darkWood: THREE.Material }) {
   const { wood, darkWood } = materials;
-  const iron = new THREE.MeshStandardMaterial({ color: '#57534c', roughness: 0.4, metalness: 0.6 });
+  const iron = bareMaterial({ color: '#57534c', roughness: 0.4, metalness: 0.6 });
   const g = new THREE.Group();
   g.add(box(darkWood, 0.09, 0.08, 0.62, 0, 0.05, 0.02));
   const share = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 4), iron);

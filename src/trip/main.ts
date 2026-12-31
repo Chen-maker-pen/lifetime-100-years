@@ -3,7 +3,7 @@ import { openGame } from '../game';
 import { Avatar } from '../thazin/avatar';
 import { PLAYER_LOOK } from '../thazin/looks';
 import { createAtmosphere } from '../sky/atmosphere';
-import { nextWeather, override, overrideFrom, sky } from '../sky/state';
+import { nextWeather, override, overrideFrom, pickSeason, seasonPicked, SEASONS, sky, type Season } from '../sky/state';
 import type { FarmHost } from '../thazin/farm/host';
 import '../thazin/thazin.css';
 import '../thazin/farm/farm.css';
@@ -185,6 +185,26 @@ function pickLight(name: LightName) {
   lightSelect.value = name;
 }
 lightSelect.addEventListener('change', () => { pickLight(lightSelect.value as LightName); lightSelect.blur(); });
+
+/** The Season menu: seasons come round by themselves unless one is picked to stay. The choice is kept in this browser. */
+const SEASON_NAMES: Record<Season, [string, string]> = {
+  hot: ['နွေရာသီ ရောက်ပြီ', 'The hot season is here'], rainy: ['မိုးရာသီ ရောက်ပြီ', 'The rains are here'], snow: ['ဆောင်းရာသီ ရောက်ပြီ၊ နှင်းတွေ ကျနေပြီ', 'Winter is here, and it is snowing'],
+};
+const seasonSelect = document.querySelector<HTMLSelectElement>('#season')!;
+const SEASON_KEY = 'lifetime.v1.season';
+if (!params.has('season')) {
+  try {
+    const kept = localStorage.getItem(SEASON_KEY) as Season | null;
+    if (kept && SEASONS.includes(kept)) pickSeason(kept);
+  } catch { /* storage blocked */ }
+}
+seasonSelect.value = seasonPicked() ?? '';
+let shownSeason: Season | null = null;
+seasonSelect.addEventListener('change', () => {
+  pickSeason((seasonSelect.value || null) as Season | null, true);
+  try { localStorage.setItem(SEASON_KEY, seasonSelect.value); } catch { /* storage blocked */ }
+  seasonSelect.blur();
+});
 
 function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -631,6 +651,10 @@ function frame(now: number) {
     override.hour = inBed ? 22 : params.has('hour') ? Number(params.get('hour')) : null;
   }
   atmosphere.update(dt, elapsed, focus, game.minutes, inVehicle);
+  if (sky.season !== shownSeason) {
+    if (shownSeason) ui.toast(SEASON_NAMES[sky.season].join(' · '), true);
+    shownSeason = sky.season;
+  }
   world.city.setNight(sky.lamps);
   world.city.setWet(sky.wet);
   world.clock.value = game.minutes;

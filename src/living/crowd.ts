@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bare } from '../sky/bare';
 import { tipped, type Tumble } from './tumble';
 import { loadBaked, LONGYIS, SHIRTS, SKINS, type Slot } from '../trip/people';
 import { thin } from '../city/thin';
@@ -155,7 +156,7 @@ export class Crowd {
 
   private layer(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, slot: Layer['slot']): Layer {
     const g = withGait(geometry);
-    const mesh = new THREE.InstancedMesh(g, walks(material, slot === 'bare'), ROOM);
+    const mesh = new THREE.InstancedMesh(g, walks(bare(material), slot === 'bare'), ROOM);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (slot === 'shirt' || slot === 'cloth' || slot === 'skin' || slot === 'bare') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3).fill(1), 3);
     // hair and eyes are too small for their shadow to be missed

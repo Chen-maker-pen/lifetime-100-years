@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../sky/bare';
 import { shapeOf, specOf, type Shape, type Style } from './cars';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -13,7 +14,7 @@ import type { Body } from './handling';
 // where another car's windscreen, roof, doors and floor are.
 
 /** A little light of its own: a cabin is never as black as shadow alone would make it. */
-const soft = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ ...o, emissive: '#ffffff', emissiveIntensity: 0 });
+const soft = (o: THREE.MeshStandardMaterialParameters) => bareMaterial({ ...o, emissive: '#ffffff', emissiveIntensity: 0 });
 const inner = (m: THREE.MeshStandardMaterial) => {
   // the glow takes the surface's own colour
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;'); };
@@ -220,9 +221,9 @@ const faces = new Map<number, THREE.MeshBasicMaterial>();
 
 const SKIN = inner(soft({ color: '#a8714c', roughness: 0.7 }));
 const SHIRT = inner(soft({ color: '#e6e2d6', roughness: 0.9 }));
-const HAIR = new THREE.MeshStandardMaterial({ color: '#14110e', roughness: 0.6 });
+const HAIR = bareMaterial({ color: '#14110e', roughness: 0.6 });
 const RIM = inner(soft({ vertexColors: true, roughness: 0.5 }));
-const RUBBER = new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.6 });
+const RUBBER = bareMaterial({ color: '#0c0d0e', roughness: 0.6 });
 const PETAL = inner(soft({ color: '#f6f1df', roughness: 0.8 }));
 const NEEDLE = new THREE.MeshBasicMaterial({ color: '#ff5a2a' });
 
@@ -272,7 +273,7 @@ export class Cabin {
     shared ??= {
       rim: rimGeometry(),
       // what lies behind, as a mirror this small shows it: sky, a line of roofs and trees, and the road running away
-      view: new THREE.MeshStandardMaterial({
+      view: bareMaterial({
         roughness: 0.25, map: canvas(256, 128, (c) => {
           const g = c.createLinearGradient(0, 0, 0, 128);
           for (const [k, v] of [[0, '#a9c3d6'], [0.46, '#dbe2df'], [0.47, '#8b8f8a'], [1, '#55585a']] as const) g.addColorStop(k, v);
@@ -392,7 +393,7 @@ export class Cabin {
 
     // the sign on the roof
     const face = new THREE.MeshBasicMaterial({ map: shared.sign });
-    const side = new THREE.MeshStandardMaterial({ color: '#ffd23a', roughness: 0.4 });
+    const side = bareMaterial({ color: '#ffd23a', roughness: 0.4 });
     this.sign = put(new THREE.BoxGeometry(0.4, 0.125, 0.12), side, [0, d.top + 0.11, (d.cab[1] + d.cab[2]) / 2 - 0.3]);
     this.sign.material = [side, side, side, side, face, face];
     this.sign.visible = false;
