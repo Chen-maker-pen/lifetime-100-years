@@ -629,7 +629,7 @@ export function createLiving(host: LivingHost) {
     /** The guide line for the map, while there is a passenger. */
     get route() { return doing.route; },
     /** Pedestrians, for drivers to brake for. */
-    walkers: () => people.walking(),
+    walkers: () => [...people.walking(), ...doing.extras().filter((e) => e.y > p.y - 20 && !e.sit).map((e) => ({ x: e.x, z: e.z }))],
     /** The leading monk while a round is near the player, or null. */
     monks: () => (people.lead ? { x: people.lead.x, y: people.lead.y, z: people.lead.z } : null),
     /** Clears the streets of the unnamed, or lets them come back. */
