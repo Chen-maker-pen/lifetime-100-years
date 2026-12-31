@@ -192,6 +192,8 @@ export class AudioWorld {
   /** The world around, dulled while the player is under a roof. */
   outdoors?: BiquadFilterNode;
   private master?: GainNode;
+  /** The world outside again, turned down while someone is talking to the player. */
+  private under?: GainNode;
   private loops: Loop[] = [];
   private engines: Engine[] = [];
   private shots: { voice: Voice; at: Place; info: SoundInfo; level: number; range: number }[] = [];
@@ -223,7 +225,8 @@ export class AudioWorld {
       this.outdoors = ctx.createBiquadFilter();
       this.outdoors.type = 'lowpass';
       this.outdoors.frequency.value = 20000;
-      this.outdoors.connect(this.master);
+      this.under = ctx.createGain();
+      this.outdoors.connect(this.under).connect(this.master);
       for (const n of FIRST) this.buffer(n);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -234,6 +237,9 @@ export class AudioWorld {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.05);
     return this.muted;
   }
+
+  /** Lets a conversation be heard over the street. */
+  duck(on: boolean) { this.under?.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx!.currentTime, on ? 0.12 : 0.5); }
 
   /** Once a frame: where the player's ears are, which way the camera looks (0 is -z), and how far indoors (0..1). */
   listen(dt: number, x: number, y: number, z: number, yaw: number, roof = 0) {

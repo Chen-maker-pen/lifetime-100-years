@@ -1,3 +1,4 @@
+import { voices } from '../../audio/voices';
 import type { FarmHost } from './host';
 import type { Work as Pose } from '../avatar';
 import { blocked } from '../physics';
@@ -136,6 +137,7 @@ export function storyController(env: StoryEnv) {
     if (flags()[`said:${key}`]) return false;
     flags()[`said:${key}`] = true;
     ui.toast(`${who}: “${my}” · ${en}`, true);
+    voices.say(who, `“${my}”`);
     return true;
   }
 

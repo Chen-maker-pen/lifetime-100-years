@@ -14,6 +14,7 @@ import { STEP_UP } from '../thazin/physics';
 import { wind } from '../thazin/world';
 import { createTextures } from '../thazin/textures';
 import { audio } from '../audio';
+import { voices } from '../audio/voices';
 import { TripSound } from './audio';
 import { createChapter } from './chapter';
 import { cameraReach, frontZ, SHAPES, toWorld } from '../open/homefield';
@@ -258,6 +259,15 @@ muteButton.addEventListener('click', () => {
   sound.unlock();
   muteButton.textContent = sound.toggleMute() ? 'Sound off' : 'Sound on';
   muteButton.blur();
+});
+const voicesButton = document.querySelector<HTMLButtonElement>('#voices')!;
+const showVoices = () => { voicesButton.textContent = `စကားသံ · Voices ${voices.on ? 'on' : 'off'}`; };
+showVoices();
+voicesButton.addEventListener('click', () => {
+  sound.unlock();
+  voices.toggle();
+  showVoices();
+  voicesButton.blur();
 });
 const press = (id: string, fn: (b: HTMLButtonElement) => void) => {
   const b = document.querySelector<HTMLButtonElement>(id)!;
@@ -595,4 +605,6 @@ let shotCam: number[] | null = null;
   override,
   lighting,
   audio,
+  voices,
+  ui,
 };

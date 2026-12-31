@@ -275,7 +275,7 @@ export class Townsfolk {
 
 export const label = (t: Townsman) => `${t.r.name[0]} · ${t.r.name[1]}`;
 
-export interface TalkLine { who: string; my: string; en: string; choices: TalkChoice[] }
+export interface TalkLine { who: string; my: string; en: string; choices: TalkChoice[]; /** Whose voice, for someone without a name; null when nothing is said aloud. */ voice?: string | null }
 export interface TalkChoice { my: string; en: string; disabled?: boolean; note?: string; pick?: () => TalkLine | null }
 
 /**

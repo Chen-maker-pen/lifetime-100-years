@@ -32,7 +32,7 @@ export interface ActivityHost {
   /** Opens a conversation. */
   say(line: TalkLine): void;
   sound(name: 'gold' | 'kick' | 'splash' | 'bell' | 'door', at?: { x: number; y: number; z: number }): void;
-  shout(at: () => { x: number; y: number; z: number } | null, text: T2): void;
+  shout(at: () => { x: number; y: number; z: number } | null, text: T2, who?: string): void;
 }
 
 interface Thing { id: string; r: number; pos(): THREE.Vector3 | null; name(): string; state(): string; menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[]; }
@@ -42,6 +42,8 @@ type Id = 'gold' | 'chinlone' | 'fish' | 'fares' | 'run' | 'lamp';
 const hm = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
+/** A stranger's voice: they have no name, but the same one keeps the same voice. */
+const voiceOf = (w: { body: string; scale: number }) => `${w.body}#${Math.round(w.scale * 1000)}`;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 const HOURS: Partial<Record<Id, [number, number]>> = { gold: [7.5, 17], chinlone: [15, 18.5], lamp: [17.5, 21.5] };
@@ -141,7 +143,7 @@ export function createActivities(host: ActivityHost) {
       gap: (i) => (i < 60 ? Math.max(0.62, 1.5 - i * 0.03) + (i * 7 % 3) * 0.1 : null), lead: 0.8, window: 0.15, misses: 3,
       onNote: (i, q) => {
         if (q) host.sound('kick', { x: p.x, y: p.y + 0.6, z: p.z });
-        if (q && i && i % 10 === 0) host.shout(() => ({ x: g.x, y: p.y + 2.4, z: g.z }), ['ဟေး! ကောင်းတယ်ကွ!', 'Hey! Beautiful!']);
+        if (q && i && i % 10 === 0) host.shout(() => ({ x: g.x, y: p.y + 2.4, z: g.z }), ['ဟေး! ကောင်းတယ်ကွ!', 'Hey! Beautiful!'], 'man#7');
       },
       onEnd: (r) => {
         playing = false;
@@ -261,7 +263,7 @@ export function createActivities(host: ActivityHost) {
     if (w.fall) return;
     if (x.t < 0.6) return;
     if (!x.paid) {
-      host.shout(() => ({ x: w.x, y: w.y + 1.9, z: w.z }), x.tip ? [`ကျေးဇူးပဲ! ${ks(x.pay + x.tip)}၊ မုန့်ဖိုးပါတယ်။`, `Thank you! ${ks(x.pay + x.tip)}, with a tip.`] : [`ကျေးဇူးပါ။ ${ks(x.pay)} ပါ။`, `Thank you. Here’s ${ks(x.pay)}.`]);
+      host.shout(() => ({ x: w.x, y: w.y + 1.9, z: w.z }), x.tip ? [`ကျေးဇူးပဲ! ${ks(x.pay + x.tip)}၊ မုန့်ဖိုးပါတယ်။`, `Thank you! ${ks(x.pay + x.tip)}, with a tip.`] : [`ကျေးဇူးပါ။ ${ks(x.pay)} ပါ။`, `Thank you. Here’s ${ks(x.pay)}.`], voiceOf(x.who));
       settleUp(x);
     }
     if (x.t < 2) return;
@@ -290,7 +292,7 @@ export function createActivities(host: ActivityHost) {
     x.is = 'asking';
     const far = km(x.far);
     host.say({
-      who: 'ခရီးသည် · A passenger',
+      who: 'ခရီးသည် · A passenger', voice: voiceOf(x.who),
       my: `“${x.to.name[0]}ကို သွားချင်လို့ပါ။ လိုက်ပို့ပေးမလား။”\n${far[0]} · ${ks(x.pay)}`,
       en: `“I’d like to go to ${x.to.name[1]}. Will you take me?”\n${far[1]} · ${ks(x.pay)}, and a tip if you are quick`,
       choices: [
@@ -325,7 +327,7 @@ export function createActivities(host: ActivityHost) {
         const at = host.clear({ x: x.who.x, z: x.who.z });
         Object.assign(x.who, { ...at, y: ground.surface(at.x, at.z), sit: false });
         leaver = { who: x.who, t: 0.6, paid: true, pay: 0, tip: 0, steps: [x.to.at] };
-        host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.']); fare = null; nextFare = 12; }
+        host.shout(() => ({ x: x.who.x, y: x.who.y + 1.9, z: x.who.z }), ['ကျွန်တော် လမ်းလျှောက်တော့မယ်။', 'I’ll walk, then.'], voiceOf(x.who)); fare = null; nextFare = 12; }
       else if (x.is !== 'aboard' && x.lost > 4) { fare = null; nextFare = 3; }
       return;
     }
