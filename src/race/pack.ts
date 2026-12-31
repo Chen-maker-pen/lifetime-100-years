@@ -31,7 +31,7 @@ export interface Runner {
   ride: Ride; body: Avatar | null;
 }
 
-interface Mind extends Runner { skill: number; heat: number; lane: number; aim: number; slip: number; next: number; wide: number; wander: number; breakAt: number | null; push: number; }
+interface Mind extends Runner { skill: number; heat: number; lane: number; aim: number; slip: number; next: number; wide: number; wander: number; breakAt: number | null; push: number; /** Seconds stopped at the tea house so far, and how long they mean to. */ rest: number; stay: number; /** The water they have not seen coming. */ blind: Pool | null; seen: Pool | null; }
 
 /** How hard they lean on their tyres, and the speed no vehicle here goes beyond in a race. */
 const CORNER: Record<RideKind, number> = { moto: 6.2, car: 7.2, trishaw: 2 };
@@ -45,6 +45,9 @@ export function paceOf(c: Course): Float32Array {
   for (let i = v.length - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * 6.5 * c.step));
   return v;
 }
+
+/** Water standing on the course: slow through it, or round it. */
+export interface Pool { s: number; side: number; half: number; long: number; }
 
 export interface Rival { s: number; side: number; v: number; }
 
@@ -61,7 +64,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     drive.guests.push(ride);
     let body: Avatar | null = null;
     if (course.kind === 'moto') { body = new Avatar(f.look); body.work = 'sit'; scene.add(body.root); }
-    return { id: e.id, name: f.name, s, v: 0, side, time: null, broken: false, ride, body, skill: e.skill, heat: e.heat ?? 0, lane: side, aim: side, slip: 0, next: 5 + Math.random() * 6, wide: 0, wander: Math.random() * 6, breakAt: null, push: 1 };
+    return { id: e.id, name: f.name, s, v: 0, side, time: null, broken: false, ride, body, skill: e.skill, heat: e.heat ?? 0, lane: side, aim: side, slip: 0, next: 5 + Math.random() * 6, wide: 0, wander: Math.random() * 6, breakAt: null, push: 1, rest: 0, stay: 4.2 + Math.random() * 1.6, blind: null, seen: null };
   });
 
   const settle = (r: Mind, dt: number, moved: number) => {
@@ -73,6 +76,10 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     r.body.update(dt, 0, 0, false);
   };
   for (const r of all) settle(r, 0, 0);
+
+  /** Where everybody has to stop, and the water on the road. */
+  let pit: number | null = null;
+  let pools: Pool[] = [];
 
   /** Nobody can run into this one any more. */
   function leave(r: Mind) { const i = drive.guests.indexOf(r.ride); if (i >= 0) drive.guests.splice(i, 1); }
@@ -103,6 +110,18 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     // the wider the road, the further apart they run
     let aim = r.broken ? hi + 1.7 : r.lane * (0.55 + Math.min(1.6, Math.max(0, hi - lo - 5) * 0.2)) + Math.sin(r.wander * 0.31) * 0.5;
     if (Math.abs(course.marks[i].k) > 0.03) aim *= 0.4;
+    // water: most of it is seen in time, and gone round
+    for (const w of pools) {
+      const ahead = w.s - r.s;
+      if (ahead > 12 + r.v * 1.7 || ahead < -w.long) continue;
+      if (r.seen !== w) { r.seen = w; r.blind = Math.random() < 0.14 + r.heat * 0.1 ? w : null; }
+      const need = w.half + spec.hw + 0.35;
+      if (r.blind !== w && Math.abs(aim - w.side) < need) aim = w.side - need < lo ? w.side + need : w.side + need > hi || Math.abs(r.side - w.side + need) < Math.abs(r.side - w.side - need) ? w.side - need : w.side + need;
+      if (Math.abs(ahead) < w.long / 2 && Math.abs(r.side - w.side) < w.half + 0.4 && r.v > 15) {
+        r.v -= 20 * dt;
+        if (r.slip <= 0) { r.slip = 1; onSlip(r.id); }
+      }
+    }
     const others: Rival[] = [me, ...all.filter((o) => o !== r)];
     const need = spec.hw * 2 + 0.35;
     for (const o of others) {
@@ -112,6 +131,14 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
         aim = left < lo + 0.1 ? right : right > hi - 0.1 ? left : Math.abs(left - r.side) < Math.abs(right - r.side) ? left : right;
       }
       if (ahead > 0 && ahead < spec.hl * 2 + 1.2 + Math.max(0, r.v - o.v) * 0.5 && Math.abs(o.side - r.side) < spec.hw * 2) want = Math.min(want, o.v * 0.97);
+    }
+    // the tea house: in to the side, each behind the one before, and off again
+    const stop = pit === null ? 0 : pit - all.indexOf(r) * 7.5 - r.s;
+    const resting = pit !== null && r.rest < r.stay && stop > -9 && stop < 120;
+    if (resting) {
+      want = Math.min(want, stop < 0.8 ? 0 : Math.sqrt(2 * 5 * Math.max(0, stop - 0.4)) + 0.4);
+      if (stop < 45) aim = hi;
+      if (r.v < 0.6 && stop < 1.4) r.rest += dt;
     }
     r.aim = r.broken ? hi + 1.7 : Math.max(lo, Math.min(hi, aim)); // with a dead engine, right off the road
     const across = Math.max(-1, Math.min(1, (r.aim - r.side) * 1.4)) * Math.min(3.2, r.v * 0.22);
@@ -148,6 +175,8 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
       if (go) for (const r of all) step(r, dt, clock, me, onSlip);
       else for (const r of all) settle(r, dt, 0);
     },
+    /** Has them all stop at `s` metres, and minds them of the water. */
+    trail(s: number, water: Pool[]) { pit = s; pools = water; },
     /** This one's engine will give out at `s` metres. */
     fail(id: FriendId, s: number) { const r = all.find((q) => q.id === id); if (r) r.breakAt = s; },
     /** Drives this much harder than usual. */

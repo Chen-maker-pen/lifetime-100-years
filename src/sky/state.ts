@@ -106,7 +106,7 @@ const SET_WEATHER: Record<Weather, { cloud: number; rain: number; wet: number; s
   storm: { cloud: 1, rain: 1, wet: 1, storm: true },
 };
 /** Looks only: a fixed hour or weather for pictures and testing. The game clock is not touched. */
-export const override: { hour: number | null; weather: Weather | null } = { hour: null, weather: null };
+export const override: { hour: number | null; weather: Weather | null; /** Weather part of the way from one kind to another; it wins over `weather`. */ mix: { cloud: number; rain: number; wet: number; storm: boolean } | null } = { hour: null, weather: null, mix: null };
 
 /** Reads `?hour=18.2` and `?weather=clear|cloudy|rain|storm` from a page address. */
 export function overrideFrom(params: URLSearchParams) {
@@ -141,7 +141,7 @@ export function updateSky(minutes: number, dt: number) {
   const h = sky.hour;
   sky.light = lightFor(h);
   sky.night = h < 12 ? 1 - ramp(4.9, 6.1, h) : ramp(18.1, 19.4, h);
-  const f = override.weather ? SET_WEATHER[override.weather] : forecast(minutes);
+  const f = override.mix ? override.mix : override.weather ? SET_WEATHER[override.weather] : forecast(minutes);
   sky.cloud = f.cloud;
   sky.rain = f.rain;
   sky.wet = f.wet;
