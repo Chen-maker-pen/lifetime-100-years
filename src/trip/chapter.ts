@@ -1719,23 +1719,32 @@ export function createChapter(env: ChapterEnv) {
     return hit && { name: hit.t.name(), state: hit.t.state(), open: () => { menuFor(hit.t, x, y); } };
   }
 
+  /** Where the story that is being followed wants the player to go next. */
+  const wanted = (): P2 | null => (phase === 'roam' && living.tracking ? living.next()?.at ?? null : null);
+  const isGoal = (at: P2, goal: P2 | null) => !!goal && Math.hypot(at.x - goal.x, at.z - goal.z) < 0.7;
+
   /** The nearest thing within arm's reach that something can be done with. */
   function reachable(): Thing | null {
     if (ride || roam.bike || drive.riding || farm.riding || farm.busy || farm.modal || beats.length || plan.length || phase === 'lead' || phase === 'end') return null;
+    const goal = wanted();
     let best: Thing | null = null;
-    let d = 1.7;
+    let d = Infinity;
     for (const t of things) {
       if (t.id === 'self' || shunned(t)) continue;
       const c = t.pos();
       if (!c || Math.abs(c.y - p.y) > 4.5) continue;
       const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0) - (run.before?.(t.id) ? 0.8 : 0);
-      if (k < d && t.menu().some((m) => m.ok)) { d = k; best = t; }
+      // whoever the story sends the player to comes before the people standing by
+      const sought = isGoal(c, goal);
+      if (k >= (sought ? 2.3 : 1.7)) continue;
+      const rank = k - (sought ? 5 : 0);
+      if (rank < d && t.menu().some((m) => m.ok)) { d = rank; best = t; }
     }
     return best;
   }
 
   /** On the farm its own jobs come first, but one that cannot be done yet, or stands in the way of the main story, gives way. */
-  const givesWay = (near: Thing | null) => !!run.alarm || !!near && (farm.refuses || !!run.before?.(near.id) || near.id === 'board' || near.id === 'lampwick' || near.id === 'frame');
+  const givesWay = (near: Thing | null) => !!run.alarm || !!near && (farm.refuses || isGoal(near.pos() ?? { x: Infinity, z: 0 }, wanted()) || !!run.before?.(near.id) || near.id === 'board' || near.id === 'lampwick' || near.id === 'frame');
 
   /** E: whatever is nearest at hand. */
   function use() {

@@ -28,6 +28,9 @@ export class DetailCuller {
   /** Above 1 on a slow computer: more of the small things in the distance are left out. */
   strict = 1;
 
+  /** What the Graphics menu asks for (src/trip/quality.ts). */
+  quality = { strict: 1, edge: Infinity, tall: 0, person: PERSON };
+
   /**
    * Something fast is going on in the streets here. Houses hide nearly all of what is beyond the
    * next few streets, so it is left out, save for what is tall; from a roof more of it is kept.
@@ -81,8 +84,8 @@ export class DetailCuller {
     if (--this.rescan < 0) { this.rescan = 12; this.scan(); } // models load late, and cars and people come and go
     const c = new THREE.Vector3();
     let cut = false;
-    const strict = this.lite ? Math.max(2.6, this.strict) : this.strict, up = eye.y > 7;
-    const edge = this.lite ? (up ? 330 : 150) : Infinity, tall = up ? 9 : 30, person = this.lite ? 7 : PERSON;
+    const q = this.quality, strict = Math.max(this.lite ? 2.6 : 1, this.strict, q.strict), up = eye.y > 7;
+    const edge = this.lite ? (up ? 330 : 150) : up ? q.edge * 1.5 : q.edge, tall = !this.lite ? q.tall : up ? 9 : 30, person = Math.min(this.lite ? 7 : PERSON, q.person);
     for (const e of this.list) {
       const d = c.copy(e.centre).applyMatrix4(e.mesh.matrixWorld).distanceTo(eye) - e.spread;
       // its own layer, so it never fights with code that sets `visible`

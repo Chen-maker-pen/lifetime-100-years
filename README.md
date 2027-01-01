@@ -1,44 +1,36 @@
 # LIFETIME: 100 YEARS
 
 LIFETIME is a Myanmar-inspired 3D life simulation for the browser. Explore
-Thazin Village, follow the mountain trails, and travel to Mandalay. Keep track
+Thazin Village, take the country roads, and travel to Mandalay. Keep track
 of your remaining time and earn kyat by farming, trading, and taking on
 activities around the village.
 
 [Play LIFETIME on Vercel](https://lifetime-100-years.vercel.app/)
 
-This README describes the current development build. Features shown here may
-reach the public demo in a later release.
+It is played on a computer, with a keyboard and a mouse. A phone shows a page that
+says so.
 
 ## Screenshots
 
-**Single Player home screen**
+**Farming Life**
 
-![Single Player home screen](single-player.jpg)
+![Rows of vegetables and sunflowers in front of Thazin's houses](public/moods/farm.jpg)
 
-**Multiplayer home screen**
+**The Bell of Thazin**
 
-![Multiplayer home screen](multiplayer.jpg)
+![Villagers round the pagoda at night](public/moods/bell.jpg)
 
-**Exploring Nyaung Grove**
+**Kings of the Moat Road**
 
-![Exploring Nyaung Grove](nyaung-grove.jpg)
+![A race by the palace moat](public/moods/race.jpg)
 
-**Farming in the Activities Journal**
+**Paint Match**
 
-![Farming in the Activities Journal](farming-activities.jpg)
+![A paint match in the streets of Mandalay](public/moods/paint.jpg)
 
-**Third-person view of Thazin Village**
+**The Cursed Village**
 
-![Third-person view of Thazin Village](thazin-village.jpg)
-
-### Mountain Rest House artwork
-
-![Mountain Rest House exterior with a timber veranda and broadleaf trees](mountain-rest-house.jpg)
-
-![Lantern lighting inside the Mountain Rest House at night](mountain-rest-house-night.jpg)
-
-*Blender views of the Mountain Rest House artwork used in the game.*
+![The cursed village after dark](public/moods/zombie.jpg)
 
 ## Features
 
@@ -82,6 +74,8 @@ reach the public demo in a later release.
   buildings there have outside stairs all the way to the roof. Each side has a
   motorbike and a car, and you can shoot from both. A car takes five splashes
   before you have to get out. Leave the ropes for seven seconds and you are out.
+  Your friends leave at least one of the others for you, and the team can only win
+  if you take part.
   Ask a friend at the awning to be on your side, or leave it to the draw.
   `X` close to a wall, a crate or a parapet presses you up against it: nobody
   beyond it can see or hit you, and a click leans you out to shoot and back. `E`
@@ -121,16 +115,15 @@ reach the public demo in a later release.
   **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
   game and wakes you at 06:00. Your own vehicle comes home with you.
 - **Explore Myanmar-inspired landscapes.** Walk the lanes of Thazin Village,
-  explore the West Forest and mountain trails, and travel to Mandalay by road.
-  Switch between first-person, third-person, and drone cameras.
+  and travel to Mandalay by road or by ferry. Switch between first-person and
+  third-person cameras.
 - **Farm and trade.** Use oxen and a plow to prepare straight field rows,
   plant and water rice, then harvest, mill, and sell it. Buy supplies and sell
   collected goods at village and town shops.
-- **Build a house.** Find tools and materials, preview pieces on a grid, and
-  assemble a house in Guided or Free Build mode.
-- **Play solo or with friends.** Solo profiles keep browser-local saves.
-  The Friends World mode uses invite codes, lobbies, and nearby chat when a
-  compatible multiplayer service is configured.
+- **Play by yourself.** Saves stay in the browser. There is no multiplayer.
+- **Runs on more computers.** The **Graphics** menu at the foot of the page has
+  High, Medium and Low. Until one is picked, the game goes down a step by itself
+  on a computer that cannot keep up.
 - **Live through three seasons.** Hot and dusty, then the rains, then a winter with
   snow on every roof and field. Each lasts three game days; the **Season** menu
   at the foot of the page holds the one you like. Snowy roads are slippery.
@@ -151,7 +144,6 @@ reach the public demo in a later release.
 | 3D rendering and assets | Three.js, WebGL 2, Blender, glTF/GLB |
 | Development and production build | Node.js, npm, Vite |
 | Solo saves | Browser local storage |
-| Multiplayer | WebSockets, Cloudflare Workers and Durable Objects |
 | Web hosting | Vercel |
 
 ## Run locally
@@ -164,7 +156,7 @@ npm run dev
 ```
 
 Open [localhost:5173](http://localhost:5173/). Use **WASD** or the arrow keys to
-move, **E** to interact, and **V** to cycle camera views.
+move, **E** to interact, and **V** to change the view.
 
 Run `npm run build` to type-check and create the production site in `dist/`.
 Run `npm run preview` to preview that build locally.
@@ -208,6 +200,9 @@ How the parts fit together:
   `index.ts` watches the game (`chapter.seen`) and moves on when a thing has been
   done. It starts by itself only where nobody has played before; `?guide` starts it
   for a look, and `?dev` keeps it away.
+- `index.html` has the loading screen and the page for phones. `src/start.ts`
+  decides between the two and brings in the game, and `src/boot.ts` moves the bar.
+  `src/trip/quality.ts` is the Graphics menu.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
   `src/trip/chapter.ts` runs the open world and the trip to Mandalay, and holds
   the farm (`createFarm` in `src/thazin/farm/index.ts`).
@@ -621,6 +616,7 @@ To look at one hour or one kind of weather, add `?hour=18.2` or
 The ground textures in `public/textures/ground` are CC0 scans from
 [Poly Haven](https://polyhaven.com), packed by `tools/ground/pack.py`.
 
-The multiplayer service runs on a Cloudflare Worker.
-To point a build at a different compatible Worker, set `VITE_FRIENDS_URL` before building.
+## Credits
 
+`public/credits.html`, linked at the foot of the game, names whose work is in it.
+Add to it whenever something made by someone else comes in.

@@ -104,6 +104,14 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   const eyes = (c: Player): P3 => ({ x: c.x, y: c.y + (c.ride ? 1.3 : 1.55 - c.low * 0.5), z: c.z });
   const chest = (c: Player): P3 => ({ x: c.x, y: c.y + (c.ride ? 1 : 1.18 - c.low * 0.42), z: c.z });
   const alive = (t: TeamId) => all.filter((c) => c.team === t && !c.out);
+  /** The player has done a share of it: painted someone, or at least tried. */
+  const joined = () => you.got > 0 || you.shots >= 5;
+  /**
+   * The friends leave somebody for the player. Until the player has painted one, their own paint
+   * goes wide of the last of the others, so that a match is not won by looking on.
+   */
+  const leaves = () => you.got === 0 && !(you.out && joined()) && alive('gold').length <= (level.n < 4 ? Math.ceil(level.gold / 2) : 1);
+  let huntIn = 0;
   const other = (t: TeamId): TeamId => (t === 'blue' ? 'gold' : 'blue');
 
   // ----- Paint in the air
@@ -150,7 +158,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       }
       for (const c of all) {
         // paint of one's own colour does no harm
-        if (c.out || c.team === b.by.team || (c.ride && c.ride.kind === 'car')) continue;
+        if (c.out || c.team === b.by.team || (c.ride && c.ride.kind === 'car') || (b.by !== you && c.team === 'gold' && leaves())) continue;
         const k = meetsBody(c, b, dx, dy, dz);
         if (k !== null && k < t) { t = k; who = c; car = null; }
       }
@@ -510,7 +518,9 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     const settle = Math.max(0.6, 2.4 - (c.watch - react) * 0.36);
     const spread = (c.gun === 'sniper' ? 0.009 : 0.039 + (1 - eye) * 0.03) * settle * (gold ? level.wild : 1) * (speed > 1 || c.ride ? 1.6 : 1) * (Math.hypot(f.vx, f.vz) > 3 ? 1.35 : 1);
     const cp = Math.cos(c.pitch);
-    fire(c, from, -Math.sin(c.yaw) * cp, Math.sin(c.pitch), -Math.cos(c.yaw) * cp, c.gun, spread);
+    // keeping them busy, a good metre off to one side
+    const wideOf = !gold && leaves() ? Math.atan(1.2 / d) * (c.eyeSeed % 4 < 2 ? 1 : -1) : 0;
+    fire(c, from, -Math.sin(c.yaw + wideOf) * cp, Math.sin(c.pitch), -Math.cos(c.yaw + wideOf) * cp, c.gun, spread);
     c.ammo--;
     c.burst--;
     c.wait = c.ammo <= 0 ? g.reload : c.burst > 0 ? rnd(0.17, 0.27) : (c.gun === 'sniper' ? rnd(2.2, 3.4) : rnd(0.5, 1.3)) * (gold ? level.rest : 1);
@@ -555,6 +565,8 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   return {
     you, bodyOf, sniperMesh,
     get bots() { return bots; },
+    get joined() { return joined(); },
+    get leaves() { return leaves(); },
     get all() { return all; },
     get balls() { return balls.length; },
     get rides() { return rides; },
@@ -630,6 +642,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       rides = own;
       time = 0;
       seekAt = rnd(50, 80);
+      huntIn = 12;
       known = { blue: new Map(), gold: new Map() };
       Object.assign(you, { out: false, ride: null, got: 0, shots: 0, low: 0, loud: -9 });
       for (const team of ['blue', 'gold'] as const) teams[team].forEach((id, i) => {
@@ -691,6 +704,8 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
         seeker = can[Math.floor(Math.random() * can.length)] ?? null;
         if (seeker && !seeker.way.length) seeker.stay = 0;
       }
+      // and those who are left come looking for a player who keeps out of it
+      if (running && !you.out && leaves() && (huntIn -= dt) <= 0) { huntIn = 7; for (const c of bots) if (c.team === 'gold' && !c.out) hear(c, you); }
       for (const c of bots) {
         const x = c.x, z = c.z;
         if (c.out) leave(c, dt); else if (running) step(c, dt);

@@ -4,8 +4,65 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LIFETIME / 100 YEARS</title>
+  <meta name="description" content="မြန်မာ့ရွာဘဝကို 3D နဲ့ နေကြည့်ပါ။ လယ်စိုက်၊ မန္တလေးသွား၊ ဇာတ်လမ်း ၅ မျိုး ကစား။ A free 3D game of Myanmar village life, in your browser.">
+  <meta name="theme-color" content="#16241c">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-180.png" sizes="180x180" type="image/png">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="canonical" href="https://lifetime-100-years.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LIFETIME / 100 YEARS">
+  <meta property="og:title" content="LIFETIME / 100 YEARS · သဇင်ရွာ">
+  <meta property="og:description" content="မြန်မာ့ရွာဘဝကို 3D နဲ့ နေကြည့်ပါ။ လယ်စိုက်၊ မန္တလေးသွား၊ ဇာတ်လမ်း ၅ မျိုး ကစား။ A free 3D game of Myanmar village life. Play on a computer.">
+  <meta property="og:url" content="https://lifetime-100-years.vercel.app/">
+  <meta property="og:image" content="https://lifetime-100-years.vercel.app/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rows of vegetables and sunflowers in front of the houses of Thazin Village">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    /* The loading screen and the page for phones, here so that they show before anything else arrives. */
+    body { margin: 0; background: #16241c; }
+    #boot { position: fixed; inset: 0; z-index: 100; overflow: auto; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: linear-gradient(#0f1a14d9, #0f1a14f2), url(/moods/farm.jpg) center / cover #16241c; color: #f6ecd2; font-family: system-ui, -apple-system, 'Myanmar Sangam MN', 'Noto Sans Myanmar', 'Myanmar Text', sans-serif; text-align: center; line-height: 1.8; transition: opacity .6s; }
+    #boot.away { opacity: 0; pointer-events: none; }
+    #boot h1 { margin: 0; font-size: 1.5rem; letter-spacing: .14em; line-height: 1.4; }
+    #boot h1 span { color: #f0cf86; }
+    #boot .town { margin: 0 0 22px; opacity: .85; }
+    #boot p { margin: 0; }
+    #boot .en { font-size: .88rem; opacity: .8; }
+    #boot .bar { width: min(340px, 74vw); height: 6px; margin: 0 auto 14px; border-radius: 3px; overflow: hidden; background: #ffffff26; }
+    #boot .bar i { display: block; height: 100%; background: #d9b96a; transform: scaleX(.03); transform-origin: 0 0; transition: transform 1.6s ease-out; }
+    #boot button { margin: 8px 4px 0; padding: 10px 18px; border: 1px solid #ffe2a0; border-radius: 9px; background: #d9b96a; color: #1b1610; font-family: inherit; font-size: 1rem; font-weight: 600; line-height: 1.5; cursor: pointer; }
+    #boot .anyway { background: none; border-color: #ffffff40; color: inherit; font-weight: 400; font-size: .88rem; }
+    #boot .phone, #boot .retry, .handheld #boot .load { display: none; }
+    #boot.failed .retry { display: inline-block; }
+    #boot.failed .bar { display: none; }
+    .handheld #boot .phone { display: block; max-width: 26rem; }
+    #boot .phone h2 { margin: 0 0 6px; font-size: 1.35rem; line-height: 1.6; }
+    #boot .phone .en { margin: 8px 0 14px; }
+  </style>
 </head>
 <body class="trip">
+  <div id="boot">
+    <div>
+      <h1>LIFETIME <span>/ 100 YEARS</span></h1>
+      <p class="town">သဇင်ရွာ · Thazin Village</p>
+      <div class="load" role="status">
+        <div class="bar"><i></i></div>
+        <p class="my">ဂိမ်းကို ဖွင့်နေတယ်… ပထမဆုံးအကြိမ်ဆို ခဏကြာတယ်</p>
+        <p class="en">Loading. The first time takes a little longer</p>
+        <button type="button" class="retry">ပြန်စမ်းမယ် · Try again</button>
+        <noscript><p>ဒီဂိမ်းအတွက် JavaScript ဖွင့်ထားရမယ် · This game needs JavaScript</p></noscript>
+      </div>
+      <div class="phone">
+        <h2>ကွန်ပျူတာနဲ့ ဆော့ပါ</h2>
+        <p>ဒီဂိမ်းကို keyboard နဲ့ mouse သုံးပြီး ဆော့ရတာမို့ ဖုန်းနဲ့ မရသေးပါဘူး။ ဒီလင့်ခ်ကို ကွန်ပျူတာမှာ ဖွင့်ပါ။</p>
+        <p class="en">Please play on a computer. The game needs a keyboard and a mouse, so it does not work on phones yet.</p>
+        <button type="button" class="send">လင့်ခ်ကို ပို့မယ် · Send the link</button>
+        <button type="button" class="anyway">keyboard ချိတ်ထားတယ်၊ ဖွင့်မယ် · I have a keyboard</button>
+      </div>
+    </div>
+  </div>
   <main id="world" aria-label="Thazin Village, five more villages, the river and Mandalay"></main>
   <div class="vignette" aria-hidden="true"></div>
   <div class="hud-top">
@@ -95,14 +152,16 @@
     <label>View <kbd>V</kbd> <select id="view"><option value="third">Third Person</option><option value="first">First Person</option></select></label>
     <label>Light <kbd>L</kbd> <select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></label>
     <label>ရာသီ · Season <select id="season"><option value="">အလှည့်ကျ · In turn</option><option value="hot">နွေ · Hot</option><option value="rainy">မိုး · Rainy</option><option value="snow">ဆောင်း · Snow</option></select></label>
+    <label>ရုပ်ထွက် · Graphics <select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
     <button id="guide" type="button">လမ်းညွှန် · Guide <kbd>/</kbd></button>
     <button id="mute" type="button">Sound on</button>
     <button id="voices" type="button">စကားသံ · Voices on</button>
     <button id="save" type="button">Save</button>
     <button id="load" type="button">Load</button>
     <button id="new" type="button">New game</button>
+    <a href="/credits.html" target="_blank" rel="noopener">Credits</a>
     <span id="saved"></span>
   </footer>
-  <script type="module" src="/src/trip/main.ts"></script>
+  <script type="module" src="/src/start.ts"></script>
 </body>
 </html>
