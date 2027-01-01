@@ -29,6 +29,8 @@ import { MoodMenu } from '../mood/menu';
 import { playing } from '../mood/moods';
 import { Guide } from '../guide';
 import { setGrowth } from '../thazin/farm/rules';
+import { boot } from '../boot';
+import { quality, type QualityName } from './quality';
 
 // The one page of the game: Thazin with the player's farm, five more villages,
 // the river and Mandalay on one map, one body, one clock and one save. The
@@ -42,16 +44,16 @@ const container = document.querySelector<HTMLElement>('#world')!;
 
 let renderer: THREE.WebGLRenderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: quality.name !== 'low', powerPreference: 'high-performance' });
 } catch {
-  document.querySelector('#next .my')!.textContent = 'WebGL 2 could not start. Turn on hardware acceleration and reload.';
+  boot.fail('ဒီ browser မှာ 3D ဖွင့်လို့မရဘူး။ browser settings မှာ hardware acceleration ဖွင့်ပြီး ပြန်စမ်းပါ', 'WebGL 2 could not start. Turn on hardware acceleration and reload');
   throw new Error('WebGL unavailable');
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const maxRatio = Math.min(window.devicePixelRatio || 1, 2);
-let pixelRatio = Math.min(maxRatio, 1.25);
+const maxRatio = () => Math.min(window.devicePixelRatio || 1, quality.now.most);
+let pixelRatio = Math.min(maxRatio(), 1.25);
 renderer.setPixelRatio(pixelRatio);
 container.append(renderer.domElement);
 
@@ -305,6 +307,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Enter') chapter.key('Enter');
     return;
   }
+  if (!boot.over) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   sound.unlock();
   if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
@@ -606,7 +609,24 @@ function updateCamera(dt: number) {
 }
 
 const detail = new DetailCuller(scene);
-let shadowTurn = false;
+detail.quality = quality.now;
+const qualitySelect = document.querySelector<HTMLSelectElement>('#quality')!;
+qualitySelect.value = quality.name;
+/** Takes up what the Graphics menu says now. */
+function requality() {
+  detail.quality = quality.now;
+  detail.strict = 1;
+  qualitySelect.value = quality.name;
+  ceilingFor = calm = 0;
+  setRatio(Math.min(maxRatio(), 1.25));
+}
+function setRatio(next: number) {
+  pixelRatio = next;
+  renderer.setPixelRatio(next);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+qualitySelect.addEventListener('change', () => { quality.set(qualitySelect.value as QualityName); requality(); qualitySelect.blur(); });
+let shadowTurn = 0;
 let stats = params.has('stats');
 const turbo = dev && params.has('turbo') ? Number(params.get('turbo')) || 6 : 1;
 const statsEl = document.querySelector<HTMLElement>('#stats')!;
@@ -627,13 +647,25 @@ let clockLight = lightFor(game.minutes % 1440 / 60);
 let inBed = false;
 let lawnSeen = lawnVersion.n;
 
+// The loading screen stays until the models that are asked for at the start have come, but not for ever.
+let asked = 0, came = 0, quietSince = 0, shownFrames = 0;
+const began = performance.now();
+const loads = THREE.DefaultLoadingManager;
+loads.onStart = loads.onProgress = (_url, done, all) => { came = done; asked = all; if (done < all) quietSince = 0; };
+function settle(now: number) {
+  shownFrames++;
+  boot.progress(0.55 + 0.45 * (asked ? came / asked : 0), 'ရွာနဲ့ လူတွေကို နေရာချနေတယ်…', 'Setting out the village and its people…');
+  if (came < asked) quietSince = 0; else quietSince ||= now;
+  if ((shownFrames > 5 && quietSince && now - quietSince > 500) || performance.now() - began > 25000) boot.done();
+}
+
 function frame(now: number) {
   const raw = last === undefined ? 16.7 : now - last;
   last = now;
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
   wind.value = elapsed;
-  chapter.pause(moodMenu.isOpen || guide.isOpen);
+  chapter.pause(moodMenu.isOpen || guide.isOpen || !boot.over);
   const sx = player.x;
   const sz = player.z;
   walk(dt);
@@ -688,20 +720,26 @@ function frame(now: number) {
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
   const lite = chapter.lite;
   detail.lite = lite;
-  // the sharp shadows every other frame, which nobody notices
-  lighting.sun.shadow.autoUpdate = !lite;
-  if (lite && (shadowTurn = !shadowTurn)) lighting.sun.shadow.needsUpdate = true;
+  // the sharp shadows not in every frame, which hardly anybody notices
+  const every = Math.max(lite ? 2 : 1, quality.now.shadows);
+  lighting.sun.shadow.autoUpdate = every === 1;
+  if (every > 1 && ++shadowTurn >= every) { shadowTurn = 0; lighting.sun.shadow.needsUpdate = true; }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
   guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
-  if (!lite) world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
+  if (!lite && quality.now.mirror) world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps. A hitch, such as something loading, counts as one slow frame, no more.
   frameAvg += (Math.min(raw, 60) - frameAvg) * 0.05;
   resTimer += dt;
-  const least = lite ? 0.6 : 0.75;
+  const least = Math.min(lite ? 0.6 : 0.75, quality.now.least);
+  if (boot.over && elapsed > 10 && !document.hidden && quality.watch(dt, frameAvg, pixelRatio > least)) {
+    requality();
+    renderer.render(scene, camera);
+    ui.toast('ပိုချောအောင် ရုပ်ထွက်ကို လျှော့ထားတယ်။ အောက်ခြေက Graphics မှာ ပြောင်းလို့ရတယ် · Graphics turned down to run smoothly. Change it at the foot of the page', true);
+  }
   if (resTimer > (lite ? 1 : 2) && elapsed > 6) {
     resTimer = 0;
     calm = frameAvg < 17.6 ? calm + 1 : 0;
@@ -713,9 +751,10 @@ function frame(now: number) {
       // what turned out too much is not tried again for a good while
       ceiling = next;
       ceilingFor = 45;
-    } else if (calm > (frameAvg < 13 ? 0 : 3) && pixelRatio < maxRatio && (pixelRatio < ceiling || --ceilingFor < 0)) { next = Math.min(maxRatio, pixelRatio + 0.25); calm = 0; if (next > 1) detail.strict = 1; }
-    if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); renderer.render(scene, camera); } // resizing empties the canvas
+    } else if (calm > (frameAvg < 13 ? 0 : 3) && pixelRatio < maxRatio() && (pixelRatio < ceiling || --ceilingFor < 0)) { next = Math.min(maxRatio(), pixelRatio + 0.25); calm = 0; if (next > 1) detail.strict = 1; }
+    if (next !== pixelRatio) { setRatio(next); renderer.render(scene, camera); } // resizing empties the canvas
   }
+  if (!boot.over) settle(now);
   statsTimer += dt;
   if (statsTimer > 0.25) {
     statsTimer = 0;

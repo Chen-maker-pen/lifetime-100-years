@@ -71,6 +71,7 @@ export function createFarm(env: FarmEnv) {
   let near: { target: Target; label: string; ok: boolean; reason: string } | null = null;
   let pendingSleep: Command | null = null;
 
+  /** The nearest thing that can be done; only where there is none, the nearest that cannot, which then says why. */
   function findTarget() {
     let best: typeof near = null;
     let bestDistance = Infinity;
@@ -78,9 +79,9 @@ export function createFarm(env: FarmEnv) {
       if (t.minY !== undefined && ctx.player.y < t.minY) continue;
       if (t.minY === undefined && ctx.player.y > 1.0) continue;
       const d = distance(t, ctx.player.x, ctx.player.z);
-      if (d > t.radius || d >= bestDistance) continue;
+      if (d > t.radius || (d >= bestDistance && best?.ok)) continue;
       const action = actionFor(t.id, player, village);
-      if (!action) continue;
+      if (!action || (best && (best.ok === action.ok ? d >= bestDistance : best.ok))) continue;
       best = { target: t, label: action.label, ok: action.ok, reason: action.reason };
       bestDistance = d;
     }

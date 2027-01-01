@@ -55,6 +55,7 @@ footer {
 kbd, select, button { border: 1px solid #ffffff45; background: #2c3a30; color: inherit; padding: 2px 6px; border-radius: 4px; font: inherit; }
 kbd + kbd { margin-left: 2px; }
 button { cursor: pointer; }
+footer a { color: inherit; }
 @media (max-width: 700px) {
   footer > span { display: none; }
   #minimap { width: 120px; height: 120px; bottom: max(96px, calc(var(--bar, 34px) + 28px)); }

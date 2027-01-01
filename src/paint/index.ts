@@ -54,7 +54,7 @@ interface Game1 {
   phase: 'line' | 'run' | 'done' | 'page';
   t: number; level: Level; extra: boolean; tick: number;
   teams: Record<TeamId, MateId[]>;
-  stray: number; hint: number; outFor: number; watch: number; fast: boolean; won: TeamId | null; toldLast: boolean;
+  stray: number; hint: number; outFor: number; watch: number; fast: boolean; won: TeamId | null; toldLast: boolean; toldYours: boolean;
 }
 
 export function createPaint(host: MoodHost): MoodRun {
@@ -398,7 +398,7 @@ export function createPaint(host: MoodHost): MoodRun {
       dress(true);
       hud.playing(true);
       hud.mess(null);
-      m = { phase: 'line', t: 0, level, extra: false, tick: 9, teams, stray: 0, hint: 0, outFor: 0, watch: 0, fast: false, won: null, toldLast: false };
+      m = { phase: 'line', t: 0, level, extra: false, tick: 9, teams, stray: 0, hint: 0, outFor: 0, watch: 0, fast: false, won: null, toldLast: false, toldYours: false };
       hud.big(`အဆင့် ${MY(level.n)} — ${level.name[0]}`, `Level ${level.n}, ${level.blue} against ${level.gold} · ကိုယ့်ဘက် With you: ${teams.blue.map((id) => MATES[id].name[0]).join('၊ ')}`, 'small title');
       host.persist();
     });
@@ -477,6 +477,7 @@ export function createPaint(host: MoodHost): MoodRun {
     const rows: Row[] = match.all.map((c) => ({ name: label(c), team: c.team, got: c.got, out: c.out, you: c === you }));
     const facts = [];
     if (first) facts.push(g.level.n === LEVELS.length ? 'အဆင့် ၁၀ ကို အနိုင်ယူပြီ! ဆရာကြီး! · You have beaten level 10!' : `အဆင့် ${MY(g.level.n)} အောင်ပြီ! ✓ · Level ${g.level.n} won`);
+    if (!won && !match.joined) facts.push('ကိုယ်တိုင် ပါဝင်ပစ်မှ နိုင်မယ် · Your team can only win if you join in');
     if (prize) facts.push(`ဆုကြေး +${prize.toLocaleString('en-US')} ကျပ် · Prize`);
     if (record && you.got > 1) facts.push(`စံချိန်သစ်! တစ်ပွဲတည်း ${MY(you.got)} ယောက် · New best: ${you.got} in one match`);
     const { blue, gold } = { blue: match.alive('blue').length, gold: match.alive('gold').length };
@@ -548,9 +549,11 @@ export function createPaint(host: MoodHost): MoodRun {
       if (live) {
         const blue = match.alive('blue').length, gold = match.alive('gold').length, over = match.time - LENGTH;
         if (!blue || !gold) finish(g, blue ? 'blue' : gold ? 'gold' : null);
-        else if (over >= 0 && blue !== gold) finish(g, blue > gold ? 'blue' : 'gold');
+        // more of them left is a win only for someone who took part
+        else if (over >= 0 && blue !== gold) finish(g, blue < gold ? 'gold' : match.joined ? 'blue' : null);
         else if (over >= EXTRA) finish(g, null);
         else if (over >= 0 && !g.extra) { g.extra = true; hud.big('နောက်ဆုံးတစ်မိနစ်!', 'Level! One more minute', 'small title'); audio.play('bell.gong'); }
+        if (!you.out && g.phase === 'run' && !g.toldYours && g.t > 9 && match.leaves) { g.toldYours = true; hud.note(['ကျန်တဲ့သူကို မင်းအတွက် ချန်ထားတယ်။ မင်း တစ်ယောက် ပစ်မှ နိုင်မယ်!', 'The rest are yours. Paint at least one to win!']); noteFor = 6; }
         if (!you.out && g.phase === 'run') { sniperNews(g); stray(g, dt); if (drive.riding && match.soaked.get(drive.riding) && match.soaked.get(drive.riding)!.n >= CAR_STANDS) drive.dismount(); }
       } else if (g.t > 3.4) result(g);
       if (you.out) { g.outFor += dt; if (g.outFor > 3.6) follow(g); }
