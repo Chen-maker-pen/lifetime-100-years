@@ -1,5 +1,5 @@
 /* Grandpa's five dreams: the captions of the first minutes, the notebook and the photograph. Colours come from the game's theme where there is one. */
-.dream-say { position: fixed; left: 50%; bottom: 7vh; z-index: 18; max-width: min(760px, 84vw); padding: 0 18px; text-align: center; opacity: 0; transform: translate(-50%, 8px); transition: opacity .25s, transform .25s; pointer-events: none; text-shadow: 0 1px 3px #000, 0 2px 18px #000c; color: var(--cream, #fff4dd); }
+.dream-say { position: fixed; left: 50%; bottom: 7vh; z-index: 18; width: max-content; max-width: min(760px, 84vw); padding: 0 18px; text-align: center; opacity: 0; transform: translate(-50%, 8px); transition: opacity .25s, transform .25s; pointer-events: none; text-shadow: 0 1px 3px #000, 0 2px 18px #000c; color: var(--cream, #fff4dd); }
 .dream-say.on { opacity: 1; transform: translate(-50%, 0); }
 .dream-say b { font-size: .95rem; }
 .dream-say p { margin: 0; font-size: 1.45rem; line-height: 1.75; font-weight: 600; }
@@ -65,3 +65,15 @@ body.dreaming-page .hud-top, body.dreaming-page .place, body.dreaming-page .side
 .dream-look .on { margin: 0; font-size: .85rem; opacity: .7; color: var(--cream, #fff4dd); }
 @media (max-width: 800px) { .dream-book .book { grid-template-columns: 1fr; } .dream-book .leaf { min-height: 0; padding: 20px 16px; } .dream-book .right { padding-bottom: 60px; } .dream-book .dream { grid-template-columns: 26px 1fr; } .dream-book .dream .tag { grid-column: 2; justify-self: start; } }
 @media (prefers-reduced-motion: reduce) { .dream-book .book, .photo .new, .dream-book .done.new b { animation: none; } }
+
+/* keeping the fire under the rice */
+.dream-hint, .dream-fire { position: fixed; z-index: 17; opacity: 0; transition: opacity .5s; pointer-events: none; color: var(--cream, #fff4dd); text-shadow: 0 1px 4px #000; }
+.dream-hint { right: 4vw; bottom: 8vh; font-size: 1.05rem; white-space: nowrap; }
+.dream-hint kbd { margin-right: 8px; padding: 3px 12px; border-radius: 6px; background: #1c0f12b0; }
+.dream-hint.on, .dream-fire.on { opacity: 1; }
+.dream-fire { left: 50%; top: 9vh; transform: translateX(-50%); width: min(430px, 76vw); }
+.dream-fire .track { position: relative; height: 18px; border-radius: 12px; background: linear-gradient(90deg, #3a4a66, #6b4a3c 34%, #f0b73c 42% 68%, #c8321e 78%, #7a1010); box-shadow: 0 2px 14px #0008, inset 0 0 0 2px #0005; }
+.dream-fire .mark { position: absolute; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: #1c0f12d9; box-shadow: 0 0 0 2px #fff4dd; }
+.dream-fire .rice { height: 6px; margin-top: 12px; border-radius: 4px; background: #0007; overflow: hidden; }
+.dream-fire .rice i { display: block; height: 100%; width: 0; background: #fff4dd; }
+.dream-fire p { margin: 8px 0 0; text-align: center; font-size: 1rem; }

@@ -12,6 +12,8 @@ import type { P2 } from '../trip/layout';
 /** Where he sits on each vehicle, in its own space; the cars hide him. */
 const SEAT = { moto: new THREE.Vector3(0, 0.75, 0.62), trishaw: new THREE.Vector3(0.95, 0.5, 0.06) };
 const BEHIND = 1.5;
+/** How far up from the ground a body sits on a block of wood. */
+export const SIT = 0.33;
 
 export function createGrandpa(host: MoodHost) {
   const { scene, world, p } = host;
@@ -40,6 +42,9 @@ export function createGrandpa(host: MoodHost) {
   let then: (() => void) | null = null;
   let crumbs: P2[] = [];
   let following = false;
+  let seated = false;
+  const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.42, 14), new THREE.MeshStandardMaterial({ color: '#7b5a3a', roughness: 0.9 }));
+  stool.castShadow = true;
   const seat = new THREE.Vector3();
 
   /** One step towards a place; true when he is there. */
@@ -62,13 +67,16 @@ export function createGrandpa(host: MoodHost) {
     get following() { return following; },
     get riding() { return ride; },
     /** Takes him out of sight: he is at the tea table, or nowhere yet. */
-    away() { ride = null; path = []; following = false; crumbs = []; body.root.visible = bag.visible = false; },
-    place(x: number, z: number, h: number) { ride = null; path = []; Object.assign(at, { x, z, h, y: world.surface(x, z) }); body.root.visible = true; },
+    away() { this.stand(); ride = null; path = []; following = false; crumbs = []; body.root.visible = bag.visible = false; },
+    place(x: number, z: number, h: number) { this.stand(); ride = null; path = []; Object.assign(at, { x, z, h, y: world.surface(x, z) }); body.root.visible = true; },
     walk(way: P2[], v: number, done: () => void) { path = [...way]; pace = v; then = done; },
+    /** On a block of wood, out of doors. */
+    sit(x: number, z: number, h: number) { this.place(x, z, h); following = false; seated = true; stool.position.set(x, at.y + 0.2, z); scene.add(stool); },
+    stand() { seated = false; stool.removeFromParent(); },
     /** Onto a vehicle; the luggage too, if he has it with him. */
     board(r: Ride) { ride = r; path = []; body.root.visible = true; },
     /** A few steps behind the player from here on, and behind them on anything they ride. */
-    follow() { following = true; ride = null; crumbs = []; const s = host.clear({ x: p.x + Math.sin(p.heading) * BEHIND, z: p.z + Math.cos(p.heading) * BEHIND }); Object.assign(at, { ...s, h: p.heading, y: world.surface(s.x, s.z, p.y) }); body.root.visible = true; },
+    follow() { this.stand(); following = true; ride = null; crumbs = []; const s = host.clear({ x: p.x + Math.sin(p.heading) * BEHIND, z: p.z + Math.cos(p.heading) * BEHIND }); Object.assign(at, { ...s, h: p.heading, y: world.surface(s.x, s.z, p.y) }); body.root.visible = true; },
 
     update(dt: number) {
       if (following) {
@@ -92,6 +100,14 @@ export function createGrandpa(host: MoodHost) {
         return;
       }
       if (!body.root.visible) return;
+      if (seated) {
+        body.work = 'sit';
+        body.hold = 'none';
+        body.root.position.set(at.x, at.y + SIT, at.z);
+        body.root.rotation.set(0, at.h, 0);
+        body.update(dt, 0, 0, false);
+        return;
+      }
       body.work = 'none';
       body.hold = bag.visible ? 'shoulder' : 'none';
       let moved = 0;

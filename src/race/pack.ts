@@ -19,6 +19,8 @@ export interface Entry {
   /** How rattled they are: more speed, more mistakes. 0 is calm. */
   heat?: number;
   color?: string;
+  /** In a race told as a story they stay within sight of the player, and can be caught before the line. */
+  fond?: boolean;
 }
 
 export interface Runner {
@@ -31,7 +33,7 @@ export interface Runner {
   ride: Ride; body: Avatar | null;
 }
 
-interface Mind extends Runner { skill: number; heat: number; lane: number; aim: number; slip: number; next: number; wide: number; wander: number; breakAt: number | null; push: number; /** Seconds stopped at the tea house so far, and how long they mean to. */ rest: number; stay: number; /** The water they have not seen coming. */ blind: Pool | null; seen: Pool | null; }
+interface Mind extends Runner { fond: boolean; skill: number; heat: number; lane: number; aim: number; slip: number; next: number; wide: number; wander: number; breakAt: number | null; push: number; /** Seconds stopped at the tea house so far, and how long they mean to. */ rest: number; stay: number; /** The water they have not seen coming. */ blind: Pool | null; seen: Pool | null; }
 
 /** How hard they lean on their tyres, and the speed no vehicle here goes beyond in a race. */
 const CORNER: Record<RideKind, number> = { moto: 6.2, car: 7.2, trishaw: 2 };
@@ -64,7 +66,7 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     drive.guests.push(ride);
     let body: Avatar | null = null;
     if (course.kind === 'moto') { body = new Avatar(f.look); body.work = 'sit'; body.who = f.name[0]; scene.add(body.root); }
-    return { id: e.id, name: f.name, s, v: 0, side, time: null, broken: false, ride, body, skill: e.skill, heat: e.heat ?? 0, lane: side, aim: side, slip: 0, next: 5 + Math.random() * 6, wide: 0, wander: Math.random() * 6, breakAt: null, push: 1, rest: 0, stay: 4.2 + Math.random() * 1.6, blind: null, seen: null };
+    return { id: e.id, name: f.name, s, v: 0, side, time: null, broken: false, ride, body, fond: !!e.fond, skill: e.skill, heat: e.heat ?? 0, lane: side, aim: side, slip: 0, next: 5 + Math.random() * 6, wide: 0, wander: Math.random() * 6, breakAt: null, push: 1, rest: 0, stay: 4.2 + Math.random() * 1.6, blind: null, seen: null };
   });
 
   const settle = (r: Mind, dt: number, moved: number) => {
@@ -92,6 +94,11 @@ export function createPack(scene: THREE.Object3D, drive: Driving, course: Course
     const lead = r.s - me.s;
     const elastic = lead > 0 ? 1 - Math.min(0.18, lead / 420) : 1 + Math.min(0.24, -lead / 260);
     let want = pace[i] * (r.skill + r.heat * 0.02) * elastic * r.push;
+    if (r.fond) {
+      // in front for most of the way, and within reach over the last third
+      const due = Math.max(-7, Math.min(20, (0.84 - me.s / course.len) * 75)) - all.indexOf(r) * 3;
+      want = Math.min(want, Math.max(3.5, me.v + (due - lead) * 0.3));
+    }
     // a mistake: too fast into a bend, the back goes, and the time is lost gathering it up
     r.next -= dt * (1 + r.heat);
     if (r.next <= 0 && !over && !r.broken && Math.abs(course.marks[i].k) > 0.02 && r.v > 7) {

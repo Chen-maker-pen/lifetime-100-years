@@ -266,7 +266,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
   function field(id: CourseId, chapter: number | null): Rival[] {
     if (chapter !== null) {
       const ease = guest && chapter === 0 ? 1 - Math.min(0.3, s.tries * 0.07) : 1 - Math.min(0.16, (chapter === LONG ? longRun().tries : s.tries) * 0.035);
-      return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease }));
+      return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease, fond: !!guest && chapter === 0 }));
     }
     const car = courseOf(id).kind === 'car';
     // they get better as the player does

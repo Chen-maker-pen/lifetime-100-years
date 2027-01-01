@@ -1,5 +1,6 @@
 import type { Game } from '../game';
 import { keyFor, MOOD_IDS, type MoodId } from '../mood/slot';
+import type { FarmState } from '../farmlife/state';
 import type { RaceState } from '../race/state';
 
 // What Grandpa's story writes down, and how a life that was lived in separate
@@ -20,11 +21,13 @@ export interface DreamState {
   along: boolean;
   /** The racing that is part of this life. */
   race: Partial<RaceState>;
+  /** The land that is part of this life. */
+  farm: Partial<FarmState>;
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }
 
-export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, brought: null });
+export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, farm: {}, brought: null });
 
 interface Parked { id: string }
 function read<T>(name: string, id: MoodId): T | null {

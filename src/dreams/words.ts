@@ -1,6 +1,6 @@
 import type { T2 } from '../living/missions';
-import type { TalkLine } from '../open/people';
-import { ready, say, tell, type Chapter, type Part, type Teller } from '../race/story';
+import { called, ready, say, tell, type Chapter, type Part as Told, type Teller } from '../race/story';
+import type { TalkChoice, TalkLine } from '../open/people';
 import type { DreamId } from './state';
 
 // The words of "Grandpa's Five Dreams" (အဖိုးရဲ့ အိပ်မက် ၅ ခု), Burmese first,
@@ -11,6 +11,18 @@ import type { DreamId } from './state';
 // grandchild for the first time. In the notebook are five things he never got
 // round to. What he does not say is that they are the five contests he lost to
 // one girl, Khin Lay, eighty years ago, and that she is watching.
+
+/** U Ba Hla works the field beside Grandpa's, and is not one of the friends. */
+export type Who = Told[0] | 'bahla';
+export type Part = [who: Who, my: string, en: string];
+export const nameOf = (id: Who) => (id === 'bahla' ? 'ဦးဘလှ · U Ba Hla' : called(id));
+/** As `tell`, for a talk with U Ba Hla in it. */
+function chat(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine {
+  const [[id, my, en], ...rest] = parts;
+  const line = { who: nameOf(id), my, en, voice: my.includes('“') ? undefined : null };
+  if (rest.length) return { ...line, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => chat(rest, end) }] };
+  return { ...line, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
+}
 
 export interface Dream {
   id: DreamId;
@@ -23,7 +35,7 @@ export interface Dream {
 }
 
 export const DREAMS: Dream[] = [
-  { id: 'rice', line: ['ကိုယ့်လယ်က ထမင်း စားချင်တယ်။', 'I want to eat rice from a field of my own.'], play: ['စိုက်၊ ရိတ်၊ ချက်', 'Plant, reap, cook'], open: false },
+  { id: 'rice', line: ['ကိုယ့်လယ်က ထမင်း စားချင်တယ်။', 'I want to eat rice from a field of my own.'], play: ['စိုက်၊ ရိတ်၊ ချက်', 'Plant, reap, cook'], open: true },
   { id: 'bell', line: ['အဖေ့ခေါင်းလောင်းသံ ပြန်ကြားချင်တယ်။', 'I want to hear my father’s bell again.'], play: ['ပျောက်နေတဲ့ ခေါင်းလောင်း ရှာ', 'Find the lost bell'], open: false },
   { id: 'mud', line: ['ဟိုကောင်တွေကို တစ်ခါလောက် နိုင်ချင်တယ်။', 'I want to beat those rascals, just once.'], play: ['မှင်ရည်သေနတ်ပွဲ', 'A paint match'], open: false },
   { id: 'moat', line: ['ကျုံးကို အမြန်ဆုံး ပတ်ချင်တယ်။', 'I want to be the fastest round the moat.'], play: ['ဆိုင်ကယ်ပြိုင်ပွဲ', 'A motorbike race'], open: true },
@@ -35,6 +47,8 @@ export const dreamOf = (id: DreamId) => DREAMS.find((d) => d.id === id)!;
 export const PIECES: { what: T2; says: Part }[] = [
   { what: ['ရွှံ့တွေပေနေတဲ့ လူငယ်တစ်ယောက်။ ဘေးမှာ သူ့ထက်ကြီးတဲ့ ကောက်လှိုင်းကိုင်ထားတဲ့ လက်တစ်ဖက်။', 'A young man covered in mud. Beside him, a hand holding a bigger sheaf of rice than his.'],
     says: ['thet', '“အဲဒါ… လေတိုက်လို့ ပါလာတဲ့လက်။”', '“That… is a hand the wind blew in.”'] },
+  { what: ['ဘုရားနဲ့ ခေါင်းလောင်း။ တစ်ယောက်ယောက်ရဲ့ ဆံထုံးမှာ သဇင်ပန်း။', 'A pagoda and a bell. Thazin flowers in somebody’s hair.'],
+    says: ['thet', '“ပန်းက လှတယ်။ …ပန်းပြောတာနော်။”', '“Pretty. …The flowers, I mean.”'] },
 ];
 
 /** Said in the open, without anyone having to press a key: [who, Burmese, English]. */
@@ -134,13 +148,64 @@ export const MOAT: Chapter = {
   ],
 };
 
-/** After the piece of the photograph has been looked at. */
-export const pieced = (n: number, then: () => void): TalkLine => tell([
-  ['you', '“ဒီလက်က ဘယ်သူ့လက်လဲ အဖိုး။”', '“Whose hand is this, Grandpa?”'],
-  PIECES[n].says,
-  ['chaw', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'],
-  ['thet', '“နေပူလို့! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the sun! …Well, what’s next?”'],
+/** After the piece of the photograph has been looked at, in town or by the field. */
+export const pieced = (n: number, field: boolean, then: () => void): TalkLine => chat([
+  n ? ['you', '“ဒီပန်းကို ဘယ်သူ ပန်ထားတာလဲ အဖိုး။”', '“Who is wearing these flowers, Grandpa?”'] : ['you', '“ဒီလက်က ဘယ်သူ့လက်လဲ အဖိုး။”', '“Whose hand is this, Grandpa?”'],
+  (PIECES[n] ?? PIECES[0]).says,
+  field ? ['bahla', '“ခင်ဗျား မျက်နှာ နီနေတယ်။”', '“You’ve gone red, my friend.”'] : ['chaw', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'],
+  field ? ['thet', '“မီးဖိုကြောင့်! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the fire! …Well, what’s next?”'] : ['thet', '“နေပူလို့! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the sun! …Well, what’s next?”'],
 ], then);
+
+// ---------------------------------------------------------------------------
+// The dream of the rice
+
+/** By the field, before the oxen are led in. */
+export const landed = (then: () => void): TalkLine => chat([
+  ['bahla', '“ဒီကွက်ကို ခင်ဗျား ဝယ်လိုက်တာလား။ ပိုက်ဆံက ငါးနံ့ နံနေတယ်။”', '“So it’s you who bought this plot? Your money smells of fish.”'],
+  ['thet', '“သင်္ဘောမီးဖိုချောင်ထဲမှာ နှစ်လေးဆယ် သိမ်းထားတာကိုး။”', '“I kept it forty years in a ship’s kitchen.”'],
+  ['bahla', '“လယ် လုပ်ဖူးလား။”', '“Ever worked a field?”'],
+  ['thet', '“မလုပ်ဖူးဘူး။ စားတော့ စားဖူးတယ်။”', '“No. But I have eaten.”'],
+], [
+  { my: 'နွားတွေ ဘယ်မှာလဲ။ စမယ်!', en: 'Where are the oxen? Let’s start!', pick: () => { then(); return null; } },
+  { my: 'အဖိုးကရော ဘာလုပ်မှာလဲ', en: 'And what will you do, Grandpa?', pick: () => chat([
+    ['thet', '“ငါက ထိုင်ကြည့်မယ်။ တစ်ယောက်ယောက်တော့ ကြည့်ရမယ်လေ။”', '“I’ll sit and watch. Somebody has to.”'],
+  ], [{ my: 'စမယ်', en: 'Let’s start', pick: () => { then(); return null; } }]) },
+]);
+
+/** Before the seedlings go in. */
+export const seedlings = (then: (down: boolean) => void): TalkLine => chat([
+  ['thet', '“ပျိုးပင်ကို ဇောက်ထိုး စိုက်ရတယ် မဟုတ်လား။”', '“The seedlings go in upside down, don’t they?”'],
+  ['bahla', '“…ခင်ဗျား တကယ် ထမင်းစားဖူးတာ သေချာလား။”', '“…Are you quite sure you’ve eaten rice?”'],
+], [
+  { my: 'တစ်ပင်တော့ ဇောက်ထိုး စိုက်ကြည့်မယ်', en: 'Let’s try one of them upside down', pick: () => { then(true); return null; } },
+  { my: 'အမြစ်က အောက်မှာပါ အဖိုး', en: 'The roots go at the bottom, Grandpa', pick: () => { then(false); return null; } },
+]);
+
+/** Said by the field, while the work goes on by itself. */
+export const FIELD: Record<string, Part[]> = {
+  plough: [['thet', 'ဖြောင့်ဖြောင့်ထွန်! …နွားတွေကို ပြောတာ။ မင်းက သူတို့နောက် လိုက်ရုံပဲ။', 'Keep it straight! …I’m talking to the oxen. You just follow them.']],
+  plough2: [['bahla', 'ကျုပ်နွားတွေ သူ့စကား နားထောင်နေတယ်။ ကျုပ်စကားတောင် နားမထောင်တာ။', 'My oxen are listening to him. They don’t even listen to me.']],
+  sow: [['thet', 'တစ်ပင်၊ နှစ်ပင်၊ သုံးပင်… ငါ ရေနေတယ်။ တစ်ပင်မှ မပျောက်စေနဲ့!', 'One, two, three… I’m counting. Don’t lose a single one!']],
+  sow2: [['bahla', 'ခင်ဗျား နှစ်ခါ ပြန်ရေနေတာ။', 'You’ve counted those ones twice.'], ['thet', 'သူတို့က လှလို့ပါ။', 'Because they’re pretty.']],
+  rain: [['thet', 'မိုးရွာပြီ! ငါ မှာထားတာ! အချိန်မှန်တယ်!', 'Rain! I ordered that! Right on time!']],
+  grow: [['thet', 'မင်းအဖေ မွေးတုန်းက ငါ သင်္ဘောပေါ်မှာ။ လမ်းစလျှောက်တော့လည်း သင်္ဘောပေါ်မှာပဲ။', 'When your father was born, I was on the boat. When he learned to walk, I was on the boat.'], ['thet', 'ဒီတစ်ခါတော့ ကြီးလာတာကို ထိုင်ကြည့်ချင်တယ်။', 'This time I want to sit and watch something grow.']],
+  flip: [['bahla', 'ဟာ… ဇောက်ထိုးစိုက်တဲ့အပင်က အရှည်ဆုံးပဲ။', 'Well, now… The one you planted upside down is the tallest.'], ['thet', 'ငါ ပြောသားပဲ။', 'I told you so.']],
+  reap: [['thet', 'ဒီအနံ့! ဒီအနံ့ကို ဆိပ်ကမ်းတိုင်းမှာ လိုက်ရှာခဲ့တာ။', 'That smell! I looked for that smell in every port.']],
+  reap2: [['bahla', 'အဖိုးကြီး ငိုနေတာလား။', 'Are you crying, old man?'], ['thet', 'ဖုန်ဝင်တာ။ …နှစ်ဖက်လုံး။', 'It’s dust. …In both eyes.']],
+  fire: [['thet', 'မီးထိန်းတာက လူထိန်းတာနဲ့ အတူတူပဲ။ များလည်း မကောင်း၊ နည်းလည်း မကောင်း။', 'A fire is like a person. Too much is no good, and too little is no good.']],
+  low: [['thet', 'မီး အိပ်ပျော်တော့မယ်! ယပ်ခတ်!', 'The fire’s falling asleep! Fan it!']],
+  high: [['thet', 'များတယ်! များတယ်! …ငါလည်း တစ်ခါ သင်္ဘောကို မီးလောင်တော့မလို့။', 'Too much! Too much! …I nearly burned a ship down like that once.']],
+  done: [['thet', 'ရပြီ။ …ကြားလား။ ထမင်းအိုးက သီချင်းဆိုနေတယ်။', 'It’s ready. …Hear that? The pot is singing.']],
+  eat: [['thet', '…မီးနည်းနည်း များသွားတယ်။', '…The fire was a little too high.'], ['bahla', 'သုံးပန်းကန်မြောက်နော်။', 'That’s your third plate.'], ['thet', 'သေချာအောင် စစ်နေတာ။', 'I’m making sure.']],
+  own: [['thet', '၉၉ နှစ်။ …ကိုယ့်လယ်က ထမင်း။', 'Ninety-nine years. …Rice from my own field.']],
+  lady: [['bahla', 'ဟိုမှာ… အနီရောင်ထီးနဲ့ အဘွား။ တစ်နေ့လုံး ခင်ဗျားကို ကြည့်နေတာ။', 'There. The lady with the red umbrella. She’s been watching you all day.']],
+};
+
+/** After the plates are empty. */
+export const eaten = (then: () => void): TalkLine => chat([
+  ['thet', '“ဒီလယ်က မင်းလယ်။ ငါက ထမင်းပဲ လိုချင်တာ။”', '“The field is yours. I only wanted the rice.”'],
+  ['bahla', '“အော်… အဘွားတစ်ယောက်က ဒါလေး ပေးခိုင်းသွားတယ်။ ‘ထမင်းကျက်မှ ပေးပါ’ တဲ့။”', '“Oh, an old lady left this for you. ‘Only when the rice is cooked,’ she said.”'],
+], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
 
 /** When the other moods' money comes along into this life. */
 export const brought = (kyat: number): T2 => [`အရင်ဘဝတွေက ငွေ ${Math.round(kyat).toLocaleString('en-US')} ကျပ် ပေါင်းပြီး ပါလာတယ်`, `The ${Math.round(kyat).toLocaleString('en-US')} Ks from your other lives came with you`];

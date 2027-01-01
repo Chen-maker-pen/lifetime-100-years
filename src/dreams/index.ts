@@ -1,23 +1,27 @@
 import * as THREE from 'three';
 import type { Game } from '../game';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
+import { createFarmLife } from '../farmlife';
+import type { FarmState } from '../farmlife/state';
 import { createRace } from '../race';
 import { BIKE_AT, FORECOURT, TABLE } from '../race/garage';
 import { FRIENDS } from '../race/friends';
 import type { RaceState } from '../race/state';
 import { LOOKS } from '../thazin/looks';
 import { Avatar } from '../thazin/avatar';
-import { toFarm, VILLAGE } from '../trip/layout';
+import { F, toFarm, VILLAGE } from '../trip/layout';
 import { createGrandpa } from './grandpa';
 import { createNotebook } from './notebook';
+import { createRice } from './rice';
 import { createCaptions, createOpening, WAIT } from './scenes';
 import { fresh, gather, racing, type DreamId, type DreamState } from './state';
-import { brought, MOAT, pieced, SPOKEN, table } from './words';
+import { brought, FIELD, MOAT, pieced, SPOKEN, table } from './words';
 
 // "Grandpa's Five Dreams" (အဖိုးရဲ့ အိပ်မက် ၅ ခု): the main story, and the
 // one life the other moods come together in. Money, clock and belongings are
 // this mood's own save, and each dream is played with another mood's rules
-// inside it: so far the moat, with the racing of src/race. The words are in
+// inside it: so far the moat, with the racing of src/race, and the rice, with
+// the land of src/farmlife. The words are in
 // words.ts and the first minutes in scenes.ts.
 
 /** Where the trishaw is kept, and when they come to the tea table. */
@@ -50,6 +54,19 @@ export function createDreams(host: MoodHost): MoodRun {
     won: () => fulfilled('moat'),
   });
 
+  /** Land, crops and the market, which are there to go on with once he has had his rice. */
+  const farm = createFarmLife({
+    ...host,
+    load: <T extends object>(f: () => T): T => ({ ...f(), ...s.farm as Partial<T> }),
+    keep(f) { s.farm = f as FarmState; keep(); },
+  });
+  const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], () => {
+    s.along = true;
+    keep();
+    grandpa.follow();
+    fulfilled('rice');
+  });
+
   // ----- The story's own steps
   const opening = createOpening(host, grandpa, words, () => {
     s.stage = 'tea';
@@ -73,10 +90,16 @@ export function createDreams(host: MoodHost): MoodRun {
   let wantJournal = false;
 
   function dream(id: DreamId) {
+    if (id === 'rice') { rice.start(); return; }
     if (id !== 'moat') return;
-    waitHere();
-    // once it has come true the friends there have a story of their own to go on with
-    race.hail('bobo');
+    const talk = () => {
+      waitHere();
+      // once it has come true the friends there have a story of their own to go on with
+      race.hail('bobo');
+    };
+    // from the village, or from the far end of town
+    if (Math.hypot(host.p.x - TABLE.x, host.p.z - TABLE.z) > 40) host.behindFade(() => { host.dismount(); host.setPose(FORECOURT.x, FORECOURT.z, FORECOURT.h); talk(); });
+    else talk();
   }
   /** A dream has come true: a piece of the photograph comes, and whoever sent it goes. */
   function fulfilled(id: DreamId) {
@@ -86,7 +109,7 @@ export function createDreams(host: MoodHost): MoodRun {
     host.persist();
     if (!first) return;
     const n = s.pieces - 1;
-    book.reveal(n, () => { stroll(); words.say(SPOKEN.lady, () => { gaze = false; host.say(pieced(n, () => book.open(s, id))); }); });
+    book.reveal(n, () => { stroll(id === 'rice'); words.say(id === 'rice' ? FIELD.lady : SPOKEN.lady, () => { gaze = id === 'rice'; after = 0.6; host.say(pieced(n, id === 'rice', () => book.open(s, id))); }); });
   }
 
   // ----- Whoever sent it
@@ -106,9 +129,20 @@ export function createDreams(host: MoodHost): MoodRun {
   }
   /** Everyone looks after her. */
   let gaze = false;
-  let walking: { x: number; z: number; t: number } | null = null;
-  function stroll() {
-    walking = { x: TABLE.x + 5.2, z: TABLE.z - 4.9, t: 0 };
+  /** Talking while she goes: until it is over, and a moment for it to begin. */
+  let after = 0;
+  let walking: { x: number; z: number; dx: number; dz: number; t: number } | null = null;
+  const watch = { from: new THREE.Vector3() };
+  function stroll(field = false) {
+    if (field) {
+      // along the village path, on the other side of the grass
+      const z = rice.plot.z, a = F(-1.6, z + 1.5), e = F(3.1, z + 2.6);
+      walking = { ...a, dx: 0, dz: 1, t: 0 };
+      watch.from.set(e.x, world.surface(e.x, e.z) + 1.7, e.z);
+    } else {
+      walking = { x: TABLE.x + 5.2, z: TABLE.z - 4.9, dx: 1, dz: 0, t: 0 };
+      watch.from.set(TABLE.x + 2.4, world.surface(TABLE.x, TABLE.z) + 1.75, TABLE.z - 3.4);
+    }
     gaze = true;
     lady.root.visible = true;
     scene.add(shade);
@@ -151,20 +185,27 @@ export function createDreams(host: MoodHost): MoodRun {
   const dreaming = (on: boolean) => document.body.classList.toggle('dreaming', on);
 
   return {
-    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...mine],
+    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, ...mine],
+    job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, keyUp: farm.keyUp,
+    get working() { return !rice.on && !!farm.working; },
+    get pose() { return rice.on ? rice.pose ?? farm.pose : farm.pose; },
+    get sway() { return farm.sway; },
+    get pace() { return farm.pace; },
     next() {
       if (opening.on) return { my: 'အဖိုးကို လက်ဖက်ရည်ဆိုင်ဆီ ပို့ပါ', en: 'Take Grandpa to the tea table', at: TABLE };
       if (race.racing) return race.next!();
+      if (farm.working || farm.restless) return farm.next!();
       return s.done.length ? { my: 'အိပ်မက်စာအုပ် ဖွင့်ပါ (J)', en: 'Open the notebook of dreams (J)' } : { my: 'အိပ်မက်စာအုပ် ဖွင့်ပြီး တစ်ခုရွေးပါ (J)', en: 'Open the notebook and pick a dream (J)', at: TABLE };
     },
     journal: () => [
       { title: ['အဖိုးရဲ့ အိပ်မက် ၅ ခု', 'Grandpa’s five dreams'], text: [`${s.done.length} ခု ပြီးပြီ။ ဓာတ်ပုံ ${s.pieces} စိတ် ရပြီ။`, `${s.done.length} done, ${s.pieces} of 5 pieces of the photograph.`], main: true },
       ...(s.done.includes('moat') ? race.journal!() : []),
+      ...(s.done.includes('rice') ? farm.journal!() : []),
     ],
-    dots: () => (opening.on ? [] : race.dots!()),
+    dots: () => (opening.on ? [] : [...race.dots!(), ...(s.done.includes('rice') ? farm.dots!() : [])]),
     route() {
       const c = opening.course;
-      if (!c) return race.route!();
+      if (!c) return farm.route!() ?? race.route!();
       const line = c.marks.filter((_, i) => i * c.step > opening.s && i % 3 === 0);
       return line.length > 1 ? { line, name: c.name, sure: true } : null;
     },
@@ -177,25 +218,32 @@ export function createDreams(host: MoodHost): MoodRun {
         // nobody is put down in the middle of the road
         return ['KeyE', 'KeyK', 'KeyJ', 'KeyB', 'KeyV'].includes(code);
       }
-      if (race.key!(code)) return true;
+      if (rice.on) {
+        if (['Space', 'Enter'].includes(code)) rice.press();
+        else if (code === 'Escape') { rice.stop(); if (s.along) grandpa.follow(); else waitHere(); }
+        return true;
+      }
+      if (race.key!(code) || farm.key!(code)) return true;
       if (code === 'KeyJ' && s.stage === 'free' && !race.racing) {
         if (wantJournal) { wantJournal = false; return false; }
         if (host.free() && !host.reading()) { book.open(s); return true; }
       }
       return false;
     },
-    click: () => (opening.held ? opening.skip() : race.click!()),
-    get locked() { return opening.held || book.isOpen || gaze || !!race.locked; },
-    get alarm() { return race.alarm; },
-    get scene() { return opening.on || book.isOpen || gaze; },
+    click: () => (opening.held ? opening.skip() : rice.on ? (rice.press(), true) : race.click!() || farm.click!()),
+    get locked() { return opening.held || book.isOpen || gaze || rice.on || !!race.locked || !!farm.locked; },
+    get alarm() { return race.alarm || farm.alarm; },
+    get scene() { return opening.on || book.isOpen || gaze || rice.on; },
     get full() { return s.along && !!grandpa.riding; },
-    get restless() { return opening.on || book.isOpen || !!race.restless; },
+    get restless() { return opening.on || book.isOpen || rice.on || !!race.restless || !!farm.restless; },
     view(cam) {
       opening.view(cam);
       race.view!(cam);
+      farm.view!(cam);
       if (opening.on) return;
+      if (rice.on) { rice.view(cam); return; }
       const y = world.surface(TABLE.x, TABLE.z);
-      if (gaze && walking) { cam.position.set(TABLE.x + 2.4, y + 1.75, TABLE.z - 3.4); cam.lookAt(walking.x, y + 1.25, walking.z); } else if (seated()) {
+      if (gaze && walking) { cam.position.copy(watch.from); cam.lookAt(walking.x, world.surface(walking.x, walking.z) + 1.2, walking.z); } else if (seated()) {
         // at the table with them, low enough to see under the brim of a hat
         cam.position.set(TABLE.x + 2.7, y + 1.6, TABLE.z - 2.15);
         cam.lookAt(TABLE.x - 0.5, y + 0.05, TABLE.z - 0.25);
@@ -209,24 +257,28 @@ export function createDreams(host: MoodHost): MoodRun {
         else if (s.stage === 'tea') host.say(table(() => { s.stage = 'free'; keep(); book.open(s); }));
       }
       words.update(dt);
+      if (after > 0) { after -= dt; if (after <= 0 && host.reading()) after = 0.1; if (after <= 0) gaze = false; }
       opening.update(dt, time);
-      dreaming(opening.on || gaze || seated());
+      dreaming(opening.on || gaze || rice.on || seated());
       if (!opening.on) race.update!(dt, time);
+      farm.update!(dt, time);
+      rice.update(dt, time);
       // on the back for his own race
-      if (race.racing && race.mount && race.record.step === 0) { if (grandpa.riding !== race.mount) grandpa.board(race.mount); } else if (!opening.on && !s.along && grandpa.here) grandpa.away();
+      if (race.racing && race.mount && race.record.step === 0) { if (grandpa.riding !== race.mount) grandpa.board(race.mount); } else if (!opening.on && !rice.on && !s.along && grandpa.here) grandpa.away();
       race.garage.crew.get('thet')!.here = s.stage !== 'jetty' && s.stage !== 'drive' && !s.along && !grandpa.here && !opening.on;
       grandpa.update(dt);
       if (walking) {
         walking.t += dt;
-        walking.x += dt * 0.95;
+        walking.x += walking.dx * dt * 0.95;
+        walking.z += walking.dz * dt * 0.95;
         const y = world.surface(walking.x, walking.z);
         lady.root.position.set(walking.x, y, walking.z);
-        lady.root.rotation.y = -Math.PI / 2;
+        lady.root.rotation.y = Math.atan2(-walking.dx, -walking.dz);
         lady.update(dt, dt * 0.95, 0.95, false);
         shade.position.set(walking.x + 0.1, y + 1.02, walking.z - 0.12);
         if (walking.t > 45) { walking = null; lady.root.visible = false; shade.removeFromParent(); }
       }
     },
-    debug: { s, race, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
+    debug: { s, race, farm, rice, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
   };
 }

@@ -3,7 +3,6 @@ import { audio } from '../audio';
 import { voices } from '../audio/voices';
 import { Ride } from '../drive/ride';
 import type { MoodHost } from '../mood/types';
-import { called, type Part } from '../race/story';
 import { findOn, layCourse, placeOn, type Course } from '../race/courses';
 import { FRIENDS, type FriendId } from '../race/friends';
 import { createGuide } from '../race/guide';
@@ -13,7 +12,7 @@ import { override } from '../sky/state';
 import { SPOT } from '../trip/layout';
 import { Ferry } from '../trip/vehicles';
 import type { Grandpa } from './grandpa';
-import { SIGHTS, SPOKEN } from './words';
+import { nameOf, SIGHTS, SPOKEN, type Part } from './words';
 
 // The first minutes: Grandpa comes off the morning boat and walks straight
 // past the two who came to meet him, then has himself pedalled through town.
@@ -37,13 +36,13 @@ export function createCaptions() {
   let left = 0;
   let onDone: (() => void) | null = null;
   const show = ([id, a, b]: Part) => {
-    who.textContent = called(id).split(' · ')[0];
-    who.style.color = id === 'you' || !id ? '' : `color-mix(in srgb, ${FRIENDS[id].color} 40%, white)`;
+    who.textContent = nameOf(id).split(' · ')[0];
+    who.style.color = id === 'you' || id === 'bahla' || !id ? '' : `color-mix(in srgb, ${FRIENDS[id].color} 40%, white)`;
     my.textContent = a;
     en.textContent = b;
     box.classList.add('on');
     on = true;
-    voices.say(called(id), `“${a}”`, 0.6);
+    voices.say(nameOf(id), `“${a}”`, 0.6);
     left = 1.6 + a.length * 0.055;
   };
   return {

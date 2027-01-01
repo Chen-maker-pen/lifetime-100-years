@@ -36,7 +36,7 @@ const G = await load(`
 
 const people = Object.fromEntries([...Object.values(G.RESIDENTS).flat(), ...G.VILLAGERS, ...G.TOWNSPEOPLE].map((r) => [r.id, castOf(r.name[0]).sex]));
 /** The two races, on the road and at the village festival, are written the same way. */
-const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS], ['dreams/', G.FRIENDS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex }]));
+const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS], ['dreams/', G.FRIENDS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex, ...(dir === 'dreams/' && { bahla: castOf('ဦးဘလှ').sex }) }]));
 const BOTH = ['m', 'f'];
 /** What a gap in a line can hold, where that is a short list of words. */
 const crops = Object.values(G.CROPS).map((c) => c.name[0]);
@@ -150,7 +150,7 @@ for (const file of ts.sys.readDirectory(path.join(root, 'src'), ['.ts'])) {
       if (ts.isArrayLiteralExpression(n)) {
         const at = n.elements.findIndex((e) => ts.isStringLiteral(e) && friends[e.text]);
         const my = n.elements[at + 1];
-        const road = inside(n, (q) => (/^(grid|cues|BICKER|SPOKEN|SIGHTS)$/.test(q.name?.getText?.() ?? '') ? true : undefined));
+        const road = inside(n, (q) => (/^(grid|cues|BICKER|SPOKEN|SIGHTS|FIELD)$/.test(q.name?.getText?.() ?? '') ? true : undefined));
         if (at >= 0 && isText(my) && (road || my.getText().includes('“'))) line(my, [friends[n.elements[at].text]], { wrap: road });
       }
       const shouter = pair(n) && inside(n, (q) => (ts.isPropertyAssignment(q) && friends[q.name.getText()]) || undefined);

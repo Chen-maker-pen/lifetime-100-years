@@ -48,7 +48,7 @@ export const ready = (c: Teller): TalkChoice[] => [
   { my: 'ခဏနေဦး', en: 'Not just yet', pick: () => null },
 ];
 
-export interface Rival { id: FriendId; skill: number; }
+export interface Rival { id: FriendId; skill: number; fond?: boolean }
 export interface Chapter {
   course: CourseId;
   title: T2;
