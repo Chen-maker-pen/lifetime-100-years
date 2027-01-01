@@ -1,6 +1,7 @@
 import type { T2 } from '../living/missions';
 import { TEAMS, type TeamId } from './arena';
 import type { GunKind } from './gear';
+import { LEVELS } from './levels';
 import '../race/race.css';
 import './paint.css';
 
@@ -16,12 +17,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
 export interface Row { name: T2; team: TeamId; got: number; out: boolean; you: boolean }
 export const MY = (n: number) => String(n).replace(/\d/g, (d) => '၀၁၂၃၄၅၆၇၈၉'[Number(d)]);
 
-export function createPaintHud(on: { quit(): void; next(): void; faster(): void }) {
+export function createPaintHud(on: { quit(): void; next(): void; faster(): void; chart(): void }) {
   const box = el('div', 'paint-hud');
   box.hidden = true;
   const top = el('div', 'score');
   const side = (t: TeamId) => { const d = el('div', `team ${t}`), n = el('b'), pips = el('span', 'pips'); d.style.setProperty('--team', TEAMS[t].color); d.append(n, el('small', '', TEAMS[t].name[0]), pips); return { d, n, pips }; };
-  const blue = side('blue'), gold = side('gold'), clock = el('div', 'time');
+  const blue = side('blue'), gold = side('gold'), clock = el('div', 'time'), count = el('b'), step = el('small');
+  clock.append(count, step);
   top.append(blue.d, clock, gold.d);
   const feed = el('ol', 'feed');
   const gun = el('div', 'gun'), rounds = el('b'), kind = el('span'), help = el('small');
@@ -44,7 +46,7 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void 
     return b;
   };
   const watch = [press('Space', 'နောက်တစ်ယောက်', 'Next player', on.next), press('Enter', 'မြန်မြန်ကြည့်', 'Speed up', on.faster)];
-  acts.append(...watch, press('Esc', 'ပွဲကထွက်', 'Leave the match', on.quit));
+  acts.append(...watch, press('M', 'မြေပုံ', 'Map', on.chart), press('Esc', 'ပွဲကထွက်', 'Leave the match', on.quit));
   box.append(top, feed, gun, cross, scope, edge, mess, acts);
   const shout = el('div', 'race-shout'), face = el('i'), who = el('b'), my = el('p'), en = el('small'), words = el('div');
   words.append(who, my, en);
@@ -64,20 +66,22 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void 
 
   return {
     playing(v: boolean) { document.body.classList.toggle('painting', v); box.hidden = !v; if (!v) { note.hidden = shout.hidden = mess.hidden = edge.hidden = scope.hidden = true; feed.replaceChildren(); pips = ''; } },
-    show(o: { left: Record<TeamId, number>; size: number; time: number; extra: boolean; watching: boolean }) {
-      const key = `${o.left.blue}/${o.left.gold}/${o.size}`;
+    show(o: { left: Record<TeamId, number>; size: Record<TeamId, number>; level: number; time: number; extra: boolean; watching: boolean }) {
+      const key = `${o.left.blue}/${o.left.gold}/${o.level}/${o.size.blue}/${o.size.gold}`;
+      text(step, `အဆင့် ${MY(o.level)} · Level ${o.level}`);
       if (key !== pips) {
         pips = key;
-        for (const [t, s] of [['blue', blue], ['gold', gold]] as const) { text(s.n, String(o.left[t])); s.pips.replaceChildren(...Array.from({ length: o.size }, (_, i) => el('i', i < o.left[t] ? '' : 'out'))); again(s.n); }
+        for (const [t, s] of [['blue', blue], ['gold', gold]] as const) { text(s.n, String(o.left[t])); s.pips.replaceChildren(...Array.from({ length: o.size[t] }, (_, i) => el('i', i < o.left[t] ? '' : 'out'))); again(s.n); }
       }
       const t = Math.max(0, Math.ceil(o.time));
-      text(clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
+      text(count, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
       clock.classList.toggle('late', o.time < 30 || o.extra);
       for (const b of watch) b.hidden = !o.watching;
       gun.hidden = o.watching;
       cross.hidden = o.watching || !scope.hidden;
     },
-    gun(o: { kind: GunKind; rounds: number; load: number; loading: boolean; other: boolean; spread: number }) {
+    gun(o: { kind: GunKind; rounds: number; load: number; loading: boolean; other: boolean; spread: number; marked: boolean }) {
+      cross.classList.toggle('marked', o.marked);
       text(kind, o.kind === 'sniper' ? 'စနိုက်ပါ · Sniper' : 'မှင်သေနတ် · Marker');
       text(rounds, o.loading ? '…' : `${o.rounds}/${o.load}`);
       gun.classList.toggle('low', !o.loading && o.rounds <= o.load * 0.2);
@@ -135,6 +139,25 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void 
     get paged() { return !page.hidden; },
     pick(i: number) { picks[i]?.(); },
     close() { page.hidden = true; picks = []; },
+    /** All ten, to choose from. */
+    levels(o: { at: number; beaten: number[]; go(n: number): void }) {
+      const shut = () => { page.hidden = true; picks = []; };
+      picks = LEVELS.map((l) => () => { shut(); o.go(l.n); });
+      const grid = el('div', 'levels');
+      for (const l of LEVELS) {
+        const b = el('button', `${o.beaten.includes(l.n) ? 'won' : ''} ${l.n === o.at ? 'next' : ''}`);
+        b.type = 'button';
+        b.style.setProperty('--heat', `hsl(${140 - (l.n - 1) * 15} 60% 52%)`);
+        b.append(el('b', '', MY(l.n)), el('span', '', l.name[0]), el('small', '', l.name[1]), el('em', '', `${MY(l.blue)} ယောက် – ${MY(l.gold)} ယောက်`), el('small', '', `${l.prize.toLocaleString('en-US')} Ks`));
+        b.addEventListener('click', () => picks[l.n - 1]?.());
+        grid.append(b);
+      }
+      const row = el('div', 'acts');
+      row.append(press('Esc', 'ခဏနေဦး', 'Not just yet', shut));
+      page.className = 'race-page paint-page';
+      page.replaceChildren(el('h2', '', 'အဆင့် ရွေးပါ'), el('h3', '', 'Choose a level'), el('p', '', 'နံပါတ်ကြီးလေ တစ်ဖက်က လူများပြီး ပိုတော်လေ။ ✓ က အောင်ပြီးသား။'), el('p', 'en', 'The higher the number, the more of them there are and the better they shoot. ✓ is already won.'), grid, row);
+      page.hidden = false;
+    },
     page(o: { won: boolean; title: T2; sub: T2; rows: Row[]; facts: string[]; buttons: [T2, () => void][] }) {
       picks = o.buttons.map(([, go]) => () => { page.hidden = true; picks = []; go(); });
       const teams = el('div', 'teams');

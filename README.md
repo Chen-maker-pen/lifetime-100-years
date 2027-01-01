@@ -66,8 +66,14 @@ reach the public demo in a later release.
   you: a blacksmith, a healer, a carpenter and fighters. `Z` tells them to follow
   you or guard the pagoda.
 - **Play a paint match in the Paint Match mood.** Talk to U Sein Win at the awning
-  east of the market and choose three, four or five a side. The match fills four
-  streets of the business quarter, roped off with bunting. One splash of paint
+  east of the market and choose a level from 1 to 10. Level 1 is four against two
+  who shoot slowly and wide; level 10 is three against seven who do not. Winning
+  one offers the next, and every level can be picked at any time. A shot goes to
+  whoever is nearly in the sights (they turn red), widely at level 1 and hardly
+  at all at level 10. The map in the corner shows your team, the others that have
+  been seen (all of them up to level 3), cover in green, the stairs to the roofs
+  and, when you have been seen, the nearest place to hide; `M` makes it bigger.
+  The match fills four streets of the business quarter, roped off with bunting. One splash of paint
   and you are out; the side with people left standing wins, or the side with more
   of them after five minutes. Aim through your own eyes with the mouse, left
   click to shoot, right click for the sights, C to crouch, R to reload, V for the
@@ -187,7 +193,9 @@ How the parts fit together:
   `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
-  roofs, which are there in every mood.
+  roofs, which are there in every mood. Its levels are in `levels.ts` and its map
+  in `map.ts`. While a match is on, `lite` leaves far-off things out of the
+  picture (`src/city/detail.ts`) to keep it smooth.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
 - `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,

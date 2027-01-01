@@ -36,6 +36,9 @@ const COVER: [Kind, number, number, boolean?][] = [
   // the lanes behind the buildings
   ['bags', 209, 26.6], ['crate', 211.2, 15], ['drums', 200.6, 27.8], ['tyres', 226.6, 29.2], ['crate', 232, 24, true], ['bags', 233.2, 38, true], ['drums', 231.8, 14],
   ['crate', 247.4, 29.4], ['bags', 268, 27], ['tyres', 271.5, 30.2], ['drums', 297.4, 16], ['crate', 298.6, 29], ['bags', 299.5, 38, true], ['tyres', 187.2, 38.4], ['crate', 186.6, 45], ['bags', 188.5, 32.6],
+  // and more of them, so that there is always something within a few steps
+  ['crate', 180, 16, true], ['bags', 180, 46, true], ['drums', 189, 4], ['crate', 204, 54], ['drums', 219.5, 4], ['tyres', 219, 54], ['bags', 232.5, 54], ['drums', 244, 4], ['bags', 260, 4], ['tyres', 245, 54], ['drums', 261, 54], ['bags', 279, 4], ['crate', 280, 54],
+  ['bags', 306, 12, true], ['crate', 306, 44, true], ['tyres', 238, 27], ['bags', 238, 48.5, true], ['crate', 238, 7.5], ['tyres', 297, 4], ['bags', 298, 54], ['bags', 219, 27.5], ['drums', 257, 28], ['crate', 278, 28], ['tyres', 287, 28],
 ];
 const SIZE: Record<Kind, [number, number, number]> = { drums: [1.7, 1.15, 0.8], tyres: [1.5, 1.2, 0.95], crate: [1.4, 1.35, 1.3], bags: [2.4, 1.05, 0.75] };
 
@@ -268,8 +271,10 @@ export function createArena(host: MoodHost) {
     climbs, cast, sees, way, ring, roofSpots, cover, clear,
     get spots() { return spots; },
     inside: (x: number, z: number, pad = 0) => x > ZONE.x0 + pad && x < ZONE.x1 - pad && z > ZONE.z0 + pad && z < ZONE.z1 - pad,
-    /** Ropes and cover go up, and the ways are looked at afresh. */
-    open() { root.visible = true; known.fill(-1); findSpots(); },
+    /** Ropes and cover go up, and the ways are looked at afresh: all of them now, or the first runs across the ground would each make a hitch. */
+    open() { root.visible = true; known.fill(-1); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) free(i, j); findSpots(); },
+    /** Every square that can be walked on. */
+    squares(each: (x: number, z: number, size: number) => void) { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (free(i, j)) each(cx(i), cz(j), CELL); },
     close() { root.visible = false; },
     /** The edge glows as the player comes near it. */
     update(dt: number, time: number, x: number, z: number) { if (root.visible) rope.update(dt, time, Math.min(x - ZONE.x0, ZONE.x1 - x, z - ZONE.z0, ZONE.z1 - z)); },
@@ -287,15 +292,25 @@ function dressCover(root: THREE.Group, cover: (Block & { kind: Kind })[], world:
     for (let i = 0; i < 5; i++) { c.fillStyle = `rgba(60,36,16,${0.12 + (i % 2) * 0.12})`; c.fillRect(0, i * 26, 128, 24); c.fillStyle = '#3a2614'; c.fillRect(0, i * 26 + 24, 128, 2); }
     c.fillStyle = '#7d5a34'; c.fillRect(0, 0, 14, 128); c.fillRect(114, 0, 14, 128);
   }, false) });
-  const can = new THREE.CylinderGeometry(0.38, 0.38, 1.12, 16), tyre = new THREE.TorusGeometry(0.34, 0.13, 8, 18).rotateX(Math.PI / 2), bag = new THREE.SphereGeometry(0.5, 10, 7).scale(0.72, 0.24, 0.42);
-  const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; root.add(o); };
+  const can = new THREE.CylinderGeometry(0.38, 0.38, 1.12, 16), tyre = new THREE.TorusGeometry(0.34, 0.13, 6, 14).rotateX(Math.PI / 2), bag = new THREE.SphereGeometry(0.5, 9, 5).scale(0.72, 0.24, 0.42);
+  // everything of one kind is drawn in one go
+  const lots = new Map<string, { g: THREE.BufferGeometry; m: THREE.Material; at: THREE.Matrix4[] }>();
+  const turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0, w = 1, d = 1) => {
+    const key = g.uuid + m.uuid;
+    let l = lots.get(key);
+    if (!l) lots.set(key, l = { g, m, at: [] });
+    l.at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, ry), new THREE.Vector3(w, 1, d)));
+  };
+  const chest = new THREE.BoxGeometry(1, SIZE.crate[1], 1);
   cover.forEach((b, n) => {
     const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, y = world.surface(x, z, GROUND), w = b.x1 - b.x0, d = b.z1 - b.z0, long = w > d;
     if (b.kind === 'drums') for (const k of [-0.42, 0.42]) add(can, drum[(n + (k > 0 ? 1 : 0)) % 3], x + (long ? k : 0), y + 0.56, z + (long ? 0 : k));
     else if (b.kind === 'tyres') for (const k of [-0.4, 0.4]) for (let i = 0; i < 5; i++) add(tyre, rubber, x + (long ? k : 0) + Math.sin(i * 3 + n) * 0.03, y + 0.12 + i * 0.235, z + (long ? 0 : k));
-    else if (b.kind === 'crate') add(new THREE.BoxGeometry(w, SIZE.crate[1], d), wood, x, y + SIZE.crate[1] / 2, z);
+    else if (b.kind === 'crate') add(chest, wood, x, y + SIZE.crate[1] / 2, z, 0, w, d);
     else for (let row = 0; row < 5; row++) for (let i = 0; i < 4 - row % 2; i++) { const k = (i - (3 - row % 2) / 2) * 0.62; add(bag, sack, x + (long ? k : 0), y + 0.12 + row * 0.205, z + (long ? 0 : k), long ? 0 : Math.PI / 2); }
   });
+  for (const { g, m, at } of lots.values()) { const o = new THREE.InstancedMesh(g, m, at.length); at.forEach((q, i) => o.setMatrixAt(i, q)); o.castShadow = o.receiveShadow = true; root.add(o); }
 }
 
 /** Posts, bunting and a curtain of light round the edge. */

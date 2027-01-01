@@ -28,6 +28,13 @@ export class DetailCuller {
   /** Above 1 on a slow computer: more of the small things in the distance are left out. */
   strict = 1;
 
+  /**
+   * Something fast is going on in the streets here. Houses hide nearly all of what is beyond the
+   * next few streets, so it is left out, save for what is tall; from a roof more of it is kept.
+   */
+  lite = false;
+  private was = false;
+
   constructor(private root: THREE.Object3D) {}
 
   private scan() {
@@ -66,21 +73,25 @@ export class DetailCuller {
   /** Call every frame; it looks round a few times a second. */
   update(dt: number, eye: THREE.Vector3) {
     this.wait -= dt;
+    const begins = this.lite && !this.was;
+    if (this.lite !== this.was) { this.was = this.lite; this.wait = 0; }
     if (this.wait > 0 && eye.distanceToSquared(this.last) < 100) return;
     this.last.copy(eye);
     this.wait = 0.4;
     if (--this.rescan < 0) { this.rescan = 12; this.scan(); } // models load late, and cars and people come and go
     const c = new THREE.Vector3();
     let cut = false;
+    const strict = this.lite ? Math.max(2.6, this.strict) : this.strict, up = eye.y > 7;
+    const edge = this.lite ? (up ? 330 : 150) : Infinity, tall = up ? 9 : 30, person = this.lite ? 7 : PERSON;
     for (const e of this.list) {
       const d = c.copy(e.centre).applyMatrix4(e.mesh.matrixWorld).distanceTo(eye) - e.spread;
       // its own layer, so it never fights with code that sets `visible`
-      if (d > 30 && e.size < d * LEAST * this.strict || d - e.size > e.reach || e.from > 0 && d - e.size < e.from) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
+      if (d > 30 && e.size < d * LEAST * strict || d > edge && e.size < tall || d - e.size > e.reach || e.from > 0 && d - e.size < e.from) e.mesh.layers.disable(0); else e.mesh.layers.enable(0);
       if (e.mesh.layers.isEnabled(0) && d < REACH_BEHIND && e.size > d * LEAST_BEHIND) e.mesh.layers.enable(BEHIND); else e.mesh.layers.disable(BEHIND);
       if (e.full) {
-        const far = d > PERSON;
+        const far = d > person;
         // cut one new shape at a time, so that a crowd coming into view does not make a hitch
-        if (far && !thinned(e.full)) { if (cut) continue; cut = true; }
+        if (far && !thinned(e.full)) { if (cut && !begins) continue; cut = true; } // all of them behind the fade, before something fast
         e.mesh.geometry = far ? thin(e.full, 1 / 75) : e.full;
       }
     }

@@ -118,12 +118,13 @@ export function createMess(scene: THREE.Object3D, radius = 0.055, clean = false)
     o.frustumCulled = false;
     o.receiveShadow = true;
     o.renderOrder = 1;
+    o.setColorAt(0, new THREE.Color()); // with colours from the start, or the first splash would have to wait for a new shader
     root.add(o);
     return { o, next: 0 };
   });
   const shiny = new THREE.MeshStandardMaterial({ roughness: 0.2 });
   if (clean) bare(shiny);
-  const cloud = (n: number, r: number) => { const o = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 6), shiny, n); o.frustumCulled = false; o.count = 0; root.add(o); return o; };
+  const cloud = (n: number, r: number) => { const o = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 6), shiny, n); o.frustumCulled = false; o.setColorAt(0, new THREE.Color()); o.count = 0; root.add(o); return o; };
   const flying = cloud(BALLS, radius), drops = cloud(DROPS, 0.03);
   const list: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; c: THREE.Color; s: number }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion();
