@@ -90,6 +90,8 @@ export interface Shooter {
   readonly fov: number | null;
   /** Metres the eyes sink, crouching. */
   readonly low: number;
+  /** How fast the sights turn with the mouse, 1 as usual; less while they are on someone. */
+  readonly steady?: number;
   trigger(down: boolean): void;
   sights(down: boolean): void;
   /** One notch of the wheel; 1 is away. */
@@ -131,6 +133,8 @@ export interface MoodRun {
   readonly pose?: Avatar['work'] | null;
   /** Walking speed, 1 as usual. */
   readonly pace?: number;
+  /** Something quick is going on in one small place: what is far off is left out of the picture, to keep it smooth. */
+  readonly lite?: boolean;
   /** Set while the player is taking aim at things. */
   readonly shooter?: Shooter | null;
   /** Radians the camera rolls. */

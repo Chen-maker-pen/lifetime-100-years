@@ -8,12 +8,11 @@ export interface PaintState {
   got: number; best: number;
   /** Matches lost to nobody's paint: still standing at the end. */
   stood: number;
-  /** Players a side, last time. */
-  size: number;
+  /** The level last played, 1 to 10, and those won so far. */
+  level: number; beaten: number[];
   /** Friends asked to be on the player's side. */
   side: MateId[];
 }
-export const fresh = (): PaintState => ({ matches: 0, wins: 0, got: 0, best: 0, stood: 0, size: 4, side: [] });
-/** What the winners share, and what each splash is worth. */
-export const PURSE: Record<number, number> = { 3: 2500, 4: 3500, 5: 5000 };
+export const fresh = (): PaintState => ({ matches: 0, wins: 0, got: 0, best: 0, stood: 0, level: 1, beaten: [], side: [] });
+/** What each splash is worth. The prize for winning is in levels.ts. */
 export const EACH = 500;

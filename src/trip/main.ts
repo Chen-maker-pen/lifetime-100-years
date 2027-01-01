@@ -238,7 +238,7 @@ window.addEventListener('mouseup', (e) => { if (e.button === 0) chapter.shooter?
 function turnHead(dx: number, dy: number) {
   // the odd wild jump some browsers report is not a turn of the head
   if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
-  const k = 0.0021 * Math.tan(camera.fov * Math.PI / 360) / Math.tan(37 * Math.PI / 180);
+  const k = 0.0021 * (chapter.shooter?.steady ?? 1) * Math.tan(camera.fov * Math.PI / 360) / Math.tan(37 * Math.PI / 180);
   yaw -= dx * k;
   pitch = THREE.MathUtils.clamp(pitch - dy * k, -1.45, 1.35);
 }
@@ -606,6 +606,7 @@ function updateCamera(dt: number) {
 }
 
 const detail = new DetailCuller(scene);
+let shadowTurn = false;
 let stats = params.has('stats');
 const turbo = dev && params.has('turbo') ? Number(params.get('turbo')) || 6 : 1;
 const statsEl = document.querySelector<HTMLElement>('#stats')!;
@@ -685,22 +686,28 @@ function frame(now: number) {
   if (chapter.sway) camera.rotateZ(chapter.sway);
   chapter.view(camera);
   if (shotCam) { camera.position.set(shotCam[0], shotCam[1], shotCam[2]); camera.lookAt(shotCam[3], shotCam[4], shotCam[5]); }
+  const lite = chapter.lite;
+  detail.lite = lite;
+  // the sharp shadows every other frame, which nobody notices
+  lighting.sun.shadow.autoUpdate = !lite;
+  if (lite && (shadowTurn = !shadowTurn)) lighting.sun.shadow.needsUpdate = true;
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
   guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
-  world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
+  if (!lite) world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
   renderer.render(scene, camera);
   // dynamic resolution keeps Safari near 60 fps. A hitch, such as something loading, counts as one slow frame, no more.
   frameAvg += (Math.min(raw, 60) - frameAvg) * 0.05;
   resTimer += dt;
-  if (resTimer > 2 && elapsed > 6) {
+  const least = lite ? 0.6 : 0.75;
+  if (resTimer > (lite ? 1 : 2) && elapsed > 6) {
     resTimer = 0;
     calm = frameAvg < 17.6 ? calm + 1 : 0;
     let next = pixelRatio;
     if (frameAvg > 21) {
-      if (pixelRatio > 0.75) next = Math.max(0.75, pixelRatio - 0.25);
+      if (pixelRatio > least) next = Math.max(least, pixelRatio - 0.25);
       // still slow a moment later: fewer of the small things in the distance as well
       if (pixelRatio <= 1) detail.strict = 1.7;
       // what turned out too much is not tried again for a good while

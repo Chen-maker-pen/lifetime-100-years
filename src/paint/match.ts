@@ -7,13 +7,14 @@ import { Avatar } from '../thazin/avatar';
 import type { P2 } from '../trip/layout';
 import { BASES, CORNERS, GROUND, JOINED, meets, TEAMS, ZONE, type Arena, type Hit, type Spot, type TeamId } from './arena';
 import { hold, HELD, makeGun, MUZZLE, soak, type GunKind, type Mess } from './gear';
+import { LEVELS, type Level } from './levels';
 import { MATES, type MateId } from './people';
 
 // The match itself: who is still in, every ball in the air, and what the
 // friends do about it. One touch of paint and you are out.
 
 export const GUNS: Record<GunKind, { speed: number; drop: number; wait: number; load: number; reload: number; spread: number }> = {
-  marker: { speed: 72, drop: 6, wait: 0.15, load: 30, reload: 1.5, spread: 0.011 },
+  marker: { speed: 92, drop: 4, wait: 0.15, load: 30, reload: 1.5, spread: 0.011 },
   sniper: { speed: 200, drop: 2.5, wait: 1.45, load: 5, reload: 2.6, spread: 0.0012 },
 };
 /** Splashes a car stands before nobody inside can see out. */
@@ -79,6 +80,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   const soaked = new Map<Ride, { n: number; marks: THREE.Object3D[] }>();
   /** What each team has seen of the other lately. */
   let known: Record<TeamId, Map<Player, Seen>> = { blue: new Map(), gold: new Map() };
+  let level: Level = LEVELS[0];
   let time = 0, live = false, seeker: Bot | null = null, seekAt = 0;
   /** Nobody else goes for a sniper gun already in someone's hands. */
   let sniper: { at: P3; on: Climb | null; by: Player | null; found: boolean } = { at: { x: 0, y: 0, z: 0 }, on: null, by: null, found: false };
@@ -108,7 +110,9 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
 
   /** Whether this step of a ball's way meets someone standing or sitting there: a cylinder, and closer in at the head. */
   function meetsBody(c: Player, b: Ball, dx: number, dy: number, dz: number): number | null {
-    const y0 = c.y + (c.ride ? 0.3 : 0), y1 = c.y + (c.ride ? 1.62 : 1.72 - c.low * 0.52), r = 0.3;
+    // the player's own paint is not so particular
+    const r = b.by === you ? level.body : 0.3, more = b.by === you ? (r - 0.3) * 0.5 : 0;
+    const y0 = c.y + (c.ride ? 0.3 : 0) - more, y1 = c.y + (c.ride ? 1.62 : 1.72 - c.low * 0.52) + more;
     const ox = b.x - c.x, oz = b.z - c.z, A = dx * dx + dz * dz, B = ox * dx + oz * dz, C = ox * ox + oz * oz - r * r;
     if (A < 1e-9) return null;
     const D = B * B - A * C;
@@ -236,7 +240,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   // ----- What the friends see and hear
   function hear(c: Player, foe: Player) { if (!foe.out) known[c.team].set(foe, { x: foe.x + rnd(-3, 3), y: foe.y, z: foe.z + rnd(-3, 3), t: time }); }
   function look(c: Bot) {
-    const from = eyes(c), reach = c.gun === 'sniper' ? 130 : 52;
+    const from = eyes(c), reach = c.gun === 'sniper' ? 130 : c.team === 'gold' ? level.sight : 52;
     let best: Player | null = null, score = Infinity;
     for (const f of alive(other(c.team))) {
       const d = far(c, f);
@@ -397,7 +401,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       const climbing = c.y > GROUND + 0.45 && (!c.on || (c.way.length > 0 && c.goal?.on !== c.on));
       // a rusher keeps coming; the rest stop where they are to shoot
       const pushing = MATES[c.id].habit === 'rush' && c.foe && far(c, c.foe) > 11;
-      if (c.way.length && (!engaged || pushing || climbing || c.want)) walk(c, dt, engaged ? 2.4 : c.speed);
+      if (c.way.length && (!engaged || pushing || climbing || c.want)) walk(c, dt, (engaged ? 2.4 : c.speed) * (c.team === 'gold' ? level.run : 1));
       else if (engaged) dodge(c, dt);
       else {
         c.stay -= dt;
@@ -466,18 +470,20 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     c.yaw += angle(yaw - c.yaw) * quick;
     c.pitch += (pitch - c.pitch) * quick;
     if (!c.ride) c.h = c.yaw;
-    const react = (c.gun === 'sniper' ? 1.5 : 0.65) + (1 - eye) * 0.7 + d * 0.014;
+    // early on the friends hang back a little, and leave some for the player
+    const gold = c.team === 'gold';
+    const react = (gold ? level.slow : level.n < 4 ? 0.9 : 0) + (c.gun === 'sniper' ? 1.5 : 0.65) + (1 - eye) * 0.7 + d * 0.014;
     if (c.watch < react || c.wait > 0 || !live || Math.abs(angle(yaw - c.yaw)) > 0.09 || c.low > 0.5) return;
     if (c.burst <= 0) c.burst = c.gun === 'sniper' ? 1 : Math.floor(rnd(2, 6));
     if (!arena.sees(from, at)) { if (!arena.sees(from, eyes(f))) return; }
     // unsteady at first and on the move, steadier the longer they look
     const settle = Math.max(0.6, 2.4 - (c.watch - react) * 0.36);
-    const spread = (c.gun === 'sniper' ? 0.009 : 0.039 + (1 - eye) * 0.03) * settle * (speed > 1 || c.ride ? 1.6 : 1) * (Math.hypot(f.vx, f.vz) > 3 ? 1.35 : 1);
+    const spread = (c.gun === 'sniper' ? 0.009 : 0.039 + (1 - eye) * 0.03) * settle * (gold ? level.wild : 1) * (speed > 1 || c.ride ? 1.6 : 1) * (Math.hypot(f.vx, f.vz) > 3 ? 1.35 : 1);
     const cp = Math.cos(c.pitch);
     fire(c, from, -Math.sin(c.yaw) * cp, Math.sin(c.pitch), -Math.cos(c.yaw) * cp, c.gun, spread);
     c.ammo--;
     c.burst--;
-    c.wait = c.ammo <= 0 ? g.reload : c.burst > 0 ? rnd(0.17, 0.27) : c.gun === 'sniper' ? rnd(2.2, 3.4) : rnd(0.5, 1.3);
+    c.wait = c.ammo <= 0 ? g.reload : c.burst > 0 ? rnd(0.17, 0.27) : (c.gun === 'sniper' ? rnd(2.2, 3.4) : rnd(0.5, 1.3)) * (gold ? level.rest : 1);
     if (c.ammo <= 0) c.ammo = g.load;
   }
   const gunAt = (c: Bot): P3 => { const f = 0.42 - MUZZLE[c.gun]; return { x: c.x - Math.sin(c.yaw) * f + Math.cos(c.yaw) * 0.09, y: c.y + (c.ride ? 1.12 : 1.33 - c.low * 0.42) + Math.sin(c.pitch) * f, z: c.z - Math.cos(c.yaw) * f - Math.sin(c.yaw) * 0.09 }; };
@@ -525,12 +531,53 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     get time() { return time; },
     get sniper() { return sniper; },
     alive, taken, fire, takeSniper, eyes, soaked,
-    /** What the player's team knows of the others just now. */
-    seen: () => [...known[you.team]].filter(([f, s]) => !f.out && time - s.t < 2.5).map(([, s]) => s),
+    get level() { return level; },
+    /**
+     * The one of the others that is nearly in the sights and in plain view: the way to shoot
+     * to hit them, allowing for how they run and how the ball drops.
+     */
+    target(from: P3, dir: P3, kind: GunKind): { who: Player; dx: number; dy: number; dz: number } | null {
+      let best: ReturnType<Match['target']> = null, off = Math.cos(level.pull * Math.PI / 180);
+      const g = GUNS[kind];
+      for (const f of alive('gold')) {
+        if (f.ride?.kind === 'car') continue;
+        const at = chest(f), d = far(from, at), t = d / g.speed;
+        if (d > (kind === 'sniper' ? 150 : 60)) continue;
+        const x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
+        // nearer than a few metres a whole body is wider than the cone
+        const k = (x * dir.x + y * dir.y + z * dir.z) / (d || 1), wide = Math.min(1, d / 6);
+        if (1 - (1 - k) * wide < off) continue;
+        if (!arena.sees(from, at) && !arena.sees(from, eyes(f))) continue;
+        off = k;
+        best = { who: f, dx: x + f.vx * t, dy: y + 0.5 * g.drop * t * t, dz: z + f.vz * t };
+      }
+      return best;
+    },
+    /** Those of the other side the player's team knows of. */
+    foes() {
+      const out: { x: number; y: number; z: number; age: number; now: boolean }[] = [];
+      for (const f of alive('gold')) {
+        const s = known.blue.get(f), age = s ? (time - s.t) / level.shown : Infinity;
+        if (level.shown === Infinity) out.push({ x: f.x, y: f.y, z: f.z, age: 0, now: !!s && time - s.t < 2.5 });
+        // while somebody is looking at them the dot is where they are
+        else if (s && age < 1) { const at = time - s.t < 0.5 ? f : s; out.push({ x: at.x, y: at.y, z: at.z, age, now: time - s.t < 2.5 }); }
+      }
+      return out;
+    },
+    /** The nearest place to hide from everyone of the other side that is known of. */
+    hide(): Spot | null {
+      const from = [...known.blue].filter(([f, s]) => !f.out && time - s.t < 8).map(([, s]) => ({ x: s.x, y: s.y + 1.5, z: s.z }));
+      if (!from.length || you.out || you.y > GROUND + 1.5) return null;
+      const near = arena.spots.map((s) => ({ s, d: dist(s, you) })).filter((q) => q.d < 22).sort((a, b) => a.d - b.d).slice(0, 24);
+      return near.find(({ s }) => from.every((f) => !arena.sees(f, { x: s.x, y: s.y + 0.75, z: s.z })))?.s ?? null;
+    },
+    /** What the player sees for themselves counts as known to the team. */
+    spot(f: Player) { known.blue.set(f, { x: f.x, y: f.y, z: f.z, t: time }); },
     put(who: Player, how: 'edge') { putOut(who, null, how); },
     /** Everyone to their places. */
-    set(teams: Record<TeamId, MateId[]>, own: Ride[]) {
+    set(teams: Record<TeamId, MateId[]>, own: Ride[], next: Level) {
       this.clear();
+      level = next;
       rides = own;
       time = 0;
       seekAt = rnd(50, 80);

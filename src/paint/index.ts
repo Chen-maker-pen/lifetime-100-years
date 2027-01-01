@@ -14,8 +14,10 @@ import { CAMP, createCamp, FRONT } from './camp';
 import { createMess, HELD, hold, makeGun, MUZZLE, type GunKind } from './gear';
 import { createPaintHud, MY, type Row } from './hud';
 import { CAR_STANDS, createMatch, EXTRA, GUNS, LENGTH, type Player } from './match';
+import { LEVELS, levelOf, type Level } from './levels';
+import { createPaintMap } from './map';
 import { CRIES, MATE_IDS, MATES, nameOf, type MateId } from './people';
-import { EACH, fresh, PURSE, type PaintState } from './state';
+import { EACH, fresh, type PaintState } from './state';
 
 // "One hit, you’re out" (မှင်ရည်သေနတ်): a friendly match with paint guns in the
 // business quarter. The ground is in arena.ts, the players in match.ts, the
@@ -31,12 +33,24 @@ export function beginPaint(game: Game) {
 const HINT = 15, TOLD = 42;
 /** Seconds allowed outside the ropes. */
 const STRAY = 7;
+/** A small orange arrow pointing down, the same size however far off. */
+let arrow: THREE.SpriteMaterial | null = null;
+const MARK = () => (arrow ??= (() => {
+  const el = document.createElement('canvas');
+  el.width = el.height = 64;
+  const c = el.getContext('2d')!;
+  c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = '#1a0d04'; c.fillStyle = TEAMS.gold.color;
+  c.beginPath(); c.moveTo(10, 14); c.lineTo(54, 14); c.lineTo(32, 54); c.closePath(); c.stroke(); c.fill();
+  const t = new THREE.CanvasTexture(el);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false });
+})());
 const SEIN = FRIENDS.sein.name.join(' · ');
 const YOU: T2 = ['ကိုယ်တိုင်', 'You'];
 
 interface Game1 {
   phase: 'line' | 'run' | 'done' | 'page';
-  t: number; size: number; extra: boolean; tick: number;
+  t: number; level: Level; extra: boolean; tick: number;
   teams: Record<TeamId, MateId[]>;
   stray: number; hint: number; outFor: number; watch: number; fast: boolean; won: TeamId | null; toldLast: boolean;
 }
@@ -45,13 +59,14 @@ export function createPaint(host: MoodHost): MoodRun {
   const { p, world, drive, game, camera, scene, me } = host;
   const s = host.load<PaintState>(fresh);
   const arena = createArena(host);
+  const map = createPaintMap(arena);
   const mess = createMess(scene);
   const bubbles = new Bubbles();
   let m: Game1 | null = null;
   let moving = false;
   const keep = () => host.keep(s);
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-  const hud = createPaintHud({ quit: () => leave(), next: () => { if (m) m.watch++; }, faster: () => { if (m) m.fast = !m.fast; } });
+  const hud = createPaintHud({ quit: () => leave(), next: () => { if (m) m.watch++; }, faster: () => { if (m) m.fast = !m.fast; }, chart: () => map.grow(!map.big) });
   const label = (c: Player): T2 => (c === match.you ? [host.name() || YOU[0], 'You'] : MATES[c.id as MateId].name);
 
   // ----- What happens out there
@@ -114,23 +129,27 @@ export function createPaint(host: MoodHost): MoodRun {
       [{ my: 'နောက်ထပ်', en: 'Go on', pick: () => says(
         'အဆောက်အုံတွေရဲ့ အပြင်လှေကားက အမိုးပေါ်အထိ တက်လို့ရတယ်။ အမိုးတစ်ခုပေါ်မှာ စနိုက်ပါတစ်လက် ဝှက်ထားတယ်။ ဆိုင်ကယ်နဲ့ ကားလည်း ယူမောင်းလို့ရတယ်၊ ကားကတော့ မှင်ငါးချက်ပဲ ခံတယ်။',
         `The outside stairs go all the way up to the roofs, and there’s a sniper hidden on one of them. Take the motorbikes and the cars if you like. A car only stands ${CAR_STANDS} splashes, mind.`,
-        sizes()) }]) };
-    host.say(says('ကဲ… ဘယ်နှယောက်စီ ကစားမလဲ။', 'Well then, how many a side?', [...sizes(), rules, bye].filter((c, i, l) => l.indexOf(c) === i)));
+        [choose, ...straight(), bye]) }]) };
+    host.say(says('ကဲ… ဘယ်အဆင့် ကစားမလဲ။ အဆင့် ၁ က အလွယ်ဆုံး၊ ၁၀ က အခက်ဆုံး။', 'Well then, which level? One is the gentlest, ten the hardest.', [...straight(), choose, rules, bye]));
   }
-  const sizes = (): TalkChoice[] => [3, 4, 5].map((n) => ({ my: `${MY(n)} ယောက်စီ`, en: `${n} against ${n}`, note: s.matches && n === s.size ? 'အရင်တစ်ပွဲက · last time' : undefined, pick: () => { start(n); return null; } }));
+  /** The level to suggest: the one after the last that was won, or that one again. */
+  const ready = () => levelOf(s.beaten.includes(s.level) ? s.level + 1 : s.level);
+  const straight = (): TalkChoice[] => { const l = ready(); return [{ my: `အဆင့် ${MY(l.n)} စမယ် — ${l.name[0]}`, en: `Start level ${l.n}: ${l.name[1]}`, pick: () => { start(l.n); return null; } }]; };
+  const choose: TalkChoice = { my: 'အဆင့် ၁ ကနေ ၁၀ ထဲက ရွေးမယ်', en: 'Choose from levels 1 to 10', pick: () => { hud.levels({ at: ready().n, beaten: s.beaten, go: (n) => start(n) }); return null; } };
 
-  function draw(size: number): Record<TeamId, MateId[]> {
+  function draw(level: Level): Record<TeamId, MateId[]> {
+    const friends = level.blue - 1;
     const mixed = [...MATE_IDS].sort(() => Math.random() - 0.5);
     // whoever was asked for comes first; the rest are drawn, and both sides end up about as good as each other
-    const asked = mixed.filter((id) => s.side.includes(id)).slice(0, size - 1);
-    const pool = mixed.filter((id) => !asked.includes(id)).slice(0, size * 2 - 1 - asked.length);
+    const asked = mixed.filter((id) => s.side.includes(id)).slice(0, friends);
+    const pool = mixed.filter((id) => !asked.includes(id)).slice(0, friends + level.gold - asked.length);
     let best: Record<TeamId, MateId[]> | null = null, odd = Infinity;
     for (let i = 0; i < 40; i++) {
       pool.sort(() => Math.random() - 0.5);
-      const blue = [...asked, ...pool.slice(0, size - 1 - asked.length)], gold = pool.slice(size - 1 - asked.length);
-      const sum = (l: MateId[]) => l.reduce((a, id) => a + MATES[id].eye, 0);
+      const blue = [...asked, ...pool.slice(0, friends - asked.length)], gold = pool.slice(friends - asked.length);
+      const sum = (l: MateId[]) => l.reduce((a, id) => a + MATES[id].eye, 0) / (l.length || 1);
       const rider = (l: MateId[]) => (l.filter((id) => MATES[id].habit === 'ride').length > 1 ? 0.3 : 0);
-      const d = Math.abs(sum(blue) + 0.6 - sum(gold)) + rider(blue) + rider(gold);
+      const d = Math.abs(sum(blue) - sum(gold)) + rider(blue) + rider(gold);
       if (d < odd) { odd = d; best = { blue, gold }; }
     }
     return best!;
@@ -192,6 +211,8 @@ export function createPaint(host: MoodHost): MoodRun {
     audio.play('paint.load', null, { rate: gun === 'sniper' ? 0.75 : 1 });
   }
   const dir = new THREE.Vector3(), right = new THREE.Vector3();
+  /** Whoever a shot would go to now. */
+  let marked: ReturnType<typeof match.target> = null;
   function shoot() {
     const g = GUNS[gun], you = match.you;
     if (ammo[gun] <= 0) { reload(); return; }
@@ -206,7 +227,10 @@ export function createPaint(host: MoodHost): MoodRun {
     const side = sights ? 0 : 0.1, out = 0.45;
     let from = { x: own.x + dir.x * out + right.x * side, y: own.y + dir.y * out - (sights ? 0.03 : 0.1), z: own.z + dir.z * out + right.z * side };
     if (arena.cast(own.x, own.y, own.z, from.x - own.x, from.y - own.y, from.z - own.z)) from = own;
-    match.fire(you, from, at.x - from.x, at.y - from.y, at.z - from.z, gun, spreadNow());
+    // nearly in the sights is good enough: the shot goes to them, as far as the level allows
+    const help = match.target(from, dir, gun);
+    if (help) match.fire(you, from, help.dx, help.dy, help.dz, gun, spreadNow() * 0.5);
+    else match.fire(you, from, at.x - from.x, at.y - from.y, at.z - from.z, gun, spreadNow());
     ammo[gun]--;
     wait = g.wait;
     kick = 1;
@@ -220,6 +244,7 @@ export function createPaint(host: MoodHost): MoodRun {
   const shooter: Shooter = {
     get fov() { return !sights || loading > 0 ? null : gun === 'sniper' ? 2 * Math.atan(Math.tan(37 * Math.PI / 180) / zoom) * 180 / Math.PI : 48; },
     get low() { return low * 0.52; },
+    get steady() { return marked ? 1 - match.level.pull * 0.08 : 1; },
     trigger(v) { trigger = v; },
     sights(v) { sights = v && !match.you.out; },
     wheel(n) { if (gun === 'sniper' && sights) zoom = Math.max(2, Math.min(10, zoom - n * 2)); else if (has) take(gun === 'sniper' ? 'marker' : 'sniper'); },
@@ -238,19 +263,22 @@ export function createPaint(host: MoodHost): MoodRun {
     camera.getWorldDirection(dir);
     yawNow = Math.atan2(-dir.x, -dir.z);
     pitchNow = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    marked = playing ? match.target(match.eyes(match.you), dir, gun) : null;
+    if (marked) match.spot(marked.who);
     if (trigger && playing && wait <= 0 && loading <= 0) shoot();
     for (const k of ['marker', 'sniper'] as const) { mine[k].visible = k === gun && drive.riding?.kind !== 'car'; mine[k].rotation.x = pitchNow - me.upper.rotation.x; }
-    hud.gun({ kind: gun, rounds: ammo[gun], load: gun === 'sniper' ? ammo.sniper + spare : GUNS.marker.load, loading: loading > 0, other: has, spread: 3 + spreadNow() * 560 });
+    hud.gun({ kind: gun, rounds: ammo[gun], load: gun === 'sniper' ? ammo.sniper + spare : GUNS.marker.load, loading: loading > 0, other: has, spread: 3 + spreadNow() * 560, marked: !!marked });
     hud.scope(shooter.fov !== null && gun === 'sniper' ? zoom : null);
   }
 
   // ----- From the awning to the ground and back
-  function start(size: number, teams = draw(size)) {
+  function start(n: number, teams = draw(levelOf(n))) {
+    const level = levelOf(n);
     fade(() => {
       host.dismount();
       clear();
       hud.close();
-      s.size = size;
+      s.level = level.n;
       keep();
       // it is a thing for daylight
       const h = game.minutes % 1440 / 60;
@@ -258,7 +286,8 @@ export function createPaint(host: MoodHost): MoodRun {
       drive.traffic.closed = true;
       const rides = park();
       arena.open();
-      match.set(teams, rides);
+      match.set(teams, rides, level);
+      map.open();
       const b = BASES.blue, at = host.clear({ x: b.at.x - 1.6, z: b.at.z - 0.6 });
       host.setPose(at.x, at.z, b.h);
       gun = 'marker'; has = false; ammo = { marker: 30, sniper: 0 }; spare = 0;
@@ -266,8 +295,8 @@ export function createPaint(host: MoodHost): MoodRun {
       dress(true);
       hud.playing(true);
       hud.mess(null);
-      m = { phase: 'line', t: 0, size, extra: false, tick: 9, teams, stray: 0, hint: 0, outFor: 0, watch: 0, fast: false, won: null, toldLast: false };
-      hud.big(teams.blue.length ? `ကိုယ့်ဘက် — ${teams.blue.map((id) => MATES[id].name[0]).join('၊ ')}` : '', `With you: ${teams.blue.map((id) => MATES[id].name[1]).join(', ')}`, 'small title');
+      m = { phase: 'line', t: 0, level, extra: false, tick: 9, teams, stray: 0, hint: 0, outFor: 0, watch: 0, fast: false, won: null, toldLast: false };
+      hud.big(`အဆင့် ${MY(level.n)} — ${level.name[0]}`, `Level ${level.n}, ${level.blue} against ${level.gold} · ကိုယ့်ဘက် With you: ${teams.blue.map((id) => MATES[id].name[0]).join('၊ ')}`, 'small title');
       host.persist();
     });
   }
@@ -277,6 +306,8 @@ export function createPaint(host: MoodHost): MoodRun {
     engines.clear();
     if (drive.riding) drive.dismount();
     match.clear();
+    map.close();
+    for (const o of marks) o.visible = false;
     arena.close();
     m = null;
     drive.traffic.closed = false;
@@ -328,13 +359,16 @@ export function createPaint(host: MoodHost): MoodRun {
     if (won) s.wins++;
     s.got += you.got;
     if (!you.out) s.stood++;
+    const first = won && !s.beaten.includes(g.level.n);
+    if (first) s.beaten = [...s.beaten, g.level.n].sort((a, b) => a - b);
     const record = you.got > s.best;
     s.best = Math.max(s.best, you.got);
     keep();
-    const prize = (won ? PURSE[g.size] : 0) + you.got * EACH;
+    const prize = (won ? g.level.prize : 0) + you.got * EACH;
     if (prize) host.earn(prize, ['မှင်သေနတ်ပွဲ ဆုကြေး', 'Paint match prize']);
     const rows: Row[] = match.all.map((c) => ({ name: label(c), team: c.team, got: c.got, out: c.out, you: c === you }));
     const facts = [];
+    if (first) facts.push(g.level.n === LEVELS.length ? 'အဆင့် ၁၀ ကို အနိုင်ယူပြီ! ဆရာကြီး! · You have beaten level 10!' : `အဆင့် ${MY(g.level.n)} အောင်ပြီ! ✓ · Level ${g.level.n} won`);
     if (prize) facts.push(`ဆုကြေး +${prize.toLocaleString('en-US')} ကျပ် · Prize`);
     if (record && you.got > 1) facts.push(`စံချိန်သစ်! တစ်ပွဲတည်း ${MY(you.got)} ယောက် · New best: ${you.got} in one match`);
     const { blue, gold } = { blue: match.alive('blue').length, gold: match.alive('gold').length };
@@ -342,7 +376,7 @@ export function createPaint(host: MoodHost): MoodRun {
     hud.page({
       won, title: won ? ['နိုင်ပြီ!', 'You won!'] : g.won ? ['ရှုံးသွားပြီ', 'Not this time'] : ['သရေကျတယ်', 'A draw'],
       sub: [`ကျန်တဲ့လူ — အပြာ ${MY(blue)}၊ လိမ္မော် ${MY(gold)}`, `Still standing: blue ${blue}, orange ${gold}`], rows, facts,
-      buttons: [[['ထပ်ကစားမယ်', 'Play again'], () => start(g.size)], [['ဒီအဖွဲ့အတိုင်း ပြန်ကစား', 'Same teams'], () => start(g.size, g.teams)], [['စခန်းပြန်', 'Back to the awning'], () => home(() => {
+      buttons: [...(won && g.level.n < LEVELS.length ? [[[`အဆင့် ${MY(g.level.n + 1)} ဆက်မယ်`, `On to level ${g.level.n + 1}`], () => start(g.level.n + 1)] as [T2, () => void]] : []), [['ထပ်ကစားမယ်', 'Play again'], () => start(g.level.n, g.teams)], ...(!won && g.level.n > 1 ? [[[`အဆင့် ${MY(g.level.n - 1)} နဲ့ ကစားမယ်`, `Try level ${g.level.n - 1}`], () => start(g.level.n - 1)] as [T2, () => void]] : []), [['စခန်းပြန်', 'Back to the awning'], () => home(() => {
         const o = pick([...camp.people.values()].filter((q) => q.id !== 'sein'));
         const line = pick(CRIES[won ? 'won' : 'lost']);
         bubbles.say(() => new THREE.Vector3(o.x, o.y + 2, o.z), line, 4, nameOf(o.id as MateId));
@@ -357,6 +391,16 @@ export function createPaint(host: MoodHost): MoodRun {
   beam.visible = false;
   scene.add(beam);
   let roofs: string[] = [];
+  // a mark over the heads of those who have been seen, through walls too
+  const marks = Array.from({ length: 7 }, () => { const o = new THREE.Sprite(MARK()); o.scale.set(0.035, 0.035, 1); o.renderOrder = 50; o.visible = false; scene.add(o); return o; });
+  let hide: ReturnType<typeof match.hide> = null, hideFor = 0;
+  function chart(g: Game1, dt: number) {
+    const live = g.phase === 'run' || g.phase === 'line', foes = live ? match.foes() : [];
+    marks.forEach((o, i) => { const f = foes.filter((q) => q.now)[i]; o.visible = !!f && g.level.marks && g.phase === 'run' && !match.you.out; if (f) o.position.set(f.x, f.y + 2.25, f.z); });
+    if ((hideFor -= dt) <= 0) { hideFor = 0.5; hide = g.phase === 'run' ? match.hide() : null; }
+    map.cover(g.phase === 'page' || (shooter.fov !== null && gun === 'sniper'));
+    map.update(dt, clock, () => ({ you: match.you, mates: match.alive('blue').filter((c) => c !== match.you), foes, rides: match.rides, sniper: g.hint > 1 && !match.sniper.by ? match.sniper.at : null, hide, yaw: yawNow }));
+  }
 
   function run(g: Game1, dt: number) {
     g.t += dt;
@@ -396,7 +440,7 @@ export function createPaint(host: MoodHost): MoodRun {
       } else if (g.t > 3.4) result(g);
       if (you.out) { g.outFor += dt; if (g.outFor > 3.6) follow(g); }
     }
-    hud.show({ left: { blue: match.alive('blue').length, gold: match.alive('gold').length }, size: g.size, time: g.extra ? LENGTH + EXTRA - match.time : LENGTH - match.time, extra: g.extra, watching: you.out });
+    hud.show({ left: { blue: match.alive('blue').length, gold: match.alive('gold').length }, size: { blue: g.level.blue, gold: g.level.gold }, level: g.level.n, time: g.extra ? LENGTH + EXTRA - match.time : LENGTH - match.time, extra: g.extra, watching: you.out });
     // motorbikes other than the player's are heard
     for (const c of match.bots) if (c.ride && !engines.has(c.ride)) engines.set(c.ride, audio.engine('motorbike', { x: c.x, y: c.y, z: c.z }));
     for (const [r, e] of engines) { const who = match.taken(r); if (!who || who === you) { e.stop(); engines.delete(r); } else e.set({ x: r.body.x, y: r.y, z: r.body.z, rpm: 0.15 + Math.abs(r.body.v) / 22, load: r.body.v > 11 ? 0.8 : 0.4 }); }
@@ -467,17 +511,18 @@ export function createPaint(host: MoodHost): MoodRun {
       if (m) return null;
       return { my: 'ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး မှင်သေနတ်ပွဲ ကစားပါ', en: 'Talk to U Sein Win and play a paint match', at: CAMP };
     },
-    journal: () => [{ title: ['မှင်ရည်သေနတ် ပြိုင်ပွဲ', 'The paint match'], text: [`${s.matches} ပွဲ ကစား၊ ${s.wins} ပွဲ နိုင်။ မှင်စိုစေခဲ့တဲ့လူ ${s.got} ယောက်၊ တစ်ပွဲမှာ အများဆုံး ${s.best} ယောက်။`, `${s.matches} played, ${s.wins} won. ${s.got} painted in all, ${s.best} at most in one match.`], main: true }],
+    journal: () => [{ title: ['မှင်ရည်သေနတ် ပြိုင်ပွဲ', 'The paint match'], text: [`အောင်ပြီးတဲ့အဆင့် ${MY(s.beaten.length)}/၁၀။ ${s.matches} ပွဲ ကစား၊ ${s.wins} ပွဲ နိုင်။ မှင်စိုစေခဲ့တဲ့လူ ${s.got} ယောက်၊ တစ်ပွဲမှာ အများဆုံး ${s.best} ယောက်။`, `${s.beaten.length} of 10 levels won. ${s.matches} played, ${s.wins} won. ${s.got} painted in all, ${s.best} at most in one match.`], main: true }],
     dots() {
       if (!m) return [{ x: CAMP.x, z: CAMP.z, color: '#ffe08a' }];
-      return [...match.alive('blue').filter((c) => c !== match.you).map((c) => ({ x: c.x, z: c.z, color: TEAMS.blue.color })), ...match.seen().map((c) => ({ x: c.x, z: c.z, color: TEAMS.gold.color })), ...(m.hint > 1 && !match.sniper.by ? [{ x: match.sniper.at.x, z: match.sniper.at.z, color: '#ffe08a' }] : [])];
+      return []; // the match has a map of its own
     },
     get shooter() { return armed() ? shooter : null; },
     key(code) {
-      if (hud.paged) { if (code.startsWith('Digit')) hud.pick(Number(code.slice(5)) - 1); else if (code === 'Enter') hud.pick(0); return !code.startsWith('Key') || ['KeyE', 'KeyK', 'KeyJ', 'KeyB', 'KeyN'].includes(code); }
+      if (hud.paged) { if (code === 'Escape' && !m) { hud.close(); return true; } if (code.startsWith('Digit')) hud.pick((Number(code.slice(5)) + 9) % 10); else if (code === 'Enter') hud.pick(0); return !code.startsWith('Key') || ['KeyE', 'KeyK', 'KeyJ', 'KeyB', 'KeyN'].includes(code); }
       if (!m) return false;
-      if (code === 'Escape') { leave(); return true; }
-      if (match.you.out) { if (code === 'Space') m.watch++; else if (code === 'Enter') m.fast = !m.fast; return code !== 'KeyM' && code !== 'KeyP'; }
+      if (code === 'Escape') { if (map.big) map.grow(false); else leave(); return true; }
+      if (code === 'KeyM') { map.grow(!map.big); return true; }
+      if (match.you.out) { if (code === 'Space') m.watch++; else if (code === 'Enter') m.fast = !m.fast; return code !== 'KeyP'; }
       if (code === 'KeyR') reload();
       else if (code === 'Digit1') take('marker');
       else if (code === 'Digit2') take('sniper');
@@ -489,9 +534,10 @@ export function createPaint(host: MoodHost): MoodRun {
       return ['KeyR', 'Digit1', 'Digit2', 'Digit4', 'KeyQ', 'KeyC', 'KeyK', 'KeyJ', 'KeyB', 'KeyN', 'KeyG', 'KeyO'].includes(code) || (code === 'Space' && !drive.riding);
     },
     keyUp(code) { if (code === 'Space') trigger = false; },
-    get locked() { return moving || (!!m && (m.phase !== 'run' || match.you.out)); },
+    get locked() { return moving || hud.paged || (!!m && (m.phase !== 'run' || match.you.out)); },
     get pace() { return !m ? 1 : (1 - low * 0.55) * (sights ? 0.6 : 1.22); },
     get alarm() { return !!m; },
+    get lite() { return !!m; },
     get restless() { return !!m || moving; },
     view(cam) {
       hands.visible = false;
@@ -529,9 +575,9 @@ export function createPaint(host: MoodHost): MoodRun {
       camp.update(dt, time, !m);
       bubbles.update(dt, camera);
       arena.update(dt, time, p.x, p.z);
-      if (m && !moving) run(m, dt);
+      if (m && !moving) { run(m, dt); if (m) chart(m, dt); }
       if (!m || !match.you.out) watched = null;
     },
-    debug: { s, match, arena, start, home, camp, hud, MUZZLE, ZONE, GROUND, voices, get m() { return m; }, shooter, set trigger(v: boolean) { trigger = v; }, get gun() { return { gun, has, ammo, spare, low, loading }; } },
+    debug: { s, match, arena, map, get marked() { return marked; }, start, home, camp, hud, MUZZLE, ZONE, GROUND, voices, get m() { return m; }, shooter, set trigger(v: boolean) { trigger = v; }, get gun() { return { gun, has, ammo, spare, low, loading }; } },
   };
 }
