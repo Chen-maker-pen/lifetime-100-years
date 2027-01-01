@@ -738,6 +738,8 @@ function frame(now: number) {
   camera.updateMatrixWorld();
   guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, menu.isOpen || moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
+  // the big map covers everything
+  if (chapter.seen.mapOpen && boot.over) return;
   if (!lite && quality.now.mirror) world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
   renderer.render(scene, camera);

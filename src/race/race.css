@@ -1,5 +1,5 @@
 .race-hud[hidden], .race-shout[hidden], .race-note[hidden], .race-page[hidden], .race-home[hidden], .race-hud .bend[hidden] { display: none; }
-body.racing .hud:not(#minimap, #road, #drive), body.racing #cargo, body.racing #dev { display: none; }
+body.racing .hud:not(#minimap, #mapring, #road, #drive), body.racing #cargo, body.racing #dev { display: none; }
 .race-hud .order { position: fixed; left: 18px; top: 16px; z-index: 14; min-width: 190px; pointer-events: none; }
 .race-hud .rank { display: block; font: 800 3.4rem/1 var(--display); color: #ffdc94; text-shadow: 0 3px 14px #000b; font-variant-numeric: tabular-nums; }
 .race-hud ol { list-style: none; margin: 8px 0 0; padding: 6px; border-radius: 10px; background: #160b0ecc; }

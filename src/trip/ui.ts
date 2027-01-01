@@ -2,6 +2,7 @@ import { count } from '../thazin/farm/logic';
 import { ITEMS, type ItemId } from '../thazin/farm/rules';
 import type { Bag } from '../thazin/farm/state';
 import type { OwnRow } from '../shops';
+import { pic } from '../shops/pics';
 import { voices } from '../audio/voices';
 import { sky, type Season } from '../sky/state';
 
@@ -39,6 +40,7 @@ function fillBag(list: HTMLElement, bag: Bag, own: OwnRow[]) {
   const town = own.map((o) => {
     const li = document.createElement('li');
     li.className = 'own';
+    if (o.pic) li.append(pic(o.pic));
     li.append(...([['n', o.n], ['my', o.my], ['en', o.en]].map(([className, textContent]) => Object.assign(document.createElement('span'), { className, textContent }))));
     if (o.act) {
       const { label, go } = o.act;
@@ -52,10 +54,12 @@ function fillBag(list: HTMLElement, bag: Bag, own: OwnRow[]) {
     const li = document.createElement('li');
     const info = ITEMS[id];
     const n = count(bag, id);
+    li.className = 'has-pic';
     li.innerHTML = '<span class="n"></span><span class="my"></span><span class="en"></span>';
     li.querySelector('.n')!.textContent = info.tool ? '' : `${myNum(n)} ${info.unit}`;
     li.querySelector('.my')!.textContent = info.my;
     li.querySelector('.en')!.textContent = info.en;
+    li.prepend(pic(id));
     return li;
   }), ...town] : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'အိတ်ထဲ ဘာမှမရှိ · Bag is empty' })]));
 }
@@ -75,6 +79,8 @@ export class TripUI {
   private clockEl = $('#clock');
   private nextMy = $('#next .my');
   private nextEn = $('#next .en');
+  private farEl = $('#next .far');
+  private cargoText = '';
   private hoverEl = $('#hover');
   private menuEl = $('#ctxmenu');
   private dialogEl = $('#dialog');
@@ -204,14 +210,27 @@ export class TripUI {
     }
   }
 
-  next(my: string, en: string) {
+  /** The one thing to do now, and how far off it is. */
+  next(my: string, en: string, far: [string, string] | null = null) {
+    const t = far ? `${far[0]} · ${far[1]}` : '';
+    if (this.farEl.textContent !== t) this.farEl.textContent = t;
     if (this.nextMy.textContent !== my) this.nextMy.textContent = my;
     if (this.nextEn.textContent !== en) this.nextEn.textContent = en;
   }
 
   cargo(text: string | null) {
     this.cargoEl.hidden = !text;
-    if (text && this.cargoEl.textContent !== text) this.cargoEl.textContent = text;
+    if (!text || text === this.cargoText) return;
+    this.cargoText = text;
+    const [key, ...rest] = text.split(' · ');
+    const part = (tag: string, t: string) => Object.assign(document.createElement(tag), { textContent: t });
+    // the key as a key, then what it does in both languages
+    this.cargoEl.replaceChildren(...(/^[A-Z]$/.test(key) ? [part('kbd', key), part('span', rest[0]), ...(rest.length > 1 ? [part('small', rest.slice(1).join(' · '))] : [])] : [part('span', text)]));
+  }
+  /** Over the head of whoever it is about, or at the foot of the screen. */
+  cargoAt(at: { x: number; y: number } | null) {
+    this.cargoEl.classList.toggle('over', !!at);
+    this.cargoEl.style.translate = at ? `${at.x.toFixed(1)}px ${at.y.toFixed(1)}px` : '';
   }
 
   hover(view: { x: number; y: number; name: string; state: string } | null) {

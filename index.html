@@ -46,7 +46,7 @@
   <div id="boot">
     <div>
       <h1>LIFETIME <span>100 YEARS</span></h1>
-      <p class="town">သဇင်ရွာ · Thazin Village</p>
+      <p class="town">မန္တလေးနဲ့ သဇင်ရွာ · Mandalay and Thazin Village</p>
       <div class="load" role="status">
         <div class="bar"><i></i></div>
         <p class="my">ဂိမ်းကို ဖွင့်နေတယ်… ပထမဆုံးအကြိမ်ဆို ခဏကြာတယ်</p>
@@ -77,13 +77,13 @@
     </div>
   </div>
   <aside class="hud side">
-    <section class="activities" id="next" aria-live="polite"><p class="my"></p><p class="en"></p></section>
+    <section class="activities" id="next" aria-live="polite"><p class="my"></p><p class="en"></p><p class="far"></p></section>
     <section id="bag" class="collapsed">
       <h2>အိတ် · Bag <button id="bag-toggle" type="button"><kbd>B</kbd></button></h2>
       <ul id="bag-list"></ul>
     </section>
   </aside>
-  <div id="cargo" class="pill" role="status" hidden></div>
+  <div id="cargo" role="status" hidden></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="hover" hidden></div>
   <div id="ctxmenu" hidden role="menu"><p class="title"></p><ol></ol><p class="hint">နံပါတ် သို့မဟုတ် click နဲ့ ရွေး · Esc ပိတ် · WASD နဲ့ ရပ်</p></div>
@@ -135,6 +135,7 @@
   <div id="fp-dot" aria-hidden="true" hidden></div>
   <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
   <canvas class="hud" id="minimap" aria-label="Map"></canvas>
+  <div class="hud" id="mapring" aria-hidden="true"><i></i></div>
   <div class="hud" id="road" hidden><b></b><small></small></div>
   <div id="sleeping" hidden role="status">
     <p class="my">အိမ်ပြန်ရောက်ပြီ။ အိပ်နေပြီ…</p>
@@ -148,16 +149,17 @@
   <!-- everything else lives here: Esc, or the button at the top left -->
   <section id="menu" hidden role="dialog" aria-label="မီနူး · Menu">
     <div class="main">
-      <p class="brand">LIFETIME <span>100 YEARS</span></p>
-      <nav>
+      <header><p class="brand">LIFETIME <span>100 YEARS</span></p>
         <button type="button" data-go="resume" class="first"><span>ဆက်ကစား</span><small>Continue</small><kbd>Esc</kbd></button>
-        <button type="button" data-go="KeyJ"><span>မှတ်စုစာအုပ်</span><small>Journal</small><kbd>J</kbd></button>
-        <button type="button" data-go="KeyM"><span>မြေပုံ</span><small>Map</small><kbd>M</kbd></button>
-        <button type="button" data-go="KeyB"><span>အိတ်</span><small>Bag</small><kbd>B</kbd></button>
-        <button type="button" id="mood"><span>ဘဝပြောင်းမယ်</span><small>Game Mood</small><kbd>N</kbd></button>
-        <button type="button" id="sleep"><span>အိမ်ပြန်အိပ်မယ်</span><small>Sleep</small><kbd>K</kbd></button>
-        <button type="button" id="guide"><span>လမ်းညွှန်</span><small>Guide</small><kbd>/</kbd></button>
-        <button type="button" data-go="settings" aria-expanded="false"><span>ဆက်တင်</span><small>Settings</small></button>
+      </header>
+      <nav>
+        <button type="button" data-go="KeyJ"><img src="/ui/items/mJournal.webp" alt="" loading="lazy"><span>မှတ်စုစာအုပ်</span><small>Journal</small><kbd>J</kbd></button>
+        <button type="button" data-go="KeyM"><img src="/ui/items/mMap.webp" alt="" loading="lazy"><span>မြေပုံ</span><small>Map</small><kbd>M</kbd></button>
+        <button type="button" data-go="KeyB"><img src="/ui/items/mBag.webp" alt="" loading="lazy"><span>အိတ်</span><small>Bag</small><kbd>B</kbd></button>
+        <button type="button" id="mood"><img src="/ui/items/mMood.webp" alt="" loading="lazy"><span>ဘဝပြောင်းမယ်</span><small>Game Mood</small><kbd>N</kbd></button>
+        <button type="button" id="sleep"><img src="/ui/items/mSleep.webp" alt="" loading="lazy"><span>အိမ်ပြန်အိပ်မယ်</span><small>Sleep</small><kbd>K</kbd></button>
+        <button type="button" id="guide"><img src="/ui/items/mGuide.webp" alt="" loading="lazy"><span>လမ်းညွှန်</span><small>Guide</small><kbd>/</kbd></button>
+        <button type="button" data-go="settings" aria-expanded="false"><img src="/ui/items/mSettings.webp" alt="" loading="lazy"><span>ဆက်တင်</span><small>Settings</small></button>
       </nav>
       <p id="saved" role="status"></p>
     </div>
@@ -172,7 +174,7 @@
       </dl>
     </div>
     <div class="settings" hidden>
-      <h2>ဆက်တင် · Settings</h2>
+      <h2>ဆက်တင် · Settings <button type="button" class="back">‹ ပြန် · Back</button></h2>
       <div class="set"><label for="view">မြင်ကွင်း <small>View · V</small></label><select id="view"><option value="third">နောက်ကနေ · Third person</option><option value="first">မျက်လုံးနဲ့ · First person</option></select></div>
       <div class="set"><label for="light">အလင်း <small>Light · L</small></label><select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></div>
       <div class="set"><label for="season">ရာသီ <small>Season</small></label><select id="season"><option value="">အလှည့်ကျ · In turn</option><option value="hot">နွေ · Hot</option><option value="rainy">မိုး · Rainy</option><option value="snow">ဆောင်း · Snow</option></select></div>

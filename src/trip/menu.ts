@@ -22,13 +22,14 @@ export class GameMenu {
 
   constructor(private host: MenuHost) {
     $('#menu-btn').addEventListener('click', () => this.open());
-    this.box.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.addEventListener('click', () => {
+    this.box.querySelectorAll<HTMLButtonElement>('nav button, .first').forEach((b) => b.addEventListener('click', () => {
       const go = b.dataset.go;
       if (go === 'settings') { this.showSettings(this.settings.hidden); return; }
       // these close it and do what their key does; the ones with an id are listened to elsewhere
       this.close();
       if (go?.startsWith('Key')) window.dispatchEvent(new KeyboardEvent('keydown', { code: go }));
     }));
+    $('#menu .back').addEventListener('click', () => { this.showSettings(false); this.settingsButton.focus(); });
     this.box.querySelectorAll<HTMLSelectElement>('select').forEach((s) => this.spread(s));
   }
 
@@ -43,7 +44,7 @@ export class GameMenu {
     for (const f of this.sync) f();
     this.box.hidden = false;
     document.body.classList.add('menu-open');
-    this.box.querySelector<HTMLButtonElement>('nav .first')!.focus({ preventScroll: true });
+    this.box.querySelector<HTMLButtonElement>('.first')!.focus({ preventScroll: true });
   }
 
   close() {
@@ -56,10 +57,10 @@ export class GameMenu {
   key(code: string): boolean {
     if (!this.isOpen) return false;
     if (code === 'Escape') { if (this.settings.hidden) this.close(); else { this.showSettings(false); this.settingsButton.focus(); } return true; }
-    if (code === 'ArrowDown' || code === 'ArrowUp') {
-      const all = [...this.box.querySelectorAll<HTMLButtonElement>('nav button')];
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      const all = [...this.box.querySelectorAll<HTMLButtonElement>('.first, nav button')];
       const at = all.indexOf(document.activeElement as HTMLButtonElement);
-      all[(at + (code === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+      all[(at + (code === 'ArrowDown' || code === 'ArrowRight' ? 1 : all.length - 1)) % all.length].focus();
       return true;
     }
     const b = this.box.querySelector<HTMLButtonElement>(KEYS[code] ?? `nav [data-go="${code}"]`);

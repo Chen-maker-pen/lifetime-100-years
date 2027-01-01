@@ -54,7 +54,7 @@ export interface Shop {
   topics?: Topic[];
 }
 /** A line in the bag for something bought in town. */
-export interface OwnRow { id: string; n: string; my: string; en: string; act?: { label: T2; go(): void }; }
+export interface OwnRow { id: string; /** Its picture, if there is one. */ pic?: string; n: string; my: string; en: string; act?: { label: T2; go(): void }; }
 
 const ks = (n: number) => `${Math.round(n).toLocaleString('en-US')} Ks`;
 const round = (n: number) => Math.round(n / 100) * 100;
@@ -105,6 +105,8 @@ export function createShops(host: ShopsHost) {
   let here: Shop | null = null;
   let says: T2 = ['', ''];
   let asked = new Set<string>();
+  /** What has been picked out and not yet paid for. */
+  const basket = new Map<GoodId, number>();
   const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   const have = (id: string) => s().goods[id] ?? 0;
   const label = (g: Good): T2 => [g.my, g.en];
@@ -121,18 +123,26 @@ export function createShops(host: ShopsHost) {
   function open(shop: Shop) {
     here = shop;
     asked = new Set();
+    basket.clear();
     says = s().goodwill <= -8 ? COLD : hour() >= 22 || hour() < 5 ? LATE : HELLO[shop.trade];
     if (p.heading !== undefined) p.heading = Math.atan2(-(shop.stand.x - p.x), -(shop.stand.z - p.z));
     show();
   }
   counter.onClose = () => { here = null; };
 
-  function buy(shop: Shop, id: GoodId, then?: () => void) {
-    const g = GOODS[id] as Good;
-    if (!pay(shop, g)) return;
-    add(id, 1);
+  const sum = (shop: Shop) => [...basket].reduce((t, [id, n]) => t + price(shop, GOODS[id]) * n, 0);
+  function put(id: GoodId, n: number) {
+    const left = (basket.get(id) ?? 0) + n;
+    if (left > 0) basket.set(id, left); else basket.delete(id);
+    show();
+  }
+  /** All of it at once; what is worn goes straight on. */
+  function checkout(shop: Shop) {
+    const list = [...basket];
+    if (!list.length || !ctx.pay(sum(shop), list.length === 1 ? label(GOODS[list[0][0]]) : ['ဈေးဝယ်', 'Shopping'])) return;
+    basket.clear();
+    for (const [id, n] of list) { add(id, n); if ((GOODS[id] as Good).wear) wearIt(id); }
     says = any(THANKS);
-    then?.();
     ctx.keep();
     show();
   }
@@ -161,7 +171,7 @@ export function createShops(host: ShopsHost) {
     const g = GOODS[id] as Good;
     const cost = price(shop, g);
     const poor = ctx.money() < cost;
-    const base = { my: g.my, en: g.en, price: ks(cost), swatch: g.wear && g.color ? g.color : undefined };
+    const base = { my: g.my, en: g.en, price: ks(cost), pic: id as string };
     if (g.service) {
       const noBike = !!g.bike && !s().owned.motorbike;
       return { ...base, note: noBike ? ['ကိုယ်ပိုင်ဆိုင်ကယ် မရှိသေး', 'You have no motorbike yet'] : undefined, buttons: [{ label: ['လုပ်မယ်', 'Have it done'], off: poor || noBike, go: () => {
@@ -175,15 +185,14 @@ export function createShops(host: ShopsHost) {
     if (g.wear) {
       const on = s().worn[g.wear] === id;
       if (have(id)) return { ...base, price: 'ရှိပြီးသား · Yours', note: on ? ['ဝတ်ထားတယ်', 'You have it on'] : undefined, buttons: [{ label: on ? ['ချွတ်', 'Take off'] : ['ဝတ်', 'Put on'], go: () => { wearIt(id, !on); show(); } }, ...sell(id)] };
-      return { ...base, buttons: [{ label: ['ဝယ်ပြီးဝတ်', 'Buy and put on'], off: poor, go: () => buy(shop, id, () => wearIt(id)) }] };
+      return { ...base, note: ['ဝယ်ပြီးတာနဲ့ ဝတ်မယ်', 'You put it on when you pay'], add: basket.has(id) ? undefined : () => put(id, 1), buttons: [] };
     }
     const n = have(id);
     const note: T2 | undefined = n ? [`အိတ်ထဲ ${myNum(n)} ခု`, `${n} in your bag`] : g.offer && !g.gift ? ['ဆွမ်းခံချိန်မှာ လှူနိုင်', 'To offer the monks at dawn'] : undefined;
-    if (g.eat || g.drink) return { ...base, note, buttons: [
+    if (g.eat || g.drink) return { ...base, note, add: () => put(id, 1), buttons: [
       { label: g.eat ? ['စားမယ်', 'Eat here'] : ['သောက်မယ်', 'Drink here'], off: poor, go: () => { if (!pay(shop, g)) return; eat(id); says = any(EATING); show(); } },
-      { label: ['ပါဆယ်', 'Take away'], off: poor, go: () => buy(shop, id) },
     ] };
-    return { ...base, note, buttons: [{ label: ['ဝယ်', 'Buy'], off: poor, go: () => buy(shop, id) }, ...sell(id)] };
+    return { ...base, note, add: () => put(id, 1), buttons: sell(id) };
   }
 
   /** A gold shop takes its own kind back. */
@@ -214,7 +223,14 @@ export function createShops(host: ShopsHost) {
       ctx.keep();
       show();
     } });
-    counter.show({ shop: shop.name, keeper: shop.keeper.name, says, money: ks(ctx.money()), cards: shop.stock.map((id) => card(shop, id)), asks });
+    const total = sum(shop);
+    counter.show({
+      shop: shop.name, keeper: shop.keeper.name, says, money: ks(ctx.money()), cards: shop.stock.map((id) => card(shop, id)), asks,
+      basket: shop.stock.every((id) => (GOODS[id] as Good).service) ? undefined : {
+        lines: [...basket].map(([id, n]) => ({ id, my: GOODS[id].my, en: GOODS[id].en, n, sum: ks(price(shop, GOODS[id]) * n), more: (GOODS[id] as Good).wear ? undefined : () => put(id, 1), less: () => put(id, -1) })),
+        total: ks(total), short: total > ctx.money() ? ['ငွေမလောက်ဘူး', 'Not enough kyat'] : undefined, pay: () => checkout(shop),
+      },
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -245,7 +261,7 @@ export function createShops(host: ShopsHost) {
     for (const [id, n] of Object.entries(s().goods)) {
       const g = good(id);
       if (!g) continue;
-      const row: OwnRow = { id, n: `${myNum(n)} ခု`, my: g.my, en: g.en };
+      const row: OwnRow = { id, pic: id, n: `${myNum(n)} ခု`, my: g.my, en: g.en };
       if (g.wear) {
         const on = s().worn[g.wear] === id;
         row.act = { label: on ? ['ချွတ်', 'Off'] : ['ဝတ်', 'Wear'], go: () => wearIt(id, !on) };

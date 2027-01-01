@@ -2,13 +2,13 @@
    thing to do. Nothing has a box round it; a little shade at the top edge keeps it readable over a bright sky. */
 .hud { text-shadow: 0 1px 2px #0009, 0 1px 12px #0008; }
 .hud[hidden] { display: none !important; }
-body.dreaming .hud, body.menu-open .hud, body.menu-open #cargo, body.menu-open .guide, body.menu-open .guide-pin { display: none !important; }
+body.dreaming .hud, body.dreaming-page :is(.hud, #cargo, #toasts), body.menu-open .hud, body.menu-open #cargo, body.menu-open .guide, body.menu-open .guide-pin { display: none !important; }
 .vignette { background: linear-gradient(#1c0f12a6, #1c0f1200 170px), radial-gradient(ellipse at center, transparent 62%, #1c0f1259 100%); }
 
 .corner { position: fixed; top: 18px; left: 20px; display: flex; align-items: center; gap: 14px; pointer-events: none; }
-#menu-btn { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--ruby); pointer-events: auto; box-shadow: 0 3px 14px #0006; transition: background .15s; }
-#menu-btn:hover { background: var(--ruby2); }
-#menu-btn svg { width: 24px; height: 24px; fill: none; stroke: var(--cream); stroke-width: 2.2; stroke-linecap: round; }
+#menu-btn { flex: none; display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; background: url(/ui/key.webp) center / 100%; pointer-events: auto; filter: drop-shadow(0 4px 8px #0008); transition: filter .15s, scale .15s; }
+#menu-btn:hover { filter: drop-shadow(0 4px 8px #0008) brightness(1.3); scale: 1.06; }
+#menu-btn svg { width: 23px; height: 23px; fill: none; stroke: #ffdf9a; stroke-width: 2.2; stroke-linecap: round; }
 .place .sub { font: 700 1.3rem/1.55 var(--display); }
 .place .name { font-size: .95rem; line-height: 1.1; opacity: .9; }
 
@@ -18,28 +18,35 @@ body.dreaming .hud, body.menu-open .hud, body.menu-open #cargo, body.menu-open .
 .when .wallet { display: flex; align-items: center; gap: 5px; }
 .when svg { width: 17px; height: 17px; fill: none; stroke: var(--padauk); stroke-width: 2; stroke-linejoin: round; }
 
-.side { position: fixed; top: 92px; right: 22px; width: min(330px, 42vw); display: flex; flex-direction: column; align-items: flex-end; gap: 14px; pointer-events: none; }
-#next { position: relative; padding-right: 20px; text-align: right; }
-#next::after { content: ''; position: absolute; right: 2px; top: .62em; width: 10px; height: 10px; background: var(--padauk); transform: rotate(45deg); box-shadow: 0 0 10px #ffc53399; }
+.side { position: fixed; top: 88px; right: 18px; width: min(372px, 44vw); display: flex; flex-direction: column; align-items: flex-end; gap: 16px; pointer-events: none; }
+/* what to do now: a strip of paper between two rollers, with how far off it is */
+#next { box-sizing: border-box; min-width: 250px; max-width: 100%; padding: 15px 40px 14px 42px; border: 0; color: #2c1408; text-shadow: none; text-align: left; background: none; border-image: url(/ui/scroll.webp) 78 88 78 88 fill / 26px 30px 26px 30px; filter: drop-shadow(0 5px 10px #0007); }
 #next p { margin: 0; text-wrap: balance; }
-#next .my { font-size: 1.08rem; line-height: 1.65; font-weight: 600; }
-#next .en { font-size: .96rem; line-height: 1.35; font-weight: 500; }
+#next .my { font-size: 1.08rem; line-height: 1.6; font-weight: 700; }
+#next .en { font-size: .96rem; line-height: 1.3; font-weight: 500; }
+#next .far { margin-top: 4px; font-size: .95rem; line-height: 1.4; font-weight: 700; color: #9c1f2a; font-variant-numeric: lining-nums; }
+#next .far:empty { display: none; }
+#next .far::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; rotate: 45deg; background: linear-gradient(135deg, #ffe08a, #e09a1c); box-shadow: 0 0 0 1px #7a4a10; }
 #next:has(.my:empty) { display: none; }
 
 /* The bag comes by itself for a moment when something goes in or out; B keeps it open. */
-#bag { width: 290px; max-width: 100%; padding: 10px 14px 12px; border-radius: 14px; background: #1c0f12e0; text-shadow: none; pointer-events: auto; animation: come .22s ease-out; }
+#bag { --frame: 26px; position: relative; width: 320px; max-width: 100%; box-sizing: border-box; padding: 12px 16px 14px; background: linear-gradient(#1c0a06c4, #120604b8), url(/ui/teak.webp) center / 480px; text-shadow: none; pointer-events: auto; animation: come .22s ease-out; }
 #bag.collapsed:not(.peek) { display: none; }
 #bag h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; font: 600 .95rem/1.6 var(--text); color: var(--padauk); }
 #bag h2 button { padding: 0; border: 0; background: none; }
 @keyframes come { from { opacity: 0; transform: translateY(-8px); } }
 
-#minimap { position: fixed; left: 22px; bottom: 30px; width: 158px; height: 158px; border-radius: 50%; border: 3px solid #fff4ddd9; box-shadow: 0 6px 22px #0007; pointer-events: none; transition: opacity .18s ease; }
-#minimap.hidden { display: none; }
-#minimap.big { width: min(1150px, 94vw, 148vh); height: auto; aspect-ratio: 1150 / 660; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); z-index: 22; border-radius: 18px; }
-body:has(#minimap.big) .vignette { background: #1c0f12b3; z-index: 21; }
-body:has(#minimap.big) :is(#auto, .guide-pin) { display: none; }
+/* the round map in its brass ring; the gold pointer on the rim shows the way to what there is to do */
+#minimap { position: fixed; left: 48px; bottom: 58px; width: 152px; height: 152px; border-radius: 50%; pointer-events: none; transition: opacity .18s ease; }
+#minimap.hidden, #minimap.hidden ~ #mapring { display: none; }
+#mapring { position: fixed; left: 17px; bottom: 27px; width: 214px; height: 214px; background: url(/ui/ring.webp) center / 100%; filter: drop-shadow(0 8px 14px #0009); pointer-events: none; }
+#mapring::before { content: ''; position: absolute; inset: 31px; border-radius: 50%; box-shadow: inset 0 5px 16px #000b, inset 0 0 0 1px #0008; }
+#mapring i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: rotate .3s linear; }
+#mapring i::before { content: ''; position: absolute; left: -17px; top: -111px; width: 32px; height: 32px; background: url(/ui/needle.webp) center / contain no-repeat; filter: drop-shadow(0 0 7px #ffc533) drop-shadow(0 2px 2px #000a); }
+#mapring i[hidden] { display: none; }
+body.at-wheel #mapring, body.painting #mapring { visibility: hidden; }
 /* the road underfoot, on a plate like the ones at the corners, hung from the map */
-#road { position: fixed; left: 101px; bottom: 14px; z-index: 12; transform: translateX(-50%); max-width: 180px; padding: 2px 12px 3px; border-radius: 6px; background: #1d4f9a; border: 2px solid #fff; color: #fff; text-align: center; text-shadow: none; line-height: 1.35; pointer-events: none; }
+#road { position: fixed; left: 124px; bottom: 8px; z-index: 12; transform: translateX(-50%); max-width: 210px; padding: 1px 14px 3px; border-radius: 5px; background: linear-gradient(#2460b4, #17417f); border: 2px solid #f4efe0; box-shadow: 0 4px 10px #0008; color: #fff; text-align: center; text-shadow: none; line-height: 1.35; pointer-events: none; }
 #road b { display: block; font-size: .86rem; line-height: 1.6; white-space: nowrap; }
 #road small { display: block; font-size: .74rem; line-height: 1.1; }
 
@@ -57,9 +64,9 @@ kbd { border: 0; border-radius: 6px; background: #fff4dd29; font: 700 .82em/1.4 
 
 /* What people say: across the foot of the picture, as in a film. */
 #dialog, #subtitle { position: fixed; z-index: 28; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(860px, calc(100vw - 32px)); }
-#dialog { padding: 20px 26px 22px; border-radius: 18px; background: linear-gradient(#2b151af2, #1c0f12fa); box-shadow: 0 18px 60px #0009; }
+#dialog { --frame: 34px; box-sizing: border-box; padding: 20px 30px 24px; background: linear-gradient(#22100cdd, #140807ee), url(/ui/teak.webp) center / 620px; }
 #dialog[hidden], #subtitle[hidden] { display: none; }
-#dialog .who, #subtitle .who { margin: 0 0 4px; font: 700 1.05rem/1.6 var(--display); color: var(--padauk); }
+#dialog .who, #subtitle .who { margin: 0 0 4px; font: 700 1.15rem/1.6 var(--display); color: var(--padauk); }
 #dialog .who:empty { display: none; }
 #dialog .say { margin: 0; font-size: 1.22rem; line-height: 1.8; white-space: pre-line; }
 #dialog .say-en { margin: 4px 0 16px; font-size: 1rem; line-height: 1.45; opacity: .8; white-space: pre-line; }
@@ -70,51 +77,73 @@ kbd { border: 0; border-radius: 6px; background: #fff4dd29; font: 700 .82em/1.4 
 #dialog ol:has(li:nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 700px) { #dialog ol:has(li:nth-child(3)) { grid-template-columns: minmax(0, 1fr); } }
 /* nothing but the two who are talking */
-body:has(#dialog:not([hidden])) :is(#next, #auto, #road, #minimap:not(.big)) { visibility: hidden; }
-#dialog button, #ctxmenu button { border: 0; padding: 8px 12px; border-radius: 10px; background: #fff4dd14; }
-#dialog button:hover:not(:disabled), #ctxmenu button:hover:not(.off) { background: var(--ruby); }
+body:has(#shop:not([hidden])) #cargo { visibility: hidden; }
+body:has(#dialog:not([hidden]), #shop:not([hidden])) :is(#next, #auto, #road, #minimap, #mapring) { visibility: hidden; }
+#dialog button, #ctxmenu button { border: 0; padding: 8px 12px; border-radius: 9px; background: #fff4dd14; box-shadow: inset 0 0 0 1px #d6a84855; transition: background .15s, box-shadow .15s; }
+#dialog button:hover:not(:disabled), #ctxmenu button:hover:not(.off) { background: linear-gradient(#b3202e, #7d121d); box-shadow: inset 0 0 0 1px #ffcf6a; }
 #dialog button span, #ctxmenu button span { font-size: 1.04rem; line-height: 1.6; }
 #dialog button small, #ctxmenu button small { font-size: .88rem; line-height: 1.25; opacity: .8; }
 #subtitle { z-index: 20; padding: 0 16px; text-align: center; text-shadow: 0 1px 3px #000, 0 2px 16px #000c; pointer-events: none; }
 #subtitle p { margin: 0; }
 #subtitle .my { font-size: 1.2rem; line-height: 1.75; font-weight: 600; }
 #subtitle .en { font-size: 1rem; }
-#ctxmenu { width: min(340px, calc(100vw - 24px)); padding: 12px; border: 0; border-radius: 16px; background: #1c0f12f2; }
+#ctxmenu { --frame: 22px; width: min(340px, calc(100vw - 24px)); padding: 14px; background: linear-gradient(#22100ce6, #140807f0), url(/ui/teak.webp) center / 480px; }
 #ctxmenu .title { font: 700 1rem/1.6 var(--display); color: var(--padauk); }
 #ctxmenu .hint { font-size: .8rem; line-height: 1.5; }
 #hover { border: 0; border-radius: 10px; background: #1c0f12e6; }
 #hover b { font-size: 1rem; line-height: 1.6; color: var(--padauk); }
 #hover span { font-size: .88rem; line-height: 1.5; }
-#toasts { top: 76px; z-index: 24; width: max-content; max-width: clamp(300px, calc(100vw - 720px), 640px); }
+#toasts { top: 76px; z-index: 24; width: max-content; max-width: clamp(300px, calc(100vw - 744px), 640px); }
 .toast { max-width: 100%; }
-.toast { padding: 8px 20px; border: 0; border-radius: 22px; background: #1c0f12e6; font-size: 1rem; line-height: 1.6; }
-.toast.good { box-shadow: inset 4px 0 var(--jade); }
-.toast.bad { box-shadow: inset 4px 0 var(--ruby2); color: #ffe0d0; }
+.toast { padding: 7px 20px 8px; border: 0; border-radius: 9px; background: linear-gradient(#2a120ce8, #170907f0); box-shadow: 0 0 0 1px #d6a848, 0 5px 14px #0009; font-size: 1rem; line-height: 1.55; }
+.toast.good { box-shadow: inset 5px 0 var(--jade), 0 0 0 1px #d6a848, 0 5px 14px #0009; }
+.toast.bad { box-shadow: inset 5px 0 var(--ruby2), 0 0 0 1px #d6a848, 0 5px 14px #0009; color: #ffe0d0; }
 /* what is carried and what E does here: low in the middle, where the eyes are */
-#cargo { top: auto; bottom: 88px; padding: 6px 20px; border-radius: 20px; background: #1c0f12cc; font-size: 1.05rem; line-height: 1.6; }
+#cargo { position: fixed; left: 50%; top: auto; bottom: 84px; z-index: 11; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 10px; width: max-content; max-width: min(430px, 80vw); padding: 5px 18px 6px; border-radius: 9px; background: linear-gradient(#2a120ce0, #170907e8); box-shadow: 0 0 0 1px #d6a848, 0 5px 14px #0009; line-height: 1.45; text-shadow: 0 1px 2px #000; }
+#cargo[hidden] { display: none; }
+#cargo:has(kbd) { padding-left: 6px; }
+#cargo kbd { grid-row: 1 / span 2; display: grid; place-items: center; width: 42px; height: 42px; margin: -7px 0 -7px -10px; padding: 0; background: url(/ui/key.webp) center / 100%; font: 800 1.1rem/1 var(--text); color: #ffe6a8; }
+#cargo span { font: 700 1.05rem/1.55 var(--display); }
+#cargo small { grid-column: 2; font-size: .92rem; line-height: 1.25; }
+/* over the head of whoever it is about */
+#cargo.over { left: 0; top: 0; bottom: auto; transform: translate(-50%, -100%); }
+#cargo.over::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 11px; height: 11px; translate: -50% 0; rotate: 45deg; background: #170907; box-shadow: 1px 1px 0 #d6a848; }
 body:has(#dialog:not([hidden])) #cargo { display: none; }
 
-/* The menu: the world waits behind it. */
-#menu { position: fixed; inset: 0; z-index: 42; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 560px); gap: clamp(32px, 7vw, 120px); align-items: center; padding: 32px clamp(28px, 7vw, 110px); overflow: auto; background: linear-gradient(90deg, #1c0f12f5, #1c0f12d9 45%, #1c0f1259); animation: shade .2s ease-out; }
+/* The menu: laid out in front of the world, which waits behind it in its own light. */
+#menu { position: fixed; inset: 0; z-index: 42; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 22px; padding: clamp(20px, 4.5vh, 48px) clamp(24px, 5vw, 84px); box-sizing: border-box; overflow: auto; background: linear-gradient(#120604c4, #12060408 30%, #12060414 62%, #120604b8); animation: shade .25s ease-out; }
 #menu[hidden], #menu [hidden] { display: none; }
 @keyframes shade { from { opacity: 0; } }
-#menu .brand { margin: 0 0 clamp(16px, 4vh, 40px); font: 800 2.7rem/.95 var(--display); }
+#menu .main { display: contents; }
+#menu header { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+#menu .brand { margin: 0; font: 800 clamp(1.9rem, 4vw, 3rem)/.95 var(--display); text-shadow: 0 3px 14px #000; }
 #menu .brand span { display: block; color: var(--padauk); }
-#menu nav { display: grid; gap: 2px; margin-left: -16px; }
-#menu nav button { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: 12px; padding: clamp(4px, 1vh, 9px) 16px; border: 0; border-radius: 12px; background: none; text-align: left; }
-#menu nav span { font: 700 1.28rem/1.7 var(--display); }
-#menu nav small { font-size: 1rem; opacity: .75; }
-#menu nav kbd { opacity: .7; }
-#menu nav button:hover, #menu nav button[aria-expanded='true'] { background: #fff4dd1f; }
-#menu nav .first { margin-bottom: 8px; background: var(--ruby); }
-#menu nav .first:hover { background: var(--ruby2); }
-#menu h2 { margin: 0 0 10px; font: 700 1.1rem/1.6 var(--display); color: var(--padauk); }
-#menu .now .my { margin: 0; font: 700 clamp(1.5rem, 2.4vw, 2.1rem)/1.6 var(--display); text-wrap: balance; }
-#menu .now .en { margin: 4px 0 30px; font-size: 1.15rem; line-height: 1.4; }
-#menu dl { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0; }
-#menu dt { font-size: .95rem; line-height: 1.6; opacity: .85; }
-#menu dd { margin: 0; font: 800 1.7rem/1.3 var(--display); font-variant-numeric: tabular-nums lining-nums; }
-#menu .settings { padding: 22px 26px 20px; border-radius: 20px; background: #1c0f12e6; }
+#menu .first { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 14px; padding: 2px 20px; text-align: left; }
+#menu .first span { font: 700 1.3rem/1.5 var(--display); }
+#menu .first small { grid-column: 1; margin-top: -4px; font-size: 1rem; line-height: 1.2; }
+#menu .first kbd { grid-column: 2; grid-row: 1 / span 2; }
+#menu nav { grid-row: 2; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(10px, 1.3vw, 20px); }
+#menu nav button { position: relative; display: grid; justify-items: center; align-content: end; padding: 0 6px 12px; border: 0; border-radius: 12px; background: radial-gradient(ellipse at 50% 32%, #ffd88a66, #a8581c33 42%, #0000 68%), linear-gradient(#38170eee, #190a07f2); box-shadow: inset 0 0 0 1px #e0b25a, inset 0 0 0 5px #1c0a06, inset 0 0 0 6px #b07a2c88, 0 12px 26px #000a; color: var(--cream); cursor: pointer; transition: translate .2s cubic-bezier(.3, 1.4, .6, 1), box-shadow .2s, background .2s; }
+#menu nav img { width: 84%; aspect-ratio: 1; object-fit: contain; margin: 8px 0 -2px; mask: radial-gradient(closest-side, #000 82%, #0000); filter: drop-shadow(0 6px 8px #0009); transition: scale .25s cubic-bezier(.3, 1.5, .6, 1), filter .2s; }
+#menu nav span { font: 700 1.1rem/1.6 var(--display); text-align: center; text-shadow: 0 2px 4px #000; }
+#menu nav small { font-size: .95rem; line-height: 1.2; opacity: .9; }
+#menu nav kbd { position: absolute; right: 12px; top: 12px; opacity: .8; }
+#menu nav button:is(:hover, :focus-visible, [aria-expanded='true']) { translate: 0 -8px; background: radial-gradient(ellipse at 50% 34%, #ffe3a0cc, #d0762488 46%, #0000 74%), linear-gradient(#521f12f2, #260d08f5); box-shadow: inset 0 0 0 2px #ffdc8a, inset 0 0 0 5px #1c0a06, inset 0 0 0 6px #ffcf6a88, 0 20px 40px #000c, 0 0 34px #ffb54066; }
+#menu nav button:is(:hover, :focus-visible) img { scale: 1.08; filter: drop-shadow(0 8px 10px #0009) brightness(1.1); }
+#menu h2 { margin: 0 0 6px; font: 700 1.1rem/1.6 var(--display); color: var(--padauk); }
+#menu .now { grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; align-items: center; padding: 6px 26px 8px; border: 22px solid transparent; border-width: 20px 26px; border-image: url(/ui/scroll.webp) 78 88 fill / 26px 30px; background: none; }
+#menu .first:focus-visible { outline: none; filter: brightness(1.28); }
+#menu .now h2 { display: none; }
+#menu .now .my { margin: 0; font: 700 1.35rem/1.55 var(--display); text-wrap: balance; }
+#menu .now .en { grid-column: 1; margin: 0; font-size: 1.05rem; line-height: 1.35; }
+#menu dl { grid-column: 2; grid-row: 1 / span 3; display: flex; gap: 34px; margin: 0; }
+#menu dt { font-size: .9rem; line-height: 1.5; }
+#menu dd { margin: 0; font: 800 1.45rem/1.2 var(--display); color: #8a1620; font-variant-numeric: tabular-nums lining-nums; }
+#menu .settings { --frame: 36px; position: relative; grid-row: 2; z-index: 2; justify-self: center; width: min(660px, 100%); box-sizing: border-box; padding: 24px 32px 22px; background: linear-gradient(#22100cdd, #140807ee), url(/ui/teak.webp) center / 620px; }
+#menu:has(.settings:not([hidden])) nav { display: none; }
+#menu .settings h2 { display: flex; align-items: center; justify-content: space-between; }
+#menu .settings .back { padding: 2px 14px 4px; border: 0; border-radius: 9px; background: #fff4dd1f; color: var(--cream); font: 600 1rem/1.5 var(--text); cursor: pointer; }
+#menu .settings .back:hover { background: var(--ruby); }
 #menu .set { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 12px; padding: 7px 0; }
 #menu .set > label, #menu .set > span { line-height: 1.5; }
 #menu .set small { display: block; font-size: .85rem; line-height: 1.1; opacity: .75; }
@@ -133,7 +162,7 @@ body:has(#dialog:not([hidden])) #cargo { display: none; }
 #menu .files button:hover { background: var(--lac3); }
 #menu .files small { display: block; font-size: .82rem; line-height: 1.1; opacity: .75; }
 #menu a { font-size: .95rem; color: inherit; }
-#menu #saved { position: absolute; margin: 8px 0 0; }
-@media (max-height: 640px) { #menu .brand { font-size: 1.8rem; margin-bottom: 8px; } #menu nav span { font-size: 1.05rem; } #menu { align-items: start; } }
-@media (max-width: 860px) { #menu { grid-template-columns: minmax(0, 1fr); align-content: start; } .side { width: 46vw; } }
+#menu #saved { position: absolute; left: clamp(20px, 5vw, 80px); bottom: 6px; margin: 0; font-size: .88rem; }
+@media (max-height: 640px) { #menu nav img { width: 62%; } #menu nav span { font-size: 1rem; } }
+@media (max-width: 1000px) { #menu nav { grid-template-columns: repeat(4, minmax(0, 1fr)); } #menu nav img { width: 56%; } .side { width: 46vw; } #menu .now { grid-template-columns: minmax(0, 1fr); } #menu dl { grid-column: 1; grid-row: auto; flex-wrap: wrap; gap: 8px 24px; } }
 @media (prefers-reduced-motion: reduce) { #bag, #menu { animation: none; } }

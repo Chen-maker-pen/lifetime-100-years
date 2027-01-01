@@ -9,20 +9,23 @@
 #saved.pulse { animation: saved 2.4s ease; }
 @keyframes saved { 0%, 60% { opacity: .9; } 100% { opacity: 0; } }
 
-#shop { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px)); padding: 14px 16px; border-radius: 12px; background: #1c0f12f2; border: 1px solid var(--edge); box-shadow: 0 12px 40px #000a; }
+/* The stall in the village market: the goods side by side, as on the counters of the town. */
+#shop { --frame: 40px; position: fixed; z-index: 25; left: 50%; top: 57%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 48px)); box-sizing: border-box; padding: 20px 32px 18px; color: #fff4dd; background: linear-gradient(#1c0a06b8, #12060499), url(/ui/teak.webp) center / 620px; }
 #shop[hidden] { display: none; }
-#shop h2 { margin: 0; font: 600 1.15rem var(--display); }
-#shop .have { margin: 4px 0 10px; color: #ffdc94; font-size: .85rem; }
-#shop ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-#shop button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 10px; text-align: left; padding: 8px 10px; background: #341a20; }
-#shop button:disabled { opacity: .5; cursor: default; }
-#shop button kbd { grid-row: span 2; align-self: center; }
-#shop button .en { grid-column: 2; font-size: .7rem; opacity: .7; }
-#shop button .price { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: #ffdc94; font-variant-numeric: tabular-nums; }
-#shop .hint { margin: 10px 0 0; font-size: .75rem; opacity: .7; }
-
-
-}
+#shop h2 { margin: 0; font: 700 1.35rem/1.6 var(--display); }
+#shop .have { margin: 0 0 12px; color: #ffcf5a; font-size: 1.05rem; font-weight: 700; }
+#shop ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; max-height: calc(100vh - 230px); overflow: auto; }
+#shop button { position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: 130px auto 1fr auto; gap: 3px; padding: 0 0 12px; overflow: hidden; border: 1px solid #8a5524; border-radius: 9px; background: #2a100c; color: inherit; text-align: center; cursor: pointer; }
+#shop button:hover:not(:disabled), #shop button:focus-visible { border-color: #ffcf5a; }
+#shop button:disabled { cursor: default; }
+#shop button:disabled .pic { filter: saturate(.35); opacity: .75; }
+#shop button .pic { width: 100%; height: 130px; box-sizing: border-box; padding: 8px; object-fit: contain; background: radial-gradient(circle at 50% 40%, #fff3d4, #e2c184 75%, #c09455); transition: scale .2s; }
+#shop button kbd { position: absolute; left: 8px; top: 8px; }
+#shop button .my { padding: 6px 8px 0; font: 600 1rem/1.6 var(--display); }
+#shop button .en { padding: 0 8px; font-size: .88rem; line-height: 1.3; opacity: .85; }
+#shop button .price { margin-top: 6px; color: #ffcf5a; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+#shop .hint { margin: 12px 0 0; font-size: .9rem; opacity: .85; }
+@media (max-width: 760px) { #shop ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 #drop-pots { position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: #3a1d24f0; border: 1px solid #ffc53388; }
 #drop-pots[hidden] { display: none; }
