@@ -83,6 +83,11 @@ reach the public demo in a later release.
   motorbike and a car, and you can shoot from both. A car takes five splashes
   before you have to get out. Leave the ropes for seven seconds and you are out.
   Ask a friend at the awning to be on your side, or leave it to the draw.
+  `X` close to a wall, a crate or a parapet presses you up against it: nobody
+  beyond it can see or hit you, and a click leans you out to shoot and back. `E`
+  at a green arrow carries you up the stairs to the roof, and `E` at a yellow
+  post on a roof sends you down a zip line. `G` throws a paint bomb. Coloured
+  lights in the streets give a shield, more bombs or quick shoes.
 - **Race in the Kings of the Moat Road mood.** Friends who never stop arguing,
   a garage on the moat road, and six races through Mandalay: three on
   motorbikes, three in cars on the wide ring road through the rice fields. A bet
@@ -195,7 +200,8 @@ How the parts fit together:
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
   roofs, which are there in every mood. Its levels are in `levels.ts` and its map
   in `map.ts`. While a match is on, `lite` leaves far-off things out of the
-  picture (`src/city/detail.ts`) to keep it smooth.
+  picture (`src/city/detail.ts`) to keep it smooth. `cover.ts` finds what to hide
+  behind, and `extras.ts` has the zip lines and the things to pick up.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
 - `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,

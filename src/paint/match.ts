@@ -34,7 +34,7 @@ export interface Player {
   /** When it last fired, for ears nearby. */
   loud: number;
 }
-interface Ball { x: number; y: number; z: number; vx: number; vy: number; vz: number; drop: number; t: number; by: Player; color: THREE.Color; kind: GunKind; whizzed: boolean; }
+interface Ball { x: number; y: number; z: number; vx: number; vy: number; vz: number; drop: number; t: number; by: Player; color: THREE.Color; kind: GunKind; whizzed: boolean; bomb?: boolean; }
 interface Seen { x: number; y: number; z: number; t: number }
 
 interface Bot extends Player {
@@ -52,8 +52,15 @@ interface Bot extends Player {
   eyeSeed: number;
 }
 
+export type How = 'marker' | 'sniper' | 'edge' | 'bomb';
+/** Metres from a burst within which nobody in plain view stays clean. */
+export const BURST = 3.6;
+
 export interface MatchEvents {
-  out(who: Player, by: Player | null, how: 'marker' | 'sniper' | 'edge'): void;
+  out(who: Player, by: Player | null, how: How): void;
+  /** The player's shield took it. */
+  shielded(): void;
+  burst(at: P3): void;
   /** A ball went close by the player. */
   whizz(): void;
   /** The player's own ball found someone. */
@@ -81,6 +88,8 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   /** What each team has seen of the other lately. */
   let known: Record<TeamId, Map<Player, Seen>> = { blue: new Map(), gold: new Map() };
   let level: Level = LEVELS[0];
+  /** The player has a splash to spare. */
+  let shield = false;
   let time = 0, live = false, seeker: Bot | null = null, seekAt = 0;
   /** Nobody else goes for a sniper gun already in someone's hands. */
   let sniper: { at: P3; on: Climb | null; by: Player | null; found: boolean } = { at: { x: 0, y: 0, z: 0 }, on: null, by: null, found: false };
@@ -152,6 +161,11 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       // somebody nearly hit looks round
       for (const c of bots) if (!c.out && c.team !== b.by.team && dist(c, b) < 3.2 && Math.abs(c.y + 1 - b.y) < 2.5) { hear(c, b.by); c.duck = Math.max(c.duck, rnd(0.3, 0.8)); }
       const x = b.x + dx * t, y = b.y + dy * t, z = b.z + dz * t;
+      if (b.bomb && (who || t < 1 || wall)) {
+        balls.splice(i, 1);
+        burst(b, x, y, z, who || !wall ? { x: 0, y: 1, z: 0 } : { x: wall.nx, y: wall.ny, z: wall.nz });
+        continue;
+      }
       if (who) {
         balls.splice(i, 1);
         mess.spray(x, y, z, -b.vx / 90, 0.2, -b.vz / 90, b.color, 16);
@@ -187,7 +201,22 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     on.soaked(r, CAR_STANDS - s.n);
   }
 
+  /** A paint bomb: everyone of the other side near it who is not behind something. */
+  function burst(b: Ball, x: number, y: number, z: number, n: P3) {
+    const o = { x: x + n.x * 0.25, y: y + n.y * 0.25 + 0.15, z: z + n.z * 0.25 };
+    mess.spray(o.x, o.y, o.z, n.x, n.y + 0.6, n.z, b.color, 70);
+    mess.splash(x, y, z, n.x, n.y, n.z, b.color, 3.4);
+    // and on the walls and the ground round about
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2, dx = Math.cos(a) * BURST, dz = Math.sin(a) * BURST, dy = i % 2 ? -1.6 : 1.2, h = arena.cast(o.x, o.y, o.z, dx, dy, dz);
+      if (h) mess.splash(o.x + dx * h.t, o.y + dy * h.t, o.z + dz * h.t, h.nx, h.ny, h.nz, b.color, 1.5);
+    }
+    audio.play('paint.splat', o, { level: 2, rate: 0.6 });
+    on.burst(o);
+    for (const c of alive(other(b.by.team))) if (far(chest(c), o) < BURST && c.ride?.kind !== 'car' && (arena.sees(o, chest(c)) || arena.sees(o, eyes(c)))) strike(c, { ...b, vx: c.x - x, vz: c.z - z }, c.y + 1.2);
+  }
   function strike(who: Player, b: Ball, y: number) {
+    if (who === you && shield) { putOut(who, b.by, b.kind); return; }
     b.by.got++;
     if (b.by === you) on.touched();
     if (who !== you) {
@@ -195,10 +224,11 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       const side = angle(Math.atan2(b.vx, b.vz) - c.h);
       c.mess.push(soak(c.body.upper, side, y - c.y, `#${b.color.getHexString()}`));
     }
-    putOut(who, b.by, b.kind);
+    putOut(who, b.by, b.bomb ? 'bomb' : b.kind);
   }
-  function putOut(who: Player, by: Player | null, how: 'marker' | 'sniper' | 'edge') {
+  function putOut(who: Player, by: Player | null, how: How) {
     if (who.out) return;
+    if (who === you && shield && how !== 'edge') { shield = false; on.shielded(); return; }
     who.out = true;
     if (sniper.by === who) dropSniper(who);
     for (const k of Object.values(known)) k.delete(who);
@@ -532,6 +562,24 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     get sniper() { return sniper; },
     alive, taken, fire, takeSniper, eyes, soaked,
     get level() { return level; },
+    get shield() { return shield; },
+    set shield(v: boolean) { shield = v; },
+    lob(from: P3, dir: P3) {
+      let v = { x: dir.x * 19 + you.vx * 0.5, y: dir.y * 19 + 3.6, z: dir.z * 19 + you.vz * 0.5 }, off = 0.965;
+      // thrown at someone, it comes down on them rather than sailing over
+      for (const f of alive('gold')) {
+        const d = dist(f, from), k = ((f.x - from.x) * dir.x + (f.z - from.z) * dir.z) / (d * Math.hypot(dir.x, dir.z) || 1);
+        if (d > 26 || d < 2 || k < off || Math.abs(f.y - you.y) > 6 || !arena.sees(from, eyes(f))) continue;
+        off = k;
+        const t = d / 17;
+        v = { x: (f.x - from.x) / t + f.vx * 0.7, y: (f.y + 0.9 - from.y) / t + 7 * t, z: (f.z - from.z) / t + f.vz * 0.7 };
+      }
+      balls.push({ ...from, vx: v.x, vy: v.y, vz: v.z, drop: 14, t: 0, by: you, color: colors.blue, kind: 'marker', whizzed: true, bomb: true });
+      you.loud = time;
+      audio.play('paint.whizz', null, { rate: 0.6 });
+    },
+    /** Whether anyone of the other side has the player in plain view. */
+    exposed() { const a = chest(you), b = eyes(you); return bots.some((f) => f.team === 'gold' && !f.out && far(f, you) < (f.gun === 'sniper' ? 130 : level.sight) && (arena.sees(eyes(f), a) || arena.sees(eyes(f), b))); },
     /**
      * The one of the others that is nearly in the sights and in plain view: the way to shoot
      * to hit them, allowing for how they run and how the ball drops.
@@ -578,6 +626,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     set(teams: Record<TeamId, MateId[]>, own: Ride[], next: Level) {
       this.clear();
       level = next;
+      shield = false;
       rides = own;
       time = 0;
       seekAt = rnd(50, 80);

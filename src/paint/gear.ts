@@ -153,7 +153,7 @@ export function createMess(scene: THREE.Object3D, radius = 0.055, clean = false)
     splash, spray,
     show(on: boolean) { root.visible = on; if (!on) { for (const k of quads) { k.o.count = 0; k.next = 0; } list.length = 0; flying.count = drops.count = 0; } },
     /** Draws what is in the air. */
-    update(dt: number, balls: { x: number; y: number; z: number; vx: number; vy: number; vz: number; color: THREE.Color }[]) {
+    update(dt: number, balls: { x: number; y: number; z: number; vx: number; vy: number; vz: number; color: THREE.Color; bomb?: boolean }[]) {
       for (let i = list.length - 1; i >= 0; i--) { const d = list[i]; d.t -= dt; if (d.t <= 0) { list.splice(i, 1); continue; } d.vy -= 12 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; }
       q.identity();
       list.forEach((d, i) => { drops.setMatrixAt(i, m.compose(at.set(d.x, d.y, d.z), q, size.setScalar(d.s * Math.min(1, d.t * 4)))); drops.setColorAt(i, d.c); });
@@ -164,7 +164,7 @@ export function createMess(scene: THREE.Object3D, radius = 0.055, clean = false)
         n.set(b.vx, b.vy, b.vz);
         const v = n.length();
         q.setFromUnitVectors(out, n.normalize());
-        flying.setMatrixAt(i, m.compose(at.set(b.x, b.y, b.z), q, size.set(1, 1, 1 + v * 0.045)));
+        flying.setMatrixAt(i, m.compose(at.set(b.x, b.y, b.z), q, b.bomb ? size.setScalar(3.4) : size.set(1, 1, 1 + v * 0.045)));
         flying.setColorAt(i, b.color);
       }
       for (const o of [drops, flying]) if (o.count) { o.instanceMatrix.needsUpdate = true; o.instanceColor!.needsUpdate = true; }

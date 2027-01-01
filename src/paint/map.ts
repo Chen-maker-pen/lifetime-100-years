@@ -1,6 +1,7 @@
 import type { Ride } from '../drive';
 import type { P2 } from '../trip/layout';
 import { BASES, GROUND, TEAMS, ZONE, type Arena, type Spot, type TeamId } from './arena';
+import { GIFTS, type Present, type Zip } from './extras';
 import type { Player } from './match';
 
 // The map of a paint match: who is where, and what there is to hide behind.
@@ -19,18 +20,19 @@ export interface MapPeople {
   rides: Ride[];
   sniper: P2 | null;
   hide: Spot | null;
+  presents: Present[];
   /** The way the player looks. */
   yaw: number;
 }
 
-export function createPaintMap(arena: Arena) {
+export function createPaintMap(arena: Arena, zips: () => Zip[]) {
   const box = document.createElement('div');
   box.className = 'paint-map';
   box.hidden = true;
   const canvas = document.createElement('canvas');
   const legend = document.createElement('p');
   const key = (color: string, my: string, en: string, shape = '') => { const s = document.createElement('span'), i = document.createElement('i'); i.style.background = color; i.className = shape; s.append(i, `${my} · ${en}`); return s; };
-  legend.append(key('#ffffff', 'ကိုယ်', 'You'), key(TEAMS.blue.color, 'ကိုယ့်ဘက်', 'Your team'), key(TEAMS.gold.color, 'တစ်ဖက်', 'Other team'), key(GREEN, 'ပုန်းစရာ', 'Cover', 'sq'), key('#ffe08a', 'အမိုးတက်လှေကား', 'Stairs to a roof', 'sq'));
+  legend.append(key('#ffffff', 'ကိုယ်', 'You'), key(TEAMS.blue.color, 'ကိုယ့်ဘက်', 'Your team'), key(TEAMS.gold.color, 'တစ်ဖက်', 'Other team'), key(GREEN, 'ပုန်းစရာ', 'Cover', 'sq'), key('#ffe08a', 'အမိုးတက်လှေကား', 'Stairs to a roof', 'sq'), key('#7fe3ff', 'ကြိုးစီးဆင်း', 'Zip line', 'bar'), key(GIFTS.shield.color, 'အကာအကွယ်', 'Shield', 'gem'), key(GIFTS.bombs.color, 'မှင်ဗုံး', 'Paint bombs', 'gem'), key(GIFTS.quick.color, 'အမြန်ပြေး', 'Quick shoes', 'gem'));
   const hint = document.createElement('small');
   hint.textContent = 'M မြေပုံချဲ့ · Bigger map';
   box.append(canvas, legend, hint);
@@ -53,6 +55,8 @@ export function createPaintMap(arena: Arena) {
       g.strokeStyle = '#a9b6c2'; g.lineWidth = 0.35; g.strokeRect(q.roof.x0, q.roof.z0, q.roof.x1 - q.roof.x0, q.roof.z1 - q.roof.z0);
     }
     for (const q of arena.climbs) if (!q.from) { const f = q.path[0]; g.fillStyle = '#ffe08a'; g.fillRect(f.x - 1, f.z - 1, 2, 2); }
+    g.strokeStyle = '#7fe3ff80'; g.lineWidth = 0.45;
+    for (const q of zips()) { g.beginPath(); g.moveTo(q.a.x, q.a.z); g.lineTo(q.b.x, q.b.z); g.stroke(); g.fillStyle = '#7fe3ff'; g.beginPath(); g.arc(q.a.x, q.a.z, 1, 0, 7); g.fill(); }
     g.fillStyle = GREEN;
     for (const b of arena.cover) g.fillRect(b.x0 - 0.15, b.z0 - 0.15, b.x1 - b.x0 + 0.3, b.z1 - b.z0 + 0.3);
     g.lineWidth = 0.6; g.setLineDash([2, 1.4]); g.strokeStyle = '#fff3d2';
@@ -84,6 +88,7 @@ export function createPaintMap(arena: Arena) {
       for (const r of q.rides) { c.fillStyle = '#dfe6ea'; c.save(); c.translate(r.body.x, r.body.z); c.rotate(-r.body.h); c.fillRect(-r.spec.hw, -r.spec.hl, r.spec.hw * 2, r.spec.hl * 2); c.restore(); }
       if (q.hide) { const p = 0.5 + 0.5 * Math.sin(time * 5); c.strokeStyle = GREEN; c.lineWidth = 0.55 * s; c.beginPath(); c.arc(q.hide.x, q.hide.z, (1.8 + p * 1.2) * s, 0, 7); c.stroke(); }
       if (q.sniper) { c.fillStyle = '#ffe08a'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = (i % 2 ? 1 : 2.3) * s; c.lineTo(q.sniper.x + Math.cos(a) * r, q.sniper.z + Math.sin(a) * r); } c.fill(); }
+      for (const g of q.presents) if (g.away <= 0) { c.fillStyle = GIFTS[g.kind].color; c.strokeStyle = '#0d1510'; c.lineWidth = 0.35 * s; c.beginPath(); c.moveTo(g.x, g.z - 2 * s); c.lineTo(g.x + 1.7 * s, g.z); c.lineTo(g.x, g.z + 2 * s); c.lineTo(g.x - 1.7 * s, g.z); c.closePath(); c.fill(); c.stroke(); }
       // a ring round a dot: up on a roof
       const dot = (x: number, y: number, z: number, color: string, alpha = 1) => { c.globalAlpha = alpha; c.fillStyle = color; c.strokeStyle = '#0d1510'; c.lineWidth = 0.35 * s; c.beginPath(); c.arc(x, z, 1.45 * s, 0, 7); c.fill(); c.stroke(); if (y > GROUND + 2.5) { c.strokeStyle = color; c.beginPath(); c.arc(x, z, 2.2 * s, 0, 7); c.stroke(); } c.globalAlpha = 1; };
       for (const m of q.mates) dot(m.x, m.y, m.z, TEAMS.blue.color);

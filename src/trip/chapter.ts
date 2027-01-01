@@ -2330,7 +2330,7 @@ export function createChapter(env: ChapterEnv) {
         p.y = w.y;
         p.heading = root.rotation.y + ride.yaw;
         p.vx = p.vz = 0;
-      } else if (phase !== 'lead' && !drive.riding && !farm.driving) {
+      } else if (phase !== 'lead' && !drive.riding && !farm.driving && !run.lifted) {
         p.y = world.surface(p.x, p.z, p.y);
       }
       if (ride?.sit || roam.bike) me.work = 'sit';
