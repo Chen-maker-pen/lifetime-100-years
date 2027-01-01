@@ -4,7 +4,7 @@ import type { Look } from '../thazin/avatar';
 
 // Who races, and who only talks about it.
 
-export type FriendId = 'bobo' | 'chaw' | 'lone' | 'sein' | 'thiha' | 'ye';
+export type FriendId = 'bobo' | 'chaw' | 'lone' | 'sein' | 'thiha' | 'ye' | 'thet';
 export interface Friend { name: T2; role: T2; color: string; look: Look; /** What they race in. */ car?: Style; }
 
 export const FRIENDS: Record<FriendId, Friend> = {
@@ -20,4 +20,7 @@ export const FRIENDS: Record<FriendId, Friend> = {
     look: { outfit: 'longyi', model: 'man', shirt: '#17181c', longyi: '#5a1626', hat: false, skin: '#c1906b' } },
   ye: { name: ['ရဲကြီး', 'Ye Gyi'], role: ['သီဟရဲ့လူ', 'does what Thiha says'], color: '#3b3f46', car: 'muscle',
     look: { outfit: 'longyi', model: 'farmer', shirt: '#3b3f46', longyi: '#22242a', hat: false, skin: '#8f5d3e' } },
+  // the player's grandfather, who only comes along in Grandpa's five dreams (src/dreams)
+  thet: { name: ['အဖိုးသက်ရှည်', 'Grandpa Thet Shay'], role: ['အသက် ၉၉ နှစ်၊ အိပ်မက် ၅ ခု', 'ninety-nine, with five dreams to go'], color: '#b0703a',
+    look: { outfit: 'longyi', model: 'elder', shirt: '#ece4d2', longyi: '#2f4f63', old: true, hat: false, build: 0.94, skin: '#94633f' } },
 };

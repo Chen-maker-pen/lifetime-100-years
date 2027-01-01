@@ -337,7 +337,8 @@ export function createChapter(env: ChapterEnv) {
     chime: () => sound.chime(),
     say: (line) => say(lineBeat(line, () => living.endTalk())),
     mended: () => !!G.village.familyFloor,
-    vehicle: () => drive.state,
+    // in a scene of a mood's own nobody hails the driver, nor when someone is in the seat already
+    vehicle: () => (run.scene || run.full ? null : drive.state),
     way: (from, to) => findWay(drive.net, from, to),
     saying: () => paused || beats.length > 0 || !!menuChoices || farm.busy || farm.talking,
     shops: world.city.shops, me,
@@ -2533,7 +2534,7 @@ export function createChapter(env: ChapterEnv) {
       return {
         goal: nextStep(), mapOpen: mapBig, journalOpen: living.journalOpen(),
         engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
-        away: !talking && (asleep || !!run.alarm || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
+        away: !talking && (asleep || !!run.alarm || !!run.scene || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
       };
     },
     /** The way there on foot, round houses and fences; null when it is too far to say. */

@@ -28,7 +28,7 @@ export interface Teller {
   earn(n: number, what: T2): void;
 }
 
-type Part = [who: FriendId | 'you' | '', my: string, en: string];
+export type Part = [who: FriendId | 'you' | '', my: string, en: string];
 export const YOU: T2 = ['ကိုယ်တိုင်', 'You'];
 export const called = (id: FriendId | 'you' | '') => (id === '' ? '' : (id === 'you' ? YOU : FRIENDS[id].name).join(' · '));
 
@@ -41,7 +41,7 @@ export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine 
   return { ...line, choices: Array.isArray(end) ? end : [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => { end(); return null; } }] };
 }
 /** An answer, what it does, and what is said back. */
-const say = (my: string, en: string, back: Part[], end: TalkChoice[] | (() => void), does?: () => void): TalkChoice => ({ my, en, pick: () => { does?.(); return tell(back, end); } });
+export const say = (my: string, en: string, back: Part[], end: TalkChoice[] | (() => void), does?: () => void): TalkChoice => ({ my, en, pick: () => { does?.(); return tell(back, end); } });
 
 export const ready = (c: Teller): TalkChoice[] => [
   { my: 'လာ! စမယ်', en: 'Right. To the line!', pick: () => { c.race(); return null; } },
@@ -433,6 +433,17 @@ export const SHOUTS: Record<FriendId, Shouts> = {
     passed: [['နောက်မှာ နေ!', 'Stay back there!']],
     slip: [['ဆရာလေး မကြည့်နဲ့!', 'Don’t look, young master!']],
     close: [['မကပ်နဲ့!', 'Keep off!']],
+  },
+  thet: {
+    start: [['နင်း! နင်း! ငါ့အသက်က ၉၉ ရှိပြီ၊ စောင့်ဖို့ အချိန်မရှိဘူး!', 'Go! Go! I’m ninety-nine, I can’t wait about!']],
+    pass: [['တွေ့လား! အသက်ကြီးသူကို ဦးစားပေးရတယ်!', 'See that? You give way to your elders!'], ['နေရစ်ခဲ့ ကလေး!', 'Bye-bye, little one!']],
+    passed: [['ဟေ့! လူကြီးကို ကျော်မတက်ရဘူး!', 'Hey! No overtaking your elders!'], ['လိုက်! သူ့ဖိနပ်ကြိုး ပြေနေတယ်လို့ အော်လိုက်!', 'After him! Shout that his shoelace is undone!']],
+    crash: [['ဟားဟား! ထပ်လုပ်!', 'Ha ha! Do that again!'], ['ငါ့သွားတု! …အော်၊ ရှိသေးတယ်။', 'My false teeth! …Oh. Still there.']],
+    drift: [['ဝူး! သင်္ဘောတောင် ဒီလို မယိမ်းဖူးဘူး!', 'Whee! Not even my ship rolled like that!']],
+    slip: [['သူ ချော်ပြီ! ငါ မရယ်ပါဘူး။ …ဟားဟား!', 'He slipped! I’m not laughing. …Ha ha!']],
+    behind: [['မလောနဲ့။ ငါ နှစ်ရှစ်ဆယ် စောင့်ပြီးပြီ၊ နောက်တစ်ကွေ့ စောင့်နိုင်တယ်။', 'No hurry. I’ve waited eighty years, I can wait for one more bend.']],
+    lead: [['ငါတို့ ရှေ့ဆုံး! နောက်လှည့်ပြီး လက်ပြလို့ ရလား!', 'We’re in front! May I turn round and wave?']],
+    close: [['သူ့လက်ဖက်ရည်နံ့တောင် ရတယ်!', 'I can smell the tea on him!']],
   },
 };
 

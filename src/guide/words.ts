@@ -48,6 +48,7 @@ export const DRIVING: { text: T2; keys: [caps: string[], what: T2][] } = {
 
 /** Where to begin in each game mood. */
 export const FIRST: Record<MoodId, T2> = {
+  dreams: ['အဖိုးကို ဆိုက်ကားပေါ်တင်ပြီး မြှားအတိုင်း နင်းပါ။ J နှိပ်ရင် အိပ်မက်စာအုပ် ဖွင့်မယ်။', 'Take Grandpa in the trishaw and follow the arrows. J opens his notebook of dreams.'],
   farm: ['ပျိုးစည်းကောက်ပြီး စပါးစိုက်ပါ။ O နှိပ်ရင် လယ်က သူ့ဘာသာ အလုပ်လုပ်မယ်။', 'Pick up the seedlings and plant rice. Press O and the farm works by itself.'],
   bell: ['သဇင်ရွာ လက်ဖက်ရည်ဆိုင်က ဦးဖိုးသာနဲ့ စကားပြောပါ။', 'Talk to U Phoe Thar at Thazin’s tea stall.'],
   paint: ['ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး အဖွဲ့ရွေးပါ။ ပွဲထဲမှာ mouse နဲ့ ချိန်၊ click နဲ့ ပစ်။', 'Talk to U Sein Win and pick a side. In the match, aim with the mouse and click to shoot.'],

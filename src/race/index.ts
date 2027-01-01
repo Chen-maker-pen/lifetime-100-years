@@ -17,7 +17,7 @@ import { createRaceHud, lapTime, type ResultRow } from './hud';
 import { BAY, createNight, type Trail } from './night';
 import { createPack, type Pack } from './pack';
 import { fresh, PRICES, tuneOf, type RaceState } from './state';
-import { BICKER, called, chapterOf, CHAPTERS, LONG, lostEnd, NIGHT, QUARRELS, ready, SHOUTS, sides, tell, YOU, type Moment, type Rival, type Teller } from './story';
+import { BICKER, called, chapterOf as written, CHAPTERS, LONG, lostEnd, NIGHT, QUARRELS, ready, SHOUTS, sides, tell, YOU, type Chapter, type Moment, type Rival, type Teller } from './story';
 
 // "Kings of the Moat Road" (ကျုံးဘုရင်): the racing mood. The words are in
 // story.ts, the courses in courses.ts, the other drivers in pack.ts and the
@@ -54,7 +54,21 @@ interface Heat {
   trail: Trail | null; called: boolean; gates: number; rest: number; rested: 'yes' | 'no' | null; extra: number; wash: number;
 }
 
-export function createRace(host: MoodHost): MoodRun {
+/** What another mood can change when it has these races in it (src/dreams). */
+export interface RaceGuest {
+  /** Told in place of the first chapter. */
+  first: Chapter;
+  /** That chapter has been won and talked over. */
+  won(): void;
+  /** Who sits behind the player in that race, and shouts about it. */
+  rider: FriendId;
+  /** Someone more at the tea table. */
+  here(): FriendId[];
+}
+
+export function createRace(host: MoodHost, guest?: RaceGuest) {
+  const chapterOf = (n: number): Chapter => (n === 0 && guest ? guest.first : written(n));
+  const along = (): FriendId[] => (guest && heat?.chapter === 0 ? [guest.rider] : []);
   const { p, drive, world, game, camera } = host;
   const s = host.load<RaceState>(fresh);
   const garage = createGarage(host);
@@ -102,11 +116,11 @@ export function createRace(host: MoodHost): MoodRun {
   }
   function muster() {
     const four: FriendId[] = ['bobo', 'chaw', 'lone', 'sein'];
-    garage.muster(s.step < 2 ? four
+    garage.muster([...(guest?.here() ?? []), ...((): FriendId[] => (s.step < 2 ? four
       : s.step < 4 ? [...four, 'thiha', 'ye']
         : s.step === 4 ? ['chaw', 'lone', 'sein']
           : s.step === 5 ? [...(sides(s) ? four : four.slice(1)), 'thiha', 'ye']
-            : s.end === 'tea' ? [...four, 'thiha'] : four);
+            : s.end === 'tea' ? [...four, 'thiha'] : four))()]);
   }
 
   // ----- Talk
@@ -114,7 +128,7 @@ export function createRace(host: MoodHost): MoodRun {
     s, name: () => host.name(),
     trust(who, n) { s.trust[who] = (s.trust[who] ?? 0) + n; keep(); },
     rile(who) { s.heat[who] = 1; keep(); },
-    race: () => start(CHAPTERS[s.step].course, s.step),
+    race: () => start(chapterOf(s.step).course, s.step),
     next() {
       s.step++;
       s.opened = false;
@@ -125,6 +139,7 @@ export function createRace(host: MoodHost): MoodRun {
       const away = heat;
       const then = () => {
         host.sound.chime();
+        if (guest && s.step === 1) { guest.won(); return; }
         if (s.step < STORY) host.toast([`အခန်း ${s.step + 1} — ${CHAPTERS[s.step].title[0]}`, `Chapter ${s.step + 1}: ${CHAPTERS[s.step].title[1]}`], true);
       };
       if (away) home(() => then()); else { stock(); then(); }
@@ -136,7 +151,7 @@ export function createRace(host: MoodHost): MoodRun {
   function hail(id: FriendId) {
     garage.speak(id, 6);
     if (s.step >= STORY) { quarrel(); return; }
-    const ch = CHAPTERS[s.step];
+    const ch = chapterOf(s.step);
     if (s.opened) { host.say(tell([ch.again], ready(teller))); return; }
     // the scene is set first: its hour, its weather, and who is there
     fade(() => {
@@ -250,7 +265,7 @@ export function createRace(host: MoodHost): MoodRun {
   }
   function field(id: CourseId, chapter: number | null): Rival[] {
     if (chapter !== null) {
-      const ease = 1 - Math.min(0.16, (chapter === LONG ? longRun().tries : s.tries) * 0.035);
+      const ease = guest && chapter === 0 ? 1 - Math.min(0.3, s.tries * 0.07) : 1 - Math.min(0.16, (chapter === LONG ? longRun().tries : s.tries) * 0.035);
       return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease }));
     }
     const car = courseOf(id).kind === 'car';
@@ -270,7 +285,7 @@ export function createRace(host: MoodHost): MoodRun {
       const rivals = field(id, chapter);
       const gap = c.kind === 'car' ? 6.5 : 4;
       const spot = (i: number) => ({ s: 2 + (rivals.length - i) * gap, side: i % 2 ? (placeOn(c, 2).lo < -5 ? -4 : -2.3) : 0.2 });
-      const pack = createPack(host.scene, drive, c, rivals.map((r) => ({ ...r, heat: s.heat[r.id], color: c.kind === 'car' ? { bobo: '#c8321e', chaw: '#1f8a8a', thiha: '#f0c419', ye: '#2b2e34', lone: '#d9a21e', sein: '#8a8f96' }[r.id] : undefined })), spot);
+      const pack = createPack(host.scene, drive, c, rivals.map((r) => ({ ...r, heat: s.heat[r.id], color: c.kind === 'car' ? { bobo: '#c8321e', chaw: '#1f8a8a', thiha: '#f0c419', ye: '#2b2e34', lone: '#d9a21e', sein: '#8a8f96', thet: '#b0703a' }[r.id] : undefined })), spot);
       const trail = c.id === 'long' ? night.open(c) : null;
       if (trail) pack.trail(trail.pit, trail.pools);
       const slot = spot(rivals.length);
@@ -368,11 +383,11 @@ export function createRace(host: MoodHost): MoodRun {
   /** One of `who` has something to say about it. */
   function jeer(moment: Moment, who: FriendId[], odds = 1) {
     if (shouting() || Math.random() > odds) return;
-    const can = who.filter((id) => SHOUTS[id][moment]);
+    const can = [...who, ...along(), ...along()].filter((id) => SHOUTS[id][moment]);
     if (can.length) { const id = pick(can); shout(id, pick(SHOUTS[id][moment]!)); }
   }
   /** Those who watch, and shout advice down the telephone. */
-  const crowd = (): FriendId[] => (['chaw', 'lone', 'sein'] as FriendId[]).filter((id) => !heat?.pack.runners.some((r) => r.id === id));
+  const crowd = (): FriendId[] => (along().length ? [] : ['chaw', 'lone', 'sein'] as FriendId[]).filter((id) => !heat?.pack.runners.some((r) => r.id === id));
 
   // ----- Every frame of it
   function run(h: Heat, dt: number, time: number) {
@@ -605,7 +620,7 @@ export function createRace(host: MoodHost): MoodRun {
   function idle(dt: number) {
     const near = far(GARAGE);
     if (set && !host.reading() && near > 70) unstage();
-    hud.away = !moving && near > 70 && host.free() && !host.reading();
+    hud.away = !guest && !moving && near > 70 && host.free() && !host.reading();
     if (near > 22 || host.reading()) { talkers = null; return; }
     if (!talkers) {
       gossip -= dt;
@@ -638,17 +653,17 @@ export function createRace(host: MoodHost): MoodRun {
   }));
 
   stock();
-  return {
+  const run1: MoodRun = {
     things,
     next() {
       if (heat) return { my: heat.course.name[0], en: heat.course.name[1] };
       if (s.step >= STORY) return { my: 'သူငယ်ချင်းတွေနဲ့ ငြင်းပြီး ပြိုင်ပါ', en: 'Argue with your friends, and race for it', at: TABLE };
-      const ch = CHAPTERS[s.step];
+      const ch = chapterOf(s.step);
       return { my: `ဂိုဒေါင်မှာ သူငယ်ချင်းတွေနဲ့ စကားပြောပါ — ${ch.title[0]}`, en: `Talk to your friends at the garage: ${ch.title[1]}`, at: TABLE };
     },
     journal() {
       if (s.step >= STORY) return [{ title: ['ကျုံးဘုရင်', 'King of the Moat'], text: [`ပွဲ ${s.races} ပွဲ၊ နိုင် ${s.wins} ပွဲ။ ${s.end === 'tea' ? 'သီဟလည်း အခု လက်ဖက်ရည်ဝိုင်းထဲမှာ။' : 'သီဟတော့ မပေါ်လာသေးဘူး။'}`, `${s.races} races, ${s.wins} won. ${s.end === 'tea' ? 'Thiha has a stool at the tea table now.' : 'Thiha has not been back.'}`], main: true }];
-      const ch = CHAPTERS[s.step];
+      const ch = chapterOf(s.step);
       return [{ title: [`အခန်း ${s.step + 1}/${STORY} — ${ch.title[0]}`, `Chapter ${s.step + 1} of ${STORY}: ${ch.title[1]}`], text: [`${courseOf(ch.course).name[0]}။ ${ch.goal[0]}။`, `${courseOf(ch.course).name[1]}. ${ch.goal[1]}.`], main: true }];
     },
     dots() {
@@ -694,4 +709,15 @@ export function createRace(host: MoodHost): MoodRun {
     },
     debug: { s, start, hail, hailLong, putBack, get heat() { return heat; }, course, garage, home, keep, stock },
   };
+  const more = {
+    /** Whether a race is on, or about to be. */
+    get racing() { return !!heat || moving; },
+    /** What the player is riding in it. */
+    get mount() { return heat?.ride ?? null; },
+    hail, garage, muster, stock,
+    /** The record it keeps, for a mood that shows it. */
+    record: s as Readonly<RaceState>,
+  };
+  // with its getters, which Object.assign would read once and for all
+  return Object.defineProperties(run1, Object.getOwnPropertyDescriptors(more)) as MoodRun & typeof more;
 }

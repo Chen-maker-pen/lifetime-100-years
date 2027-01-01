@@ -150,6 +150,10 @@ export interface MoodRun {
    * mood's own things and vehicles. Farm work waits.
    */
   readonly alarm?: boolean;
+  /** A scene is being played in the open street: people go about their day, but the new player's guide keeps quiet. */
+  readonly scene?: boolean;
+  /** Someone of the mood's own has the passenger's seat, so nobody else asks for a ride. */
+  readonly full?: boolean;
   /** No going home to sleep just now, for the same reasons or in the middle of a fight. */
   readonly restless?: boolean;
   /** Things of the mood that E goes to before the farm's own jobs and the people standing by. */
