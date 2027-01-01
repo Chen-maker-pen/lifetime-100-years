@@ -11,6 +11,10 @@ body.racing #next, body.racing #bag, body.racing footer, body.racing #mood, body
 .race-hud .clock { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 14; width: 230px; padding: 6px 14px 8px; border-radius: 12px; background: #0f1711cc; text-align: center; pointer-events: none; }
 .race-hud .clock b { font: 700 1.7rem/1.15 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff6dc; }
 .race-hud .clock small { display: block; min-height: 1em; font-size: .72rem; opacity: .85; }
+.race-hud .duty { margin: 3px -6px 0; padding: 1px 8px; border-radius: 7px; background: #ffd24a; color: #1a1b1d; font-size: .8rem; font-weight: 600; line-height: 1.75; }
+.race-hud .duty[hidden] { display: none; }
+.race-hud .duty[data-state=done] { background: #2f7a4a; color: #fff; }
+.race-hud .duty[data-state=fined] { background: #b3261a; color: #fff; }
 .race-hud .way { height: 5px; margin: 3px 0 4px; border-radius: 3px; background: #ffffff2b; overflow: hidden; }
 .race-hud .way i { display: block; height: 100%; background: #38e08a; transform-origin: left; }
 .race-hud .bend { position: fixed; right: 22px; top: 16px; z-index: 14; display: grid; justify-items: center; padding: 6px 16px 10px; border-radius: 12px; background: #1d4f9ae0; border: 2px solid #fff; color: #fff; pointer-events: none; }
@@ -25,6 +29,7 @@ body.racing #next, body.racing #bag, body.racing footer, body.racing #mood, body
 .race-home { position: fixed; right: 18px; bottom: calc(var(--bar, 34px) + 26px); z-index: 12; }
 .race-shout { position: fixed; left: 50%; top: 104px; z-index: 15; display: flex; align-items: center; gap: 12px; max-width: min(620px, 72vw); padding: 8px 18px 9px 9px; border-radius: 32px; background: #0f1711e6; pointer-events: none; transform: translateX(-50%); }
 .race-shout.on { animation: race-shout .22s ease-out; }
+.race-hud:has(.duty:not([hidden])) ~ .race-shout { top: 136px; }
 .race-shout > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; font: 800 1.25rem system-ui, sans-serif; color: #fff; }
 .race-shout b { font-size: .74rem; }
 .race-shout p { margin: 0; font-size: 1.05rem; line-height: 1.6; }
@@ -50,6 +55,7 @@ body.racing #next, body.racing #bag, body.racing footer, body.racing #mood, body
 .race-page li { display: grid; grid-template-columns: 1.4rem 12px 1fr auto; align-items: center; gap: 10px; padding: 5px 12px; border-radius: 8px; text-align: left; }
 .race-page li.me { background: #ffd27a2b; }
 .race-page li b { font-variant-numeric: tabular-nums; }
+.race-page li .how { grid-column: 3 / -1; text-align: right; font-size: .8rem; color: #ff9d8a; font-variant-numeric: tabular-nums; }
 .race-page .facts { font-size: .88rem; color: #ffe2a0; }
 .race-page .acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .race-page button { background: #2f5a3b; border-color: #8fd0a0; }

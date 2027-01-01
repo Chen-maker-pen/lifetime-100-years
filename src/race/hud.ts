@@ -16,7 +16,9 @@ export const lapTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(
 export interface Racer { name: T2; color: string; }
 
 export interface Standing { id: string; name: T2; gap: string; hot?: boolean; }
-export interface ResultRow { id: string; name: T2; time: string; }
+export interface ResultRow { id: string; name: T2; time: string; /** How that time came about. */ how?: string; }
+/** Something that has to be done on the way: still to do, done, or paid for. */
+export interface Duty { text: string; state: 'due' | 'done' | 'fined'; }
 
 /** `reset` is left out where nobody can lose the road. */
 export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }, people: Record<string, Racer> = FRIENDS, homeward: T2 = ['ဂိုဒေါင်ပြန်', 'Back to the garage']) {
@@ -33,7 +35,8 @@ export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }
   const bar = el('i');
   way.append(bar);
   const best = el('small');
-  top.append(time, way, best);
+  const duty = el('div', 'duty');
+  top.append(time, way, best, duty);
   const bend = el('div', 'bend');
   const arrow = el('b'), far = el('span');
   bend.append(arrow, far);
@@ -73,12 +76,14 @@ export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }
   return {
     /** Clears the everyday HUD away for the length of a race. */
     racing(on: boolean) { document.body.classList.toggle('racing', on); if (!on) box.hidden = bend.hidden = note.hidden = true; },
-    show(o: { place: number; of: number; order: Standing[]; time: number; way: number; best: number | null; lap: string | null }) {
+    show(o: { place: number; of: number; order: Standing[]; time: number; way: number; best: number | null; lap: string | null; duty?: Duty | null }) {
       box.hidden = false;
       text(place, `${o.place}/${o.of}`);
       text(time, lapTime(o.time));
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, o.way)).toFixed(3)})`;
       text(best, [o.lap, o.best && `စံချိန် · Best ${lapTime(o.best)}`].filter(Boolean).join(' · '));
+      duty.hidden = !o.duty;
+      if (o.duty) { duty.dataset.state = o.duty.state; text(duty, o.duty.text); }
       const key = JSON.stringify(o.order);
       if (key === orderKey) return;
       orderKey = key;
@@ -133,6 +138,7 @@ export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }
         const dot = el('i');
         dot.style.background = colour(r.id);
         li.append(el('span', 'n', String(i + 1)), dot, el('span', 'who', `${r.name[0]} · ${r.name[1]}`), el('b', '', r.time));
+        if (r.how) li.append(el('small', 'how', r.how));
         return li;
       }));
       const acts = el('div', 'acts');
@@ -140,6 +146,8 @@ export function createRaceHud(on: { reset?(): void; quit(): void; home(): void }
       page.className = `race-page ${o.good ? 'good' : ''}`;
       page.replaceChildren(el('h2', '', o.title[0]), el('h3', '', o.title[1]), el('p', '', o.sub[0]), el('p', 'en', o.sub[1]), table, ...o.facts.map((f) => el('p', 'facts', f)), acts);
       page.hidden = false;
+      // the page has the last word on who came where
+      box.hidden = true;
     },
   };
 }

@@ -51,7 +51,7 @@ interface Heat {
   ahead: Set<FriendId>;
   lost: number; wrong: number; last: number; close: number; slide: number; tow: number; led: boolean; stopped: number; jolt: number; tick: number;
   /** The long race: its stops and water, gates already passed, seconds rested at the tea house (or done with it), and time added. */
-  trail: Trail | null; gates: number; rest: number; rested: 'yes' | 'no' | null; extra: number; wash: number;
+  trail: Trail | null; called: boolean; gates: number; rest: number; rested: 'yes' | 'no' | null; extra: number; wash: number;
 }
 
 export function createRace(host: MoodHost): MoodRun {
@@ -282,7 +282,7 @@ export function createRace(host: MoodHost): MoodRun {
       drive.follow({ pts: c.marks, at: () => heat?.s ?? 0 });
       hud.racing(true);
       hud.big(c.name[0], c.name[1], 'small title');
-      heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9, trail, gates: 0, rest: 0, rested: null, extra: 0, wash: 0 };
+      heat = { course: c, pack, ride, chapter, phase: 'grid', t: 0, clock: 0, s: slot.s, side: slot.side, time: null, lines: 0, cues: 0, ahead: new Set(rivals.map((r) => r.id)), lost: 0, wrong: 0, last: 0, close: 0, slide: 0, tow: 0, led: false, stopped: 0, jolt: 0, tick: 9, trail, called: false, gates: 0, rest: 0, rested: null, extra: 0, wash: 0 };
     });
   }
   function putBack() {
@@ -301,12 +301,14 @@ export function createRace(host: MoodHost): MoodRun {
   }
 
   /** Who came where, with the times of those still on the road worked out. */
+  /** Seconds a rival is behind the player, once the player's penalty is counted in; negative is ahead. */
+  const behind = (h: Heat, r: { s: number; v: number; time: number | null; broken: boolean }) => (r.broken ? 999 : r.time !== null ? r.time - h.clock : (h.s - r.s) / Math.max(12, r.v)) - h.extra;
   function results(h: Heat): (ResultRow & { sort: number })[] {
     const rows = h.pack.runners.map((r) => {
       const time = r.broken ? Infinity : r.time ?? h.clock + (h.course.len - r.s) / Math.max(12, r.v);
       return { id: r.id as FriendId | 'you', name: r.name, time: r.broken ? 'စက်ပျက် · broke down' : lapTime(time), sort: time };
     });
-    rows.push({ id: 'you', name: [host.name(), YOU[1]], time: lapTime(h.time!), sort: h.time! });
+    rows.push({ id: 'you', name: [host.name(), YOU[1]], time: lapTime(h.time!), sort: h.time!, ...(h.extra ? { how: `မောင်းချိန် Drive ${lapTime(h.time! - h.extra)} + ဒဏ် Penalty ${h.extra} s` } : {}) });
     return rows.sort((a, b) => a.sort - b.sort);
   }
   function finished(h: Heat) {
@@ -330,7 +332,11 @@ export function createRace(host: MoodHost): MoodRun {
     h.t = 0;
     const facts = [];
     if (purse) facts.push(`ဆုကြေး +${purse.toLocaleString('en-US')} ကျပ် · Prize`);
-    if (h.rested === 'no') facts.push(`လမ်းလယ်ဆိုင်မှာ မရပ်ခဲ့လို့ +${BAY.fine} စက္ကန့် · Did not stop at the tea house`);
+    if (h.rested === 'no') {
+      const across = rows.filter((r) => r.id !== 'you' && r.sort < h.time! - h.extra).length + 1;
+      facts.push(across < place ? `မျဉ်းကို ${across === 1 ? 'ပထမဆုံး' : `အဆင့် ${across} နဲ့`} ဖြတ်ခဲ့ပေမဲ့ လက်ဖက်ရည်ဆိုင်မှာ မရပ်ခဲ့လို့ +${BAY.fine} စက္ကန့် ဒဏ်ထိပြီး အဆင့် ${place} ဖြစ်သွားတယ်` : `လက်ဖက်ရည်ဆိုင်မှာ မရပ်ခဲ့လို့ +${BAY.fine} စက္ကန့် ဒဏ်ထိတယ်`,
+        across < place ? `You crossed the line ${['', '1st', '2nd', '3rd', '4th'][across]}, but missing the tea stop cost ${BAY.fine} seconds` : `Missing the tea stop cost ${BAY.fine} seconds`);
+    }
     if (record) facts.push(best === undefined ? 'ပထမဆုံး စံချိန် · First time set' : `စံချိန်သစ်! ${lapTime(best)} ကနေ ${lapTime(h.time!)} · New best`);
     const again: [T2, () => void] = [['ထပ်ပြိုင်', 'Race again'], () => start(h.course.id, h.chapter)];
     const back: [T2, () => void] = [['ဂိုဒေါင်ပြန်', 'Back to the garage'], () => home(() => { if (ch && !won) host.say(tell(ch.lost(teller), lostEnd(h.chapter === LONG ? nightTeller : teller))); })];
@@ -421,15 +427,18 @@ export function createRace(host: MoodHost): MoodRun {
     }
 
     // ----- where everyone is
-    guide.update(c, pack.pace, h.s, me.v, ride.y);
-    const order = [...pack.runners.map((r) => ({ id: r.id as FriendId | 'you', s: r.s, name: r.name, broken: r.broken })), { id: 'you' as const, s: h.s, name: [host.name(), 'You'] as T2, broken: false }]
-      .sort((x, y) => y.s - x.s);
+    guide.update(c, pack.pace, h.s, me.v, ride.y, h.trail && !h.rested ? [h.trail.pit - 20, h.trail.pit + BAY.after] : null);
+    const order = [...pack.runners.map((r) => ({ id: r.id as FriendId | 'you', s: r.s, name: r.name, broken: r.broken, late: behind(h, r) })), { id: 'you' as const, s: h.s, name: [host.name(), 'You'] as T2, broken: false, late: 0 }]
+      // a penalty counts from the moment it is given, so that the finish holds no surprise
+      .sort((x, y) => (h.extra ? x.late - y.late : y.s - x.s));
     const place = order.findIndex((o) => o.id === 'you') + 1;
     const pass = Math.floor(h.s / (c.len / (c.laps ?? 1)));
     hud.show({
-      place, of: order.length, time: h.clock + h.extra, way: h.s / c.len, best: s.best[c.id] ?? null,
+      place, of: order.length, time: h.clock, way: h.s / c.len, best: s.best[c.id] ?? null,
       lap: c.laps ? `အပတ် ${Math.min(c.laps, pass + 1)}/${c.laps} · Lap` : null,
-      order: order.map((o) => { const d = (o.s - h.s) / Math.max(9, me.v); return { id: o.id, name: o.name, hot: o.id !== 'you' && !!s.heat[o.id], gap: o.id === 'you' ? '' : o.broken ? '🔧' : `${d > 0 ? '−' : '+'}${Math.min(99, Math.abs(d)).toFixed(1)}` }; }),
+      order: order.map((o) => { const d = h.extra ? -o.late : (o.s - h.s) / Math.max(9, me.v); return { id: o.id, name: o.name, hot: o.id !== 'you' && !!s.heat[o.id], gap: o.id === 'you' ? '' : o.broken ? '🔧' : `${d > 0 ? '−' : '+'}${Math.min(99, Math.abs(d)).toFixed(1)}` }; }),
+      duty: !h.trail ? null : h.rested === 'yes' ? { state: 'done', text: '☕ ရပ်ပြီးပြီ ✓ Tea stop done' } : h.rested === 'no' ? { state: 'fined', text: `☕ မရပ်ခဲ့ +${BAY.fine} s Penalty` }
+        : { state: 'due', text: `☕ ရပ်ရမယ် Tea stop · ${h.trail.pit - h.s > 950 ? `${((h.trail.pit - h.s) / 1000).toFixed(1)} km` : `${Math.max(0, Math.round((h.trail.pit - h.s) / 10) * 10)} m`}` },
     });
     const bend = c.bends.find((q) => q.s > h.s - 2 && q.s - h.s < 30 + me.v * 2.6);
     hud.bend(bend ? { left: bend.left, sharp: bend.sharp, in: Math.max(0, bend.s - h.s) } : null);
@@ -510,19 +519,32 @@ export function createRace(host: MoodHost): MoodRun {
       if (gate && h.s > gate.s) { h.gates++; hud.big(gate.name[0], `${gate.name[1]} · ${lapTime(h.clock)} · ${place}/${order.length}`, 'small title'); }
       if (!h.rested) {
         const to = pit - h.s;
+        if (to < BAY.call && !h.called) {
+          h.called = true;
+          hud.big('☕ ရပ်ရမယ်', `Tea stop ahead · ${BAY.stay} s, or +${BAY.fine} s`, 'small title');
+          audio.play('bell.small');
+          shout('sein', ['ရှေ့မှာ ငါ့ဆိုင်! အဝါရောင်ဆိုင်းဘုတ်အောက်မှာ ရပ်!', 'My stop’s just ahead! Pull up past the yellow sign!'], true);
+        }
         if (to < BAY.before && to > -BAY.after) {
+          // S held down stops here, and does not go on into reverse
+          if (b.v < 0) b.v = 0;
           if (me.v < 0.8) h.rest += dt;
           h.stopped = 0;
           const still = Math.max(1, Math.ceil(BAY.stay - h.rest));
           calm = me.v < 0.8;
-          word = calm ? [`လက်ဖက်ရည်သောက်နေတယ်… ${['', '၁', '၂', '၃'][still]}`, `Tea… ${still}`] : ['ဒီမှာ ရပ်! S', 'Stop here! S'];
+          word = calm ? [`လက်ဖက်ရည်သောက်နေတယ်… ${['', '၁', '၂', '၃'][still]}`, `Tea… ${still}`] : ['ရပ်! ရပ်! S ကို ဖိထား', 'Stop here! Hold S'];
           if (h.rest >= BAY.stay) { h.rested = 'yes'; hud.big('ထွက်!', 'GO!', 'go'); audio.play('bell.gong'); shout('sein', ['သောက်ပြီးပြီ! ကဲ၊ သွား! မိုးကြိုးလာပြီ!', 'Drunk it? Then go! There’s thunder coming!'], true); }
         } else if (to <= -BAY.after) {
           h.rested = 'no';
           h.extra += BAY.fine;
           hud.big(`+${BAY.fine}`, 'လက်ဖက်ရည် မသောက်ခဲ့ဘူး · You missed the tea stop', 'small title');
           shout('sein', ['ဟေ့! လက်ဖက်ရည် အေးသွားပြီ! ၁၅ စက္ကန့် ဒဏ်!', 'Hey! Your tea’s going cold! Fifteen seconds for that!'], true);
-        } else if (to < 260) { calm = to > 110; word = [`လမ်းလယ် လက်ဖက်ရည်ဆိုင်မှာ ရပ်ပါ · ${Math.round(to / 10) * 10} m`, 'Stop at the Halfway Tea House']; }
+        } else if (to < BAY.call) {
+          // red from where the brakes are needed, in the wet
+          const m10 = Math.round(to / 10) * 10;
+          calm = to > me.v * me.v / 12 + me.v;
+          word = calm ? [`လက်ဖက်ရည်ဆိုင်မှာ ${BAY.stay} စက္ကန့် ရပ်ရမယ် · ${m10} m`, `Stop ${BAY.stay} s at the tea house`] : [`ဘရိတ်! S · ${m10} m`, 'Brake for the tea stop!'];
+        }
       }
     }
     if (h.lost > 1.2 || (h.stopped > 3 && !word)) word = ['လမ်းပေါ် ပြန်တင်ဖို့ R နှိပ်ပါ', 'Press R to get back on the road'];

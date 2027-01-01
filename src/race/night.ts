@@ -30,7 +30,7 @@ const GATES: { x: number; z: number; from: number; name: T2 }[] = [
   { x: 900, z: -418, from: 0.62, name: ['မြို့ပတ်လမ်း မြောက်ဘက်', 'Ring Road north'] },
 ];
 /** The stop: this far before the tea house and past it counts, for this long, or it costs this much. */
-export const BAY = { before: 34, after: 7, stay: 3, fine: 15 };
+export const BAY = { before: 50, after: 40, stay: 3, fine: 15, call: 320 };
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -80,6 +80,24 @@ export function createNight(scene: THREE.Object3D, world: TripWorld) {
   scene.add(root);
   const water = new THREE.MeshStandardMaterial({ color: '#1e2a31', roughness: 0.05, metalness: 0.75, transparent: true, opacity: 0, depthWrite: false, emissive: '#7fa6bd', emissiveIntensity: 0.1, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   const paint = new THREE.MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+  // the board over the road where the bay begins
+  const card = document.createElement('canvas');
+  card.width = 1024;
+  card.height = 192;
+  const ink = card.getContext('2d')!;
+  ink.fillStyle = '#ffd24a';
+  ink.fillRect(0, 0, 1024, 192);
+  ink.fillStyle = '#1a1b1d';
+  ink.fillRect(12, 12, 1000, 168);
+  ink.fillStyle = '#ffd24a';
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
+  ink.font = "700 84px 'Noto Sans Myanmar', 'Myanmar Sangam MN', system-ui, sans-serif";
+  ink.fillText('☕ ဒီမှာ ရပ် · STOP', 512, 100, 940);
+  const face = new THREE.CanvasTexture(card);
+  face.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.MeshBasicMaterial({ map: face }), post = new THREE.MeshBasicMaterial({ color: '#c99a24' });
+
   // what a car throws up
   const DROPS = 140;
   const at = new Float32Array(DROPS * 3).fill(-999), going = new Float32Array(DROPS * 3), left = new Float32Array(DROPS);
@@ -113,6 +131,20 @@ export function createNight(scene: THREE.Object3D, world: TripWorld) {
       // the bay in front of the tea house: a yellow line along each end and side
       const { lo, hi } = placeOn(c, pit), a = pit - BAY.before, b = pit + BAY.after;
       for (const s of [a, b]) patch(c, s, s + 0.5, (lo + hi) / 2, () => (hi - lo) / 2 + 1, paint);
+      const gate = placeOn(c, a, (lo + hi) / 2), ground = world.surface(gate.x, gate.z), wide = hi - lo + 3;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.7), board);
+      sign.position.set(gate.x, ground + 6.4, gate.z);
+      sign.rotation.y = gate.h;
+      root.add(sign);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.16, 0.16), post);
+      bar.position.set(gate.x, ground + 7.35, gate.z);
+      bar.rotation.y = gate.h;
+      root.add(bar);
+      for (const e of [-1, 1]) {
+        const p = placeOn(c, a, (lo + hi) / 2 + e * wide / 2), pole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 7.9, 0.2), post);
+        pole.position.set(p.x, ground + 3.5, p.z);
+        root.add(pole);
+      }
       for (let s = a; s < b; s += 5) patch(c, s, s + 2.4, hi + 1, () => 0.12, paint);
       root.visible = true;
       this.sky(0);

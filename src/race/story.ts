@@ -463,7 +463,7 @@ export const QUARRELS: { who: FriendId; my: string; en: string }[] = [
 export const LONG = -1;
 export const NIGHT: Chapter = {
   course: 'long', title: ['မိုးညခရီးရှည်', 'The Long Wet Night'],
-  goal: ['ပုသိမ်ကြီးကို ပထမဆုံး ရောက်အောင်မောင်းပါ', 'Be the first into Pathein Gyi'], prize: 15000,
+  goal: ['လမ်းလယ်ဆိုင်မှာ ၃ စက္ကန့် ရပ်ပြီး ပုသိမ်ကြီးကို ပထမဆုံး ရောက်အောင်မောင်းပါ', 'Stop 3 seconds for tea on the way, and be the first into Pathein Gyi'], prize: 15000,
   field: () => [{ id: 'lone', skill: 0.85 }, { id: 'bobo', skill: 0.87 }, { id: 'chaw', skill: 0.89 }],
   won: (p) => p === 1,
   open: (c) => tell([
