@@ -66,8 +66,8 @@ export function createGuide(scene: THREE.Object3D, world: TripWorld) {
       root.visible = true;
     },
     close() { root.visible = false; },
-    /** Lays the arrows out from `s` onwards for someone doing `v0`. */
-    update(course: Course, pace: Float32Array, s: number, v0: number, y: number) {
+    /** Lays the arrows out from `s` onwards for someone doing `v0`; `halt` is a stretch to stop in. */
+    update(course: Course, pace: Float32Array, s: number, v0: number, y: number, halt: [number, number] | null = null) {
       const first = Math.ceil((s + 8) / EVERY) * EVERY;
       let n = 0;
       let high = y;
@@ -80,7 +80,7 @@ export function createGuide(scene: THREE.Object3D, world: TripWorld) {
         e.set(Math.atan2(rise, 2), p.h, 0);
         m.compose(v.set(p.x, high + 0.12, p.z), q.setFromEuler(e), one);
         arrows.setMatrixAt(n, m);
-        const want = pace[Math.min(pace.length - 1, Math.round(at / course.step))];
+        const want = halt && at > halt[0] && at < halt[1] ? 0 : pace[Math.min(pace.length - 1, Math.round(at / course.step))];
         // what could still be shed by the time it is reached
         const then = Math.sqrt(Math.max(0, v0 * v0 - 2 * 7 * (at - s)));
         arrows.setColorAt(n, then > want * 1.12 ? colours.brake : want < 15 ? colours.ease : colours.go);
