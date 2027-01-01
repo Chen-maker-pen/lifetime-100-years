@@ -33,6 +33,10 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void;
   const scope = el('div', 'scope'), zoom = el('span');
   scope.append(el('i', 'h'), el('i', 'v'), zoom);
   scope.hidden = true;
+  const state = el('div', 'state'), stateMy = el('b'), stateEn = el('small');
+  state.append(stateMy, stateEn);
+  const bag = el('div', 'bag'), bombs = el('span'), armour = el('span', 'armour', '🛡');
+  bag.append(armour, bombs);
   const edge = el('div', 'edge');
   edge.hidden = true;
   const mess = el('canvas', 'mess');
@@ -47,7 +51,7 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void;
   };
   const watch = [press('Space', 'နောက်တစ်ယောက်', 'Next player', on.next), press('Enter', 'မြန်မြန်ကြည့်', 'Speed up', on.faster)];
   acts.append(...watch, press('M', 'မြေပုံ', 'Map', on.chart), press('Esc', 'ပွဲကထွက်', 'Leave the match', on.quit));
-  box.append(top, feed, gun, cross, scope, edge, mess, acts);
+  box.append(top, feed, gun, cross, scope, state, bag, edge, mess, acts);
   const shout = el('div', 'race-shout'), face = el('i'), who = el('b'), my = el('p'), en = el('small'), words = el('div');
   words.append(who, my, en);
   shout.append(face, words);
@@ -77,7 +81,8 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void;
       text(count, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
       clock.classList.toggle('late', o.time < 30 || o.extra);
       for (const b of watch) b.hidden = !o.watching;
-      gun.hidden = o.watching;
+      gun.hidden = bag.hidden = o.watching;
+      if (o.watching) state.hidden = true;
       cross.hidden = o.watching || !scope.hidden;
     },
     gun(o: { kind: GunKind; rounds: number; load: number; loading: boolean; other: boolean; spread: number; marked: boolean }) {
@@ -91,6 +96,15 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void;
     /** Magnification, or null with the eye off the glass. */
     scope(x: number | null) { scope.hidden = x === null; if (x !== null) text(zoom, `${x}×`); },
     hit() { again(cross); },
+    /** Seen or not, or what there is to do about it. */
+    state(kind: 'hidden' | 'seen' | 'near' | 'up' | 'down' | 'zip' | null) {
+      state.hidden = !kind;
+      if (!kind) return;
+      state.className = `state ${kind}`;
+      const [my, en] = { hidden: ['✓ ပုန်းနေတယ် — click နှိပ်ရင် ထပစ်မယ်', 'Hidden. Click to lean out and shoot, walk to leave'], seen: ['👁 သူတို့ မြင်နေရတယ်!', 'They can see you!'], up: ['E အမိုးပေါ် တက်မယ် ⬆', 'Press E to climb to the roof'], down: ['E အောက်ဆင်းမယ် ⬇', 'Press E to go down'], zip: ['E ကြိုးစီးမယ်! ⚡', 'Press E to ride the zip line'], near: ['X ဒီမှာ ကပ်ပုန်းမယ်', 'Press X to take cover here'] }[kind];
+      text(stateMy, my); text(stateEn, en);
+    },
+    bag(n: number, shield: boolean) { text(bombs, `🎈 ${n} · G မှင်ဗုံးပစ် · Bomb`); bombs.classList.toggle('none', !n); armour.hidden = !shield; },
     feed(by: { name: string; team: TeamId } | null, whom: { name: string; team: TeamId }, how: string) {
       const li = el('li');
       const tag = (o: { name: string; team: TeamId }) => { const s = el('b', '', o.name); s.style.color = TEAMS[o.team].color; return s; };

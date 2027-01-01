@@ -90,6 +90,8 @@ export interface Shooter {
   readonly fov: number | null;
   /** Metres the eyes sink, crouching. */
   readonly low: number;
+  /** Pressed up against cover: seen from behind, looking over it. */
+  readonly behind?: boolean;
   /** How fast the sights turn with the mouse, 1 as usual; less while they are on someone. */
   readonly steady?: number;
   trigger(down: boolean): void;
@@ -131,6 +133,8 @@ export interface MoodRun {
   readonly locked?: boolean;
   /** What the body is doing, over whatever the farm would show. */
   readonly pose?: Avatar['work'] | null;
+  /** The mood holds the player's feet off the ground. */
+  readonly lifted?: boolean;
   /** Walking speed, 1 as usual. */
   readonly pace?: number;
   /** Something quick is going on in one small place: what is far off is left out of the picture, to keep it smooth. */

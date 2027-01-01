@@ -74,3 +74,15 @@ body.painting #minimap, body.painting #road { display: none; }
 .paint-page .levels small { font-size: .7rem; line-height: 1.5; opacity: .82; }
 .paint-page .levels em { font-size: .74rem; font-style: normal; line-height: 1.8; }
 @media (max-width: 760px) { .paint-page .levels { grid-template-columns: repeat(2, 1fr); } }
+.paint-hud .state { position: fixed; left: 50%; bottom: 84px; z-index: 14; display: grid; justify-items: center; padding: 4px 18px 6px; border-radius: 12px; background: #0f1711cc; border: 2px solid #ffffff30; transform: translateX(-50%); pointer-events: none; }
+.paint-hud .state b { font-size: .95rem; line-height: 1.8; } .paint-hud .state small { font-size: .72rem; opacity: .85; }
+.paint-hud .state.hidden { border-color: #58e08a; } .paint-hud .state.hidden b { color: #7df0a8; }
+.paint-hud .state.seen { border-color: #ff5a3c; background: #4a120bd9; }
+.paint-hud .bag { position: fixed; right: 18px; bottom: 178px; z-index: 14; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.paint-hud .bag span { padding: 4px 12px; border-radius: 10px; background: #0f1711cc; font-size: .84rem; line-height: 1.7; }
+.paint-hud .bag .none { opacity: .5; }
+.paint-hud .bag .armour { background: #1676a8; font-size: 1.1rem; }
+.paint-map p i.bar { height: 4px; border-radius: 2px; }
+.paint-map p i.gem { border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.paint-hud .state.up, .paint-hud .state.down, .paint-hud .state.zip { border-color: #ffcf3a; background: #1d2a14e6; }
+.paint-hud .state.up b, .paint-hud .state.down b, .paint-hud .state.zip b { font-size: 1.15rem; color: #ffe08a; }

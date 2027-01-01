@@ -11,6 +11,8 @@ import { FRIENDS } from '../race/friends';
 import { toFarm, VILLAGE } from '../trip/layout';
 import { BASES, createArena, GROUND, TEAMS, ZONE, type TeamId } from './arena';
 import { CAMP, createCamp, FRONT } from './camp';
+import { findHug, type Hug } from './cover';
+import { createExtras, GIFTS, GRIP, type Zip } from './extras';
 import { createMess, HELD, hold, makeGun, MUZZLE, type GunKind } from './gear';
 import { createPaintHud, MY, type Row } from './hud';
 import { CAR_STANDS, createMatch, EXTRA, GUNS, LENGTH, type Player } from './match';
@@ -59,7 +61,8 @@ export function createPaint(host: MoodHost): MoodRun {
   const { p, world, drive, game, camera, scene, me } = host;
   const s = host.load<PaintState>(fresh);
   const arena = createArena(host);
-  const map = createPaintMap(arena);
+  const extras = createExtras(host, arena);
+  const map = createPaintMap(arena, () => extras.zips);
   const mess = createMess(scene);
   const bubbles = new Bubbles();
   let m: Game1 | null = null;
@@ -73,8 +76,9 @@ export function createPaint(host: MoodHost): MoodRun {
   const match = createMatch(host, arena, mess, {
     out(who, by, how) {
       const w = { name: label(who)[0], team: who.team };
-      hud.feed(by && { name: label(by)[0], team: by.team }, w, how === 'sniper' ? '🎯' : how === 'edge' ? '🚷' : '💦');
+      hud.feed(by && { name: label(by)[0], team: by.team }, w, how === 'sniper' ? '🎯' : how === 'bomb' ? '🎈' : how === 'edge' ? '🚷' : '💦');
       audio.play('bell.small', null, { level: 0.5 });
+      if (by === match.you) streak();
       if (who === match.you) wasOut(by); else {
         cry(who, 'out');
         if (by && by !== match.you && Math.random() < 0.6) setTimeout(() => { if (m && !by.out) cry(by, 'got'); }, 900);
@@ -85,6 +89,8 @@ export function createPaint(host: MoodHost): MoodRun {
     whizz() { audio.play('paint.whizz', null, { rate: 0.9 + Math.random() * 0.2 }); },
     touched() { hud.hit(); audio.play('bell.small', null, { level: 0.35, rate: 1.7 }); },
     shot() {},
+    shielded() { hud.mess(TEAMS.gold.paint); hud.big('🛡 ကာလိုက်ပြီ!', 'Your shield took it', 'small title'); audio.play('bell.small', null, { level: 0.8, rate: 0.7 }); },
+    burst() {},
     soaked(ride, left) {
       if (left <= 0) {
         if (drive.riding === ride) { drive.dismount(); hud.note(['ကားမှန် မှင်ဖုံးသွားပြီ! ဆင်းပြီး ပုန်းပါ', 'The windows are covered in paint! Get out and hide']); noteFor = 4; }
@@ -183,7 +189,96 @@ export function createPaint(host: MoodHost): MoodRun {
     arm(new THREE.Vector3(-0.34, -0.36, 0.34), new THREE.Vector3(-0.012, -0.08, -0.17));
     for (const g of Object.values(seen)) { g.castShadow = false; hands.add(g); }
   }
-  const pose = hold(() => pitchNow, () => low, () => match.you.out);
+  // ----- Hiding, climbing and sliding
+  let hug: Hug | null = null, nearby = false, doing: 'up' | 'down' | 'zip' | null = null, looked = 0, pop = 0, queued = false, lean = 0, leanTo: { x: number; z: number } | null = null, seen1 = false;
+  let bombs = 0, quick = 0, chained = 0, chainFor = 0;
+  /** Being carried up a stair or down a cable. */
+  let carried: { line: { x: number; y: number; z: number }[]; at: number; v: number; most: number; zip: boolean } | null = null;
+  function streak() {
+    chained = chainFor > 0 ? chained + 1 : 1;
+    chainFor = 7;
+    if (chained < 2) return;
+    const [my, en] = chained === 2 ? ['နှစ်ယောက်ဆက်!', 'Double!'] : chained === 3 ? ['သုံးယောက်ဆက်!!', 'Triple!!'] : [`${MY(chained)} ယောက်ဆက်!!!`, `${chained} in a row!!!`];
+    hud.big(`🔥 ${my}`, en, 'go');
+    audio.play('bell.small', null, { level: 0.9, rate: 1 + chained * 0.2 });
+  }
+  function unhug() { hug = null; lean = 0; leanTo = null; pop = 0; queued = false; }
+  function takeCover() {
+    if (hug) { if (leanTo) { p.x = hug.x; p.z = hug.z; } unhug(); return; }
+    if (drive.riding || carried) return;
+    hug = findHug(arena, world.walkable, p.x, p.y, p.z);
+    if (!hug) { hud.note(['နံရံ ဒါမှမဟုတ် သေတ္တာနား ကပ်ပြီးမှ X နှိပ်ပါ', 'Stand close to a wall or a crate, then press X']); noteFor = 2.5; return; }
+    crouched = false;
+    looked = 0.4;
+    p.x = hug.x; p.z = hug.z;
+    p.vx = p.vz = 0;
+  }
+  const popped = () => !hug || (hug.low ? low < 0.45 : !leanTo || lean > 0.75);
+  function hiding(dt: number) {
+    chainFor -= dt;
+    quick = Math.max(0, quick - dt);
+    pop -= dt;
+    looked -= dt;
+    // what E would do here
+    const by = (q: { x: number; y: number; z: number }, r: number) => Math.hypot(q.x - p.x, q.z - p.z) < r && Math.abs(q.y - p.y) < 1;
+    doing = null;
+    if (extras.zips.some((z) => by(z.start, 2.8))) doing = 'zip';
+    else for (const c of arena.climbs) { const a = c.path[0], b = c.path[c.path.length - 1], up = b.y > a.y; if (by(a, 2.9)) doing = up ? 'up' : 'down'; else if (by(b, 2.9)) doing = up ? 'down' : 'up'; if (doing) break; }
+    if (hug && (drive.riding || carried)) unhug();
+    if (hug) {
+      const out = trigger || sights || pop > 0, walking = Math.hypot(p.vx, p.vz) > 0.7;
+      if (!hug.low) {
+        // round whichever end is nearer to where the player looks
+        if (out && !leanTo && lean <= 0 && hug.ends.length) { const h = hug; leanTo = [...h.ends].sort((a, b) => (b.x - h.x) * dir.x + (b.z - h.z) * dir.z - (a.x - h.x) * dir.x - (a.z - h.z) * dir.z)[0]; }
+        if (leanTo) {
+          if (walking) unhug(); else {
+            lean = Math.max(0, Math.min(1, lean + (out ? dt : -dt) * 6));
+            p.x = hug.x + (leanTo.x - hug.x) * lean;
+            p.z = hug.z + (leanTo.z - hug.z) * lean;
+            if (lean <= 0) leanTo = null;
+          }
+        }
+      }
+      // along the wall one stays close to it; away from it, one is free
+      if (hug && !leanTo && walking && looked <= 0) { looked = 0.15; hug = findHug(arena, world.walkable, p.x, p.y, p.z); if (!hug) unhug(); }
+    } else if (looked <= 0) { looked = 0.25; nearby = !drive.riding && !carried && !!findHug(arena, world.walkable, p.x, p.y, p.z); }
+  }
+  function carry(line: { x: number; y: number; z: number }[], zip: boolean) {
+    unhug();
+    crouched = false;
+    let L = Math.hypot(line[0].x - p.x, line[0].y - p.y, line[0].z - p.z);
+    for (let i = 1; i < line.length; i++) L += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z);
+    carried = { line: [{ x: p.x, y: p.y, z: p.z }, ...line], at: 0, v: zip ? 5 : 7, most: zip ? 19 : Math.max(7, L / 7), zip };
+    audio.play('paint.load', null, { rate: zip ? 1.5 : 0.8 });
+  }
+  function travel(dt: number) {
+    const c = carried!;
+    c.v = Math.min(c.most, c.v + dt * (c.zip ? 11 : 14));
+    let step = c.v * dt;
+    while (step > 0 && c.line.length > 1) {
+      const a = c.line[0], b = c.line[1], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      if (d <= step) { c.line.shift(); step -= d; continue; }
+      const k = step / d;
+      c.line[0] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
+      step = 0;
+    }
+    const at = c.line[0];
+    p.x = at.x; p.y = at.y; p.z = at.z;
+    p.vx = p.vz = 0;
+    if (c.line.length < 2) { if (c.zip) audio.play('paint.splat', null, { level: 0.4, rate: 0.5 }); carried = null; }
+  }
+  const ride = (z: Zip) => carry([{ ...z.a, y: z.a.y - GRIP }, { ...z.b, y: z.b.y - GRIP }, z.end], true);
+  function lob() {
+    if (bombs <= 0) { hud.note(['မှင်ဗုံး မရှိတော့ဘူး — ပန်းရောင်အလင်းကို သွားကောက်ပါ', 'No paint bombs left. Pick up the pink light']); noteFor = 2.5; return; }
+    bombs--;
+    pop = Math.max(pop, 0.35);
+    camera.getWorldDirection(dir);
+    const e = match.eyes(match.you);
+    // from over the cover, not from down behind it
+    match.lob({ x: e.x + dir.x * 0.3, y: p.y + 1.7, z: e.z + dir.z * 0.3 }, dir);
+  }
+
+  const pose = hold(() => pitchNow, () => Math.min(1, low), () => match.you.out);
   let pitchNow = 0, yawNow = 0;
   function dress(on: boolean) {
     if (on) { clothes = me.clothes; me.wear({ shirt: TEAMS.blue.cloth, longyi: clothes?.longyi ?? '#3d5a46', hat: false, hair: clothes?.hair }); me.act = (rig) => {
@@ -243,9 +338,10 @@ export function createPaint(host: MoodHost): MoodRun {
 
   const shooter: Shooter = {
     get fov() { return !sights || loading > 0 ? null : gun === 'sniper' ? 2 * Math.atan(Math.tan(37 * Math.PI / 180) / zoom) * 180 / Math.PI : 48; },
-    get low() { return low * 0.52; },
+    get low() { return hug ? low * 0.16 : low * 0.52; },
+    get behind() { return !!hug; },
     get steady() { return marked ? 1 - match.level.pull * 0.08 : 1; },
-    trigger(v) { trigger = v; },
+    trigger(v) { trigger = v; if (v && hug) { queued = true; pop = 0.55; } },
     sights(v) { sights = v && !match.you.out; },
     wheel(n) { if (gun === 'sniper' && sights) zoom = Math.max(2, Math.min(10, zoom - n * 2)); else if (has) take(gun === 'sniper' ? 'marker' : 'sniper'); },
   };
@@ -257,7 +353,9 @@ export function createPaint(host: MoodHost): MoodRun {
     kick = Math.max(0, kick - dt * (gun === 'sniper' ? 1.8 : 7));
     bloom = Math.max(0, bloom - dt * 1.6);
     const riding = !!drive.riding;
-    low += ((crouched && !riding ? 1 : 0) - low) * Math.min(1, dt * 10);
+    hiding(dt);
+    const out = trigger || sights || pop > 0, want = riding || carried ? 0 : hug ? (hug.low && !out ? 1.42 : 0) : crouched ? 1 : 0;
+    low += (want - low) * Math.min(1, dt * 12);
     match.you.low = low;
     if (loading > 0 && (loading -= dt) <= 0) { const need = GUNS[gun].load - ammo[gun], n = gun === 'sniper' ? Math.min(spare, need) : need; ammo[gun] += n; if (gun === 'sniper') spare -= n; }
     camera.getWorldDirection(dir);
@@ -265,9 +363,12 @@ export function createPaint(host: MoodHost): MoodRun {
     pitchNow = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
     marked = playing ? match.target(match.eyes(match.you), dir, gun) : null;
     if (marked) match.spot(marked.who);
-    if (trigger && playing && wait <= 0 && loading <= 0) shoot();
+    if ((trigger || queued) && playing && wait <= 0 && loading <= 0 && popped()) { queued = false; shoot(); }
+    if (loading > 0) queued = false;
     for (const k of ['marker', 'sniper'] as const) { mine[k].visible = k === gun && drive.riding?.kind !== 'car'; mine[k].rotation.x = pitchNow - me.upper.rotation.x; }
     hud.gun({ kind: gun, rounds: ammo[gun], load: gun === 'sniper' ? ammo.sniper + spare : GUNS.marker.load, loading: loading > 0, other: has, spread: 3 + spreadNow() * 560, marked: !!marked });
+    hud.bag(bombs, match.shield);
+    hud.state(!playing || carried || riding ? null : doing ? doing : seen1 ? 'seen' : hug && !out ? 'hidden' : nearby && !hug ? 'near' : null);
     hud.scope(shooter.fov !== null && gun === 'sniper' ? zoom : null);
   }
 
@@ -287,10 +388,12 @@ export function createPaint(host: MoodHost): MoodRun {
       const rides = park();
       arena.open();
       match.set(teams, rides, level);
+      extras.open([BASES.blue.at, BASES.gold.at]);
       map.open();
       const b = BASES.blue, at = host.clear({ x: b.at.x - 1.6, z: b.at.z - 0.6 });
       host.setPose(at.x, at.z, b.h);
       gun = 'marker'; has = false; ammo = { marker: 30, sniper: 0 }; spare = 0;
+      unhug(); carried = null; bombs = 2; quick = 0; chained = 0; chainFor = 0; seen1 = false;
       trigger = sights = crouched = false; low = loading = wait = kick = 0; zoom = 4;
       dress(true);
       hud.playing(true);
@@ -306,6 +409,9 @@ export function createPaint(host: MoodHost): MoodRun {
     engines.clear();
     if (drive.riding) drive.dismount();
     match.clear();
+    extras.close();
+    unhug();
+    carried = null;
     map.close();
     for (const o of marks) o.visible = false;
     arena.close();
@@ -330,6 +436,8 @@ export function createPaint(host: MoodHost): MoodRun {
     if (!m) return;
     m.outFor = 0;
     m.watch = 0;
+    unhug();
+    carried = null;
     trigger = sights = false;
     if (drive.riding) drive.dismount();
     hud.scope(null);
@@ -397,9 +505,16 @@ export function createPaint(host: MoodHost): MoodRun {
   function chart(g: Game1, dt: number) {
     const live = g.phase === 'run' || g.phase === 'line', foes = live ? match.foes() : [];
     marks.forEach((o, i) => { const f = foes.filter((q) => q.now)[i]; o.visible = !!f && g.level.marks && g.phase === 'run' && !match.you.out; if (f) o.position.set(f.x, f.y + 2.25, f.z); });
-    if ((hideFor -= dt) <= 0) { hideFor = 0.5; hide = g.phase === 'run' ? match.hide() : null; }
+    const gift = extras.update(dt, clock, g.phase === 'run' && !match.you.out && !carried ? p : null);
+    if (gift) {
+      if (gift === 'shield') match.shield = true; else if (gift === 'bombs') bombs += 2; else quick = 15;
+      hud.note(GIFTS[gift].note);
+      noteFor = 3;
+      audio.play('bell.small', null, { level: 0.9, rate: 1.4 });
+    }
+    if ((hideFor -= dt) <= 0) { hideFor = 0.25; seen1 = g.phase === 'run' && !match.you.out && match.exposed(); hide = g.phase === 'run' ? match.hide() : null; }
     map.cover(g.phase === 'page' || (shooter.fov !== null && gun === 'sniper'));
-    map.update(dt, clock, () => ({ you: match.you, mates: match.alive('blue').filter((c) => c !== match.you), foes, rides: match.rides, sniper: g.hint > 1 && !match.sniper.by ? match.sniper.at : null, hide, yaw: yawNow }));
+    map.update(dt, clock, () => ({ you: match.you, mates: match.alive('blue').filter((c) => c !== match.you), foes, rides: match.rides, sniper: g.hint > 1 && !match.sniper.by ? match.sniper.at : null, hide, presents: extras.presents, yaw: yawNow }));
   }
 
   function run(g: Game1, dt: number) {
@@ -422,7 +537,7 @@ export function createPaint(host: MoodHost): MoodRun {
           audio.play('bell.gong');
           const mate = match.alive('blue').find((c) => c !== you);
           if (mate) { quiet = 0; cry(mate, 'go'); }
-          if (s.matches < 2) { hud.note(['mouse နဲ့ချိန် · ဘယ်click ပစ် · ညာclick မှန်ပြောင်း · C ထိုင် · R ဖြည့် · Shift ပြေး · V မြင်ကွင်း', 'Aim with the mouse, left click to shoot, right click for sights, C crouch, R reload, Shift run, V view']); noteFor = 9; }
+          if (s.matches < 2) { hud.note(['mouse နဲ့ချိန် · ဘယ်click ပစ် · ညာclick မှန်ပြောင်း · X ကပ်ပုန်း · G မှင်ဗုံး · E အမိုးတက် · R ဖြည့် · Shift ပြေး · V မြင်ကွင်း', 'Aim with the mouse, left click to shoot, right click for sights, X take cover, G paint bomb, E climb stairs, R reload, Shift run, V view']); noteFor = 9; }
         }
       }
     } else {
@@ -482,6 +597,7 @@ export function createPaint(host: MoodHost): MoodRun {
   }
   const watching = () => !!m && match.you.out && m.outFor > 3.6 && !!watched && m.phase !== 'page';
 
+  const playable = () => m?.phase === 'run' && !match.you.out && !carried && !drive.riding;
   const things: MoodThing[] = [
     { id: 'paint-sein', r: 1.2, pos: () => { const o = camp.people.get('sein')!; return m ? null : new THREE.Vector3(o.x, o.y + 1.1, o.z); }, name: () => SEIN, state: () => 'ပွဲစီစဉ်သူ · runs the match', menu: () => [{ my: 'မှင်သေနတ်ပွဲ ကစားမယ်', en: 'Play a paint match', ok: !moving, go: hail }] },
     ...MATE_IDS.map((id): MoodThing => ({
@@ -489,6 +605,18 @@ export function createPaint(host: MoodHost): MoodRun {
       menu: () => [s.side.includes(id)
         ? { my: 'မဲကျတဲ့ဘက်မှာပဲ ကစားတော့', en: 'Play for whichever side you draw', ok: true, go: () => { s.side = s.side.filter((x) => x !== id); keep(); camp.speak(id, 2); } }
         : { my: 'ငါ့ဘက်မှာ ကစားပေး', en: 'Be on my side', ok: true, go: () => { s.side = [...s.side, id].slice(-4); keep(); camp.speak(id, 2); bubbles.say(() => { const o = camp.people.get(id)!; return new THREE.Vector3(o.x, o.y + 2, o.z); }, ['အဆင်သင့်ပဲ! သွားမယ်!', 'Ready! Let’s go!'], 3, nameOf(id)); } }],
+    })),
+    // one key all the way up a stair, and all the way down; a cable is quicker still
+    ...arena.climbs.flatMap((c): MoodThing[] => (['up', 'down'] as const).map((way) => {
+      const line = way === 'up' ? c.path : [...c.path].reverse(), foot = line[0], top = c.path[c.path.length - 1].y > c.path[0].y;
+      return {
+        id: `paint-${way}-${c.id}`, r: 1.3, pos: () => (playable() && Math.abs(p.y - foot.y) < 1 ? new THREE.Vector3(foot.x, foot.y + 1, foot.z) : null), name: () => c.name.join(' · '), state: () => 'လှေကား · stairs',
+        menu: () => [(way === 'up') === top ? { my: 'အမိုးပေါ် တက်မယ်', en: 'Climb to the roof', ok: true, go: () => carry(line, false) } : { my: 'အောက်ဆင်းမယ်', en: 'Go down', ok: true, go: () => carry(line, false) }],
+      };
+    })),
+    ...Array.from({ length: arena.climbs.length }, (_, i): MoodThing => ({
+      id: `paint-zip-${i}`, r: 1.2, pos: () => { const z = extras.zips[i]; return z && playable() && Math.abs(p.y - z.start.y) < 1 ? new THREE.Vector3(z.start.x, z.start.y + 1.2, z.start.z) : null; }, name: () => 'ကြိုး · Zip line', state: () => 'ကြိုးစီးပြီး ဆင်း · slide down',
+      menu: () => [{ my: 'ကြိုးစီးမယ်!', en: 'Ride the zip line!', ok: true, go: () => { const z = extras.zips[i]; if (z) ride(z); } }],
     })),
     { id: 'paint-sniper', r: 1.1, pos: () => (m?.phase === 'run' && !match.sniper.by && !match.you.out ? new THREE.Vector3(match.sniper.at.x, match.sniper.at.y + 0.2, match.sniper.at.z) : null), name: () => 'စနိုက်ပါ · Sniper', state: () => 'မှန်ဘီလူးနဲ့ အဝေးပစ် · a scope, for long shots',
       menu: () => [{ my: 'စနိုက်ပါ ယူ', en: 'Take the sniper', ok: true, go: () => {
@@ -506,7 +634,7 @@ export function createPaint(host: MoodHost): MoodRun {
 
   return {
     things,
-    before: (id) => id === 'paint-sniper' || id === 'paint-sein',
+    before: (id) => id === 'paint-sniper' || id === 'paint-sein' || id.startsWith('paint-up') || id.startsWith('paint-down') || id.startsWith('paint-zip'),
     next() {
       if (m) return null;
       return { my: 'ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး မှင်သေနတ်ပွဲ ကစားပါ', en: 'Talk to U Sein Win and play a paint match', at: CAMP };
@@ -527,15 +655,18 @@ export function createPaint(host: MoodHost): MoodRun {
       else if (code === 'Digit1') take('marker');
       else if (code === 'Digit2') take('sniper');
       else if (code === 'KeyQ') take(gun === 'sniper' ? 'marker' : 'sniper');
-      else if (code === 'KeyC') crouched = !crouched;
-      else if (code === 'Space' && !drive.riding) trigger = true;
+      else if (code === 'KeyC') { if (hug) takeCover(); else crouched = !crouched; }
+      else if (code === 'KeyX') takeCover();
+      else if (code === 'KeyG') lob();
+      else if (code === 'Space' && !drive.riding) shooter.trigger(true);
       else if (code === 'KeyE' && drive.riding) { drive.dismount(); return true; }
       // no bed, bag or journal in the middle of it
-      return ['KeyR', 'Digit1', 'Digit2', 'Digit4', 'KeyQ', 'KeyC', 'KeyK', 'KeyJ', 'KeyB', 'KeyN', 'KeyG', 'KeyO'].includes(code) || (code === 'Space' && !drive.riding);
+      return ['KeyR', 'Digit1', 'Digit2', 'Digit4', 'KeyQ', 'KeyC', 'KeyK', 'KeyJ', 'KeyB', 'KeyN', 'KeyG', 'KeyO', 'KeyX'].includes(code) || (code === 'Space' && !drive.riding);
     },
     keyUp(code) { if (code === 'Space') trigger = false; },
-    get locked() { return moving || hud.paged || (!!m && (m.phase !== 'run' || match.you.out)); },
-    get pace() { return !m ? 1 : (1 - low * 0.55) * (sights ? 0.6 : 1.22); },
+    get lifted() { return !!carried; },
+    get locked() { return moving || !!carried || hud.paged || (!!m && (m.phase !== 'run' || match.you.out)); },
+    get pace() { return !m ? 1 : (1 - Math.min(1, low) * 0.55) * (sights ? 0.6 : 1.22) * (quick > 0 ? 1.6 : 1); },
     get alarm() { return !!m; },
     get lite() { return !!m; },
     get restless() { return !!m || moving; },
@@ -575,9 +706,9 @@ export function createPaint(host: MoodHost): MoodRun {
       camp.update(dt, time, !m);
       bubbles.update(dt, camera);
       arena.update(dt, time, p.x, p.z);
-      if (m && !moving) { run(m, dt); if (m) chart(m, dt); }
+      if (m && !moving) { if (carried && m.phase === 'run') travel(dt); run(m, dt); if (m) chart(m, dt); }
       if (!m || !match.you.out) watched = null;
     },
-    debug: { s, match, arena, map, get marked() { return marked; }, start, home, camp, hud, MUZZLE, ZONE, GROUND, voices, get m() { return m; }, shooter, set trigger(v: boolean) { trigger = v; }, get gun() { return { gun, has, ammo, spare, low, loading }; } },
+    debug: { s, match, arena, extras, takeCover, lob, get hug() { return { hug, low, lean, seen: seen1, nearby, carried, bombs }; }, map, get marked() { return marked; }, start, home, camp, hud, MUZZLE, ZONE, GROUND, voices, get m() { return m; }, shooter, set trigger(v: boolean) { trigger = v; }, get gun() { return { gun, has, ammo, spare, low, loading }; } },
   };
 }

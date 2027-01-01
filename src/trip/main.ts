@@ -500,7 +500,7 @@ function gunCamera(gun: NonNullable<typeof chapter.shooter>, dt: number) {
   eyeDot.hidden = reticle.hidden = true;
   minimap.classList.toggle('hidden', gun.fov !== null && gun.fov < 40);
   const sighted = gun.fov !== null;
-  const eyes = view === 'first' || (sighted && gun.fov! < 40);
+  const eyes = (view === 'first' && !gun.behind) || (sighted && gun.fov! < 40);
   if (ride && chapter.drive.inside !== eyes) chapter.drive.toggleView();
   // the head turns with the vehicle
   if (ride) yaw += Math.atan2(Math.sin(player.heading - lastFollowHeading), Math.cos(player.heading - lastFollowHeading));
