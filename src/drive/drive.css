@@ -5,23 +5,16 @@
 #drive[hidden] { display: none; }
 /* behind the wheel the car has dials of its own: keep clear of them */
 #drive.aside { left: auto; right: 16px; transform: none; }
-#drive.aside .speed { display: none; }
-#drive .speed {
-  min-width: 92px; padding: 6px 14px; border-radius: 12px; text-align: center;
-  background: #14211acc; border: 1px solid #ffffff2e; color: #fff6dc;
-}
-#drive .speed b { display: block; font: 700 26px/1.05 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-#drive .speed small { font: 500 11px system-ui, sans-serif; color: #d8cfae; }
-#drive button {
-  min-width: 78px; padding: 7px 12px; border-radius: 12px; border: 1px solid #ffffff2e; background: #14211acc;
-  color: #fff6dc; font: 600 14px/1.3 system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif; cursor: pointer;
-}
-#drive button small { display: block; font-weight: 500; font-size: 11px; color: #d8cfae; }
-#drive button:hover, #drive button:focus-visible { background: #2b4636ee; outline: none; border-color: #ffd27a; }
+#drive.aside .speed, #drive button[hidden] { display: none; }
+#drive .speed { min-width: 92px; padding-right: 14px; text-align: right; }
+#drive .speed b { display: block; font: 800 2.9rem/.95 var(--display); font-variant-numeric: tabular-nums lining-nums; color: var(--padauk); }
+#drive .speed small { font-size: .9rem; line-height: 1; }
+#drive button { display: flex; align-items: center; gap: 7px; align-self: center; padding: 4px 12px 4px 6px; border: 0; border-radius: 18px; background: #1c0f12a6; text-shadow: none; line-height: 1.6; }
+#drive button:hover, #drive button:focus-visible { background: var(--ruby); }
 /* the street's name moves up from beside the left door mirror, and nothing lies on the driver's buttons */
-body.at-wheel #road { top: 136px; bottom: auto; }
+body.at-wheel #road { top: 92px; bottom: auto; }
 body.at-wheel.racing #road { top: 232px; }
 body.at-wheel .race-home { bottom: calc(var(--bar, 34px) + 94px); }
 @media (max-width: 1100px) { body:has(#drive:not([hidden])) .race-home { bottom: calc(var(--bar, 34px) + 94px); } }
-/* in a low window the round map would cover the left mirror; the car has the same map on its own screen */
-@media (max-height: 640px) { body.at-wheel #minimap:not(.big) { visibility: hidden; } }
+/* the car has the same map on its own screen */
+body.at-wheel #minimap:not(.big) { visibility: hidden; }

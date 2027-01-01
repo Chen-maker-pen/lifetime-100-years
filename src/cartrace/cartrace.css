@@ -1,4 +1,4 @@
-.cart-reins { position: fixed; left: 50%; bottom: 20px; z-index: 14; width: min(400px, 70vw); padding: 8px 16px 10px; border-radius: 12px; background: #0f1711cc; transform: translateX(-50%); pointer-events: none; }
+.cart-reins { position: fixed; left: 50%; bottom: 20px; z-index: 14; width: min(400px, 70vw); padding: 8px 16px 10px; border-radius: 12px; background: #160b0ecc; transform: translateX(-50%); pointer-events: none; }
 .cart-reins[hidden] { display: none; }
 .cart-reins label { display: flex; justify-content: space-between; font-size: .76rem; line-height: 1.6; opacity: .92; }
 .cart-reins .wind { height: 11px; border-radius: 6px; background: #ffffff26; overflow: hidden; }
@@ -6,7 +6,7 @@
 .cart-reins.low .wind i { background: #f0b93a; }
 .cart-reins.spent .wind i { background: #e0492f; }
 .cart-reins .beat { position: relative; height: 16px; margin-top: 2px; border-radius: 8px; background: #ffffff1f; overflow: hidden; }
-.cart-reins .beat u { position: absolute; left: 37%; width: 26%; top: 0; bottom: 0; background: #ffd27a66; border-inline: 2px solid #ffd27a; }
+.cart-reins .beat u { position: absolute; left: 37%; width: 26%; top: 0; bottom: 0; background: #ffc53366; border-inline: 2px solid #ffc533; }
 .cart-reins .beat i { position: absolute; left: 0; top: 1px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; }
 .cart-reins .beat.good { background: #58d68d99; }
 .cart-reins .beat.bad { background: #e0492f99; }

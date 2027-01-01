@@ -2464,7 +2464,7 @@ export function createChapter(env: ChapterEnv) {
         const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
         if (map[code]) { busPress(map[code]); return true; }
       }
-      if (code === 'KeyM') {
+      if (code === 'KeyM' || (mapBig && code === 'Escape')) {
         mapBig = !mapBig;
         mini.classList.toggle('big', mapBig);
         mini.width = mapBig ? WHOLE_SIZE.w : 400;

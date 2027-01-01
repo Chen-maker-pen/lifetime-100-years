@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "5.2.5",
+    "@fontsource/noto-sans-myanmar": "5.2.6",
+    "@fontsource/noto-serif-myanmar": "5.2.5",
     "three": "0.180.0"
   },
   "devDependencies": {

@@ -3,7 +3,8 @@ import { MOODS } from './moods';
 import type { Mood } from './types';
 import './mood.css';
 
-// The Game Mood button and the page of moods it opens.
+// The page of moods behind the menu's Game Mood button: one picture at a time
+// fills the screen, with the rest in a row along the bottom.
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const e = document.createElement(tag);
@@ -45,7 +46,6 @@ export class MoodMenu {
     this.box.setAttribute('role', 'dialog');
     this.box.setAttribute('aria-label', 'Game Mood');
     document.body.append(this.box);
-    this.button.querySelector('small')!.textContent = MOODS.find((m) => m.id === current)!.title[0];
     this.button.addEventListener('click', () => { this.button.blur(); if (this.isOpen) this.close(); else this.open(); });
     if (this.first) this.open();
   }
@@ -55,19 +55,24 @@ export class MoodMenu {
   open() {
     this.host.onOpen();
     if (!this.first) this.host.save();
+    this.at = this.first ? 0 : Math.max(0, MOODS.findIndex((m) => m.id === current));
     const head = el('header');
-    const h = el('h2', '', 'Game Mood');
-    h.append(el('small', '', 'ဘယ်လိုဘဝမျိုး နေကြည့်ချင်လဲ · Pick the life you want to play'));
-    head.append(h);
+    head.append(el('h2', '', 'ဘယ်ဘဝကို နေကြည့်မလဲ'), el('p', '', 'Pick the life you want to play'));
+    const top = el('div', 'top');
+    top.append(head);
     if (!this.first) {
-      const x = el('button', 'x', 'Esc · ပိတ် · Close');
+      const x = el('button', 'x', 'ပိတ် · Close ');
+      x.append(el('kbd', '', 'Esc'));
       x.addEventListener('click', () => this.close());
-      head.append(x);
+      top.append(x);
     }
-    const cards = el('div', 'cards');
-    cards.append(...MOODS.map((m, i) => this.card(m, i)));
-    this.box.replaceChildren(head, cards, el('p', 'foot', 'mood တစ်ခုချင်းစီမှာ သိမ်းထားတာ သီးသန့်ရှိတယ်။ ပြောင်းလည်း မပျက်ဘူး။ · Each mood keeps its own save, so switching loses nothing.'));
+    const row = el('div', 'row');
+    this.small = MOODS.map((m, i) => this.thumb(m, i));
+    row.append(...this.small);
+    this.box.replaceChildren(this.pic, top, this.words, row);
+    this.show(this.at);
     this.box.hidden = false;
+    this.small[this.at].focus({ preventScroll: true });
   }
 
   close() {
@@ -75,19 +80,40 @@ export class MoodMenu {
     this.box.hidden = true;
   }
 
-  private card(m: Mood, i: number) {
+  /** The mood whose picture fills the page. */
+  private at = 0;
+  private pic = el('div', 'pic');
+  private words = el('article', 'words');
+  private small: HTMLButtonElement[] = [];
+
+  private thumb(m: Mood, i: number) {
+    const b = el('button', 'thumb');
+    b.type = 'button';
+    const p = el('span', 'p');
+    p.style.backgroundImage = `url("${import.meta.env.BASE_URL}${m.image}")`;
+    b.append(p, el('b', '', m.title[0]), el('small', '', m.title[1]));
+    // once to look at it, once more to play it
+    b.addEventListener('click', () => { if (this.at === i && b.classList.contains('on')) this.pick(m.id); else this.show(i); });
+    return b;
+  }
+
+  /** Puts a mood's picture and words up. */
+  private show(i: number) {
+    const m = MOODS[i];
+    this.at = i;
+    this.small.forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-pressed', String(n === i)); });
+    this.pic.style.backgroundImage = `url("${import.meta.env.BASE_URL}${m.image}")`;
+    this.pic.getAnimations().forEach((a) => a.cancel());
+    this.pic.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
     const here = m.id === current && !this.first;
     const been = progress(m.id);
-    const c = el('article', `card${here ? ' here' : ''}`);
-    const pic = el('div', 'pic');
-    pic.style.backgroundImage = `url("${import.meta.env.BASE_URL}${m.image}")`;
-    if (here) pic.append(el('b', 'now', 'အခု ကစားနေ · Playing now'));
-    if (this.first && i === 0 && !been) pic.append(el('b', 'now', 'လူသစ်ဆို ဒီက စပါ · New here? Start with this'));
     const go = el('button', 'go');
-    const words = here || been ? ['ဆက်ကစား', 'Continue'] : ['စကစား', 'Start'];
-    go.append(el('kbd', '', String(i + 1)), el('span', '', words[0]), el('small', '', been ? `${words[1]} · Day ${been.day} · ${Math.round(been.kyat).toLocaleString('en-US')} Ks` : words[1]));
+    go.type = 'button';
+    const words = here || been ? ['ဆက်ကစားမယ်', 'Continue'] : ['စကစားမယ်', 'Start'];
+    go.append(el('span', '', words[0]), el('small', '', been ? `${words[1]} · Day ${been.day} · ${Math.round(been.kyat).toLocaleString('en-US')} Ks` : words[1]), el('kbd', '', 'Enter'));
     go.addEventListener('click', () => this.pick(m.id));
-    c.append(pic, el('h3', '', m.title[0]), el('p', 'en', `${m.title[1]} · ${m.line[0]}`), el('p', 'about', m.about[0]), el('p', 'about en', m.about[1]), go);
+    const acts = el('div', 'acts');
+    acts.append(go);
     if (here) {
       const again = el('button', 'again', 'အစကနေ ပြန်စ · Start over');
       let sure = 0;
@@ -96,9 +122,12 @@ export class MoodMenu {
         sure = performance.now();
         again.textContent = 'ဒီ mood ကို ဖျက်ပြီး ပြန်စမလား · Erase this mood and restart?';
       });
-      c.append(again);
+      acts.append(again);
     }
-    return c;
+    const title = el('h3', '', m.title[0]);
+    if (here) title.append(el('i', '', 'အခု ကစားနေ'));
+    if (this.first && i === 0 && !been) title.append(el('i', '', 'လူသစ်ဆို ဒီက စပါ'));
+    this.words.replaceChildren(title, el('p', 'en name', `${m.title[1]} · ${m.line[1]}`), el('p', 'about', m.about[0]), el('p', 'en', m.about[1]), acts);
   }
 
   private pick(id: MoodId) {
@@ -116,8 +145,10 @@ export class MoodMenu {
     if (code === 'KeyN' && !this.isOpen) { this.open(); return true; }
     if (!this.isOpen) return false;
     if (code === 'Escape' || code === 'KeyN') this.close();
-    const n = Number(code.replace('Digit', ''));
-    if (code.startsWith('Digit') && MOODS[n - 1]) this.pick(MOODS[n - 1].id);
+    const n = Number(code.replace('Digit', '')) - 1;
+    const step = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0;
+    const to = step ? (this.at + step + MOODS.length) % MOODS.length : code.startsWith('Digit') ? n : -1;
+    if (MOODS[to]) { this.show(to); this.small[to].focus({ preventScroll: true }); } else if (code === 'Enter') this.pick(MOODS[this.at].id);
     return true;
   }
 }

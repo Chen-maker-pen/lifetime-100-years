@@ -201,13 +201,13 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     if (o.zoom && o.zoom > 1.6) return;
     c.textAlign = align;
     const tx = X(p.x) + (align === 'left' ? 9 : align === 'right' ? -9 : 0);
-    c.font = "600 13px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
+    c.font = "600 13px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif";
     c.lineWidth = 3;
     c.strokeStyle = '#1b2219cc';
     c.strokeText(label, tx, Z(p.z) + 4 + dy);
     c.fillStyle = '#fff6dc';
     c.fillText(label, tx, Z(p.z) + 4 + dy);
-    c.font = '11px system-ui, sans-serif';
+    c.font = "11px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif";
     c.strokeText(sub, tx, Z(p.z) + 17 + dy);
     c.fillStyle = '#e8e0c8';
     c.fillText(sub, tx, Z(p.z) + 17 + dy);
@@ -234,12 +234,12 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
   if (!o.zoom || o.zoom < 1.6) for (const v of VILLAGES) dot(v, '#e8d7a8', v.my, v.en, v.x < 0 ? 'right' : 'left');
   if (!o.zoom || o.zoom < 1.6) {
     c.textAlign = 'center';
-    c.font = "700 16px Georgia, serif";
+    c.font = "700 16px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif";
     c.fillStyle = '#fff6dc';
     c.fillText('သဇင်ရွာ · Thazin Village', X(-280), Z(-130));
     c.fillText('မန္တလေး · Mandalay', X(o.whole ? 640 : 170), Z(o.whole ? 70 : -40));
     c.fillText('တောင်တန်း · Hills', X(-760), Z(300));
-    c.font = "italic 15px Georgia, serif";
+    c.font = "italic 15px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif";
     c.fillStyle = '#d6eef5';
     c.fillText('ဧရာဝတီ · Ayeyarwady', X(RIVER.cx), Z(o.whole ? 430 : -150));
   }
@@ -251,7 +251,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.lineWidth = size / 4;
     c.strokeStyle = '#1b2219cc';
     c.fillStyle = '#fff6dc';
-    c.font = `600 ${size}px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif`;
+    c.font = `600 ${size}px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif`;
     const put: { x: number; y: number; my: string }[] = [];
     const mid = { x: (view.x0 + view.x1) / 2, z: (view.z0 + view.z1) / 2 };
     // the corner map is round; the big one is square
@@ -317,7 +317,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     c.stroke();
     if (!o.zoom) {
       c.textAlign = 'center';
-      c.font = "700 16px system-ui, 'Myanmar Sangam MN', 'Noto Sans Myanmar', sans-serif";
+      c.font = "700 16px 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', sans-serif";
       c.lineWidth = 4;
       c.strokeStyle = '#1b2219';
       c.strokeText(o.route.name[0], x, y - 18);

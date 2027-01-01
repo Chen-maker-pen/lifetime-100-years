@@ -1,4 +1,4 @@
-// How much is drawn: the Graphics menu at the foot of the page. Until someone
+// How much is drawn: Graphics in the menu's settings. Until someone
 // picks for themselves, a computer that cannot keep up is taken down a step.
 
 export type QualityName = 'low' | 'medium' | 'high';

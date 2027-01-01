@@ -1,0 +1,34 @@
+/* The look of everything drawn over the world: lacquerware from Bagan (deep red-black lacquer, ruby, gold), and the
+   yellow of padauk flowers for whatever matters now. Everywhere else takes its colours and letters from here. */
+@import '@fontsource/alegreya-sans/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-500.css';
+@import '@fontsource/alegreya-sans/latin-700.css';
+@import '@fontsource/alegreya-sans/latin-800.css';
+@import '@fontsource/noto-sans-myanmar/myanmar-400.css';
+@import '@fontsource/noto-sans-myanmar/myanmar-600.css';
+@import '@fontsource/noto-serif-myanmar/myanmar-700.css';
+:root {
+  --lac: #1c0f12;
+  --lac2: #341a20;
+  --lac3: #54262f;
+  --ruby: #b3202e;
+  --ruby2: #cf2f3f;
+  --padauk: #ffc533;
+  --cream: #fff4dd;
+  --jade: #4cc38a;
+  --line: #ffe9c426;
+  --text: 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Myanmar Text', system-ui, sans-serif;
+  --display: 'Alegreya Sans', 'Noto Serif Myanmar', 'Myanmar Sangam MN', 'Myanmar Text', system-ui, sans-serif;
+  /* the names the older parts use */
+  --ink: var(--cream);
+  --gold: #f2b93b;
+  --panel: #1c0f12d9;
+  --edge: #ffe9c433;
+  /* how far up the things along the bottom begin */
+  --bar: 0px;
+  font-family: var(--text);
+  font-variant-numeric: lining-nums;
+  color: var(--cream);
+  background: var(--lac);
+}
+:focus-visible { outline: 2px solid var(--padauk); outline-offset: 2px; }

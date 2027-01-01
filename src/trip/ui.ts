@@ -153,11 +153,16 @@ export class TripUI {
     const sum = kyat(this.shownKyat);
     if (this.kyatEl.textContent !== sum) this.kyatEl.textContent = sum;
     this.clockEl.textContent = `${clock(minutes)} · ${SEASON[sky.season]}`;
-    const text = `${years.toFixed(4)} နှစ်`;
+    const text = `${years.toFixed(1)} နှစ်`;
     if (this.walletEl.textContent !== text) this.walletEl.textContent = text;
   }
 
-  /** Shows what is in the bag; it lights up when that changes. */
+  /** The same in full, for the menu: every digit of the Time Wallet. */
+  standing(k: number, minutes: number, years: number) {
+    return { kyat: kyat(k), clock: `${clock(minutes)} · ${SEASON[sky.season]}`, years: `${years.toFixed(4)} နှစ်` };
+  }
+
+  /** Shows what is in the bag; it comes up for a moment when that changes. */
   bag(bag: Bag, own: OwnRow[] = []) {
     const key = JSON.stringify([bag, own.map((o) => [o.id, o.n, o.act?.label[1]])]);
     if (key === this.bagKey) return;
@@ -165,9 +170,9 @@ export class TripUI {
     this.bagKey = key;
     fillBag(this.bagList, bag, own);
     if (first) return;
-    this.bagEl.classList.remove('flash');
-    void this.bagEl.offsetWidth;
-    this.bagEl.classList.add('flash');
+    this.bagEl.classList.add('peek');
+    clearTimeout(this.peek);
+    this.peek = window.setTimeout(() => this.bagEl.classList.remove('peek'), 3500);
   }
 
   saved(ok: boolean) {
@@ -177,7 +182,10 @@ export class TripUI {
     this.savedEl.classList.add('pulse');
   }
 
+  private peek = 0;
+  get bagOpen() { return !this.bagEl.classList.contains('collapsed'); }
   toggleBag() {
+    this.bagEl.classList.remove('peek');
     this.bagEl.classList.toggle('collapsed');
   }
 
