@@ -10,6 +10,10 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type ModelName = 'man' | 'farmer' | 'elder' | 'woman' | 'auntie' | 'grandmother';
 
+/** `?painted` shows the illustrated bodies (tools/blender/painted.py), where there are any. */
+export const PAINTED = new URLSearchParams(location.search).has('painted');
+const LOOK = PAINTED ? 'painted' : 'villager';
+
 const templates = new Map<ModelName, THREE.Object3D>();
 const waiting = new Set<(name: ModelName, scene: THREE.Object3D) => void>();
 const started = new Set<ModelName>();
@@ -24,7 +28,7 @@ export function loadVillagers(names: ModelName[] = ['man', 'farmer', 'elder', 'w
   for (const name of names) {
     if (started.has(name)) continue;
     started.add(name);
-    loader.load(`${base}models/villager-${name}.glb`, (gltf) => {
+    loader.load(`${base}models/${LOOK}-${name}.glb`, (gltf) => {
       templates.set(name, gltf.scene);
       for (const f of waiting) f(name, gltf.scene);
     }, undefined, (e) => console.warn('villager model', name, e));

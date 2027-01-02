@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8"><title>The animals</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="module">
+// Dev check page for public/models/animal-*.glb: ?who=cow &angle= &y= &d= &n= looks at height y from d metres
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search), num = (k, d) => Number(q.get(k) ?? d);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fb3c2');
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe9f2', '#8a7558', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+sun.position.set(3, 5, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a08c70' }));
+floor.receiveShadow = true; scene.add(floor);
+const a = num('angle', 0.6), d = num('d', 5), y = num('y', 0.9), z = num('z', 0.1);
+const cam = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.05, 60);
+cam.position.set(Math.sin(a) * d, y + 0.35, z + Math.cos(a) * d); cam.lookAt(0, y, z);
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(`/models/animal-${q.get('who') ?? 'cow'}.glb`, (g) => {
+  g.scene.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  scene.add(g.scene);
+  renderer.render(scene, cam);
+  window.done = true;
+});
+</script>

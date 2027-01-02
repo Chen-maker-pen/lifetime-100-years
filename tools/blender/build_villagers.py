@@ -48,6 +48,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import painted as D  # noqa: E402
 import textures as T  # noqa: E402
 from human import Human  # noqa: E402
 
@@ -59,6 +60,7 @@ if '--only' in sys.argv:
     ARGS.remove(','.join(ONLY))
 DATA, ASSETS, OUT = ARGS
 CROWD = '--crowd' in FLAGS
+PAINTED = '--painted' in FLAGS  # the illustrated look (painted.py), written as painted-*.glb
 SCALE = 0.1
 ARM_OUT = 0.15  # how far the resting arms stand off the body, radians (ARM_REST in avatar.ts)
 
@@ -307,12 +309,50 @@ class Person:
         self.name = name
         self.s = s = PEOPLE[name]
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        self.v = H.shape(s['gender'], s['old'], s['ethnic'], s['weight'], s['muscle'], (*FRAME[s['gender']], *s['face'], *AWAKE))
+        self.v = H.shape(s['gender'], s['old'], s['ethnic'], s['weight'], s['muscle'], (*FRAME[s['gender']], *s['face'], *AWAKE, *(D.CHARM if PAINTED else ())))
         self.faces = {} if CROWD else {n: self.v + H.moved(t) for n, t in MORPHS.items()}  # before the legs are turned; only the head is used
         self.j = H.joints(self.v)
-        self.straighten_legs()
         self.size = 512 if CROWD else 1536
         self.eye = self.joint('eye.L')
+        self.true = self.v, self.eye, self.joint('oris05')[1], self.joint('oris01')[1]  # what the skin maps are laid on
+        self.natural = None
+        if PAINTED:
+            bones = {n for n in H.skel['bones'] if n == 'head' or self.under(n, 'head')}
+            w = np.array([sum(x for b, x in H.weights[i].items() if b in bones) for i in range(len(self.v))])
+            eye = self.eye
+            how = D.smoother([f for f, _ in H.groups['body']], len(self.v), w, self.v, eye, (self.true[2] + self.true[3]) / 2)
+            self.v = D.features(self.v, w, eye, name, how)
+            self.faces = {n: D.features(v, w, eye, name, how) for n, v in self.faces.items()}
+            self.j = H.joints(self.v)
+            self.eye = self.joint('eye.L')
+            self.straighten_legs()
+            # hats, glasses and beards are made on the head while it is still small (small_head)
+            self.grown = np.array([0, self.eye[1] - 0.85, self.eye[2] - 1.1]), D.HEAD[name]
+            self.natural = self.v, self.faces, self.j, self.eye
+            self.v = D.grow(self.v, w, *self.grown)
+            self.faces = {n: D.grow(v, w, *self.grown) for n, v in self.faces.items()}
+            self.j = {k: D.grow(p, w[H.skel['joints'][k]].mean(), *self.grown) for k, p in self.j.items()}
+            self.eye = self.joint('eye.L')
+        else:
+            self.straighten_legs()
+
+    def small_head(self, make, *args):
+        """Makes something worn on the head at natural size and lets it grow along with a painted head."""
+        if not self.natural:
+            return make(*args)
+        big = self.v, self.faces, self.j, self.eye
+        self.v, self.faces, self.j, self.eye = self.natural
+        o = make(*args)
+        self.v, self.faces, self.j, self.eye = big
+        pivot, k = self.grown
+        at = bl(pivot)
+        set_coords(o, at + (coords(o) - at) * k)
+        for a in o.data.attributes:
+            if a.name.startswith('k_'):
+                d = np.empty(len(a.data) * 3, dtype=np.float32)
+                a.data.foreach_get('vector', d)
+                a.data.foreach_set('vector', d * k)
+        return o
 
     def joint(self, bone, end='head'):
         return self.j[H.skel['bones'][bone][end]]
@@ -463,18 +503,19 @@ class Person:
         new = {i: n for n, i in enumerate(used)}
         self.body_ids = used
         tri_uv, tri_pos = [], []
+        flat, eye, lip0, lip1 = self.true
         for f, t in faces:
-            c = self.v[f]
-            if c[:, 1].min() > self.eye[1] - 1.8:
+            c = flat[f]
+            if c[:, 1].min() > eye[1] - 1.8:
                 for k in range(1, len(f) - 1):
                     tri_uv.append(H.uvs[[t[0], t[k], t[k + 1]]])
-                    tri_pos.append(self.v[[f[0], f[k], f[k + 1]]])
-        mouth = (self.joint('oris05')[1] + self.joint('oris01')[1]) / 2 if 'oris01' in H.skel['bones'] else self.joint('oris05')[1]
-        colour, normal = T.skin_maps(os.path.join(ASSETS, 'skins', s['skin'] + '.jpg'), self.size, np.array(tri_uv), np.array(tri_pos), self.eye,
+                    tri_pos.append(flat[[f[0], f[k], f[k + 1]]])
+        mouth = (lip0 + lip1) / 2
+        colour, normal = T.skin_maps(os.path.join(ASSETS, 'skins', s['skin'] + '.jpg'), self.size, np.array(tri_uv), np.array(tri_pos), eye,
                                      s.get('thanaka', 0), s.get('stubble', 0), mouth, brows=CROWD, seed=len(self.name),
-                                     hair=self.hairline())
+                                     hair=self.hairline(), paint=s['old'] if PAINTED else None)
         tone = (0.434, 0.195, 0.091)
-        mat = material('Skin', tuple(min(1, c / T.SKIN_MID) for c in tone), 0.56, colour, None if CROWD else normal[::2, ::2], 0.32)
+        mat = material('Skin', tuple(min(1, c / T.SKIN_MID) for c in tone), 0.56, colour, None if CROWD else normal[::2, ::2], 0.1 if PAINTED else 0.32)
         o = make_object('Body', bl(self.v[used]), [[new[i] for i in f] for f, _ in faces], [H.uvs[t] for _, t in faces],
                         [H.weights[i] for i in used], mat)
         return self.keyed(o, lambda v: v[used])
@@ -486,12 +527,13 @@ class Person:
         px = T.load(os.path.join(ASSETS, 'textures', 'eye_brown.png'), 128 if CROWD else 512)
         lin = T.to_linear(px)
         lin = lin * np.array([0.72, 0.8, 0.8])  # dark brown irises, whites in the shade of the lids
-        return make_object('Eyes', bl(q['pos']), q['faces'], q['uv'], q['weights'], material('Eyes', (1, 1, 1), 0.12, T.to_srgb(lin).astype(np.float32)))
+        px = D.eye_map(512) if PAINTED else T.to_srgb(lin).astype(np.float32)
+        return make_object('Eyes', bl(q['pos']), q['faces'], q['uv'], q['weights'], material('Eyes', (1, 1, 1), 0.12, px))
 
     def hairline(self):
         """Where the hair grows, for the soft shade under its edge."""
         name = 'ponytail01' if self.s['hair'] == 'bun' else self.s['hair']
-        q = self.asset('hair', name)
+        q = H.proxy(os.path.join(ASSETS, 'proxies', 'hair', name + '.json'), self.true[0])
         a = T.load(self.tex('hair', name), 512, 'RGBA')[..., 3]
         solid = {i for f, t in zip(q['faces'], q['uv']) for i, (u, v) in zip(f, t) if a[int((1 - v) % 1 * 511), int(u % 1 * 511)] > 0.5}
         return q['pos'][sorted(solid)]
@@ -504,7 +546,11 @@ class Person:
         tone = np.array([0.03, 0.024, 0.02]) / T.HAIR_MID
         if s.get('grey'):
             tone = tone * (1 - s['grey']) + np.array([0.52, 0.5, 0.47]) / T.HAIR_MID * s['grey']
-        mat = material(label, tuple(np.clip(tone, 0, 1)), 0.5, T.strands(self.tex('hair', name), size * 3 // 4), alpha=True, double=True)
+        px = T.strands(self.tex('hair', name), size * 3 // 4)
+        if PAINTED:
+            px = D.strands(px)
+            tone = tone * (1 - s.get('grey', 0)) * np.array([2.3, 1.7, 1.35]) + tone * s.get('grey', 0) * 1.25
+        mat = material(label, tuple(np.clip(tone, 0, 1)), 0.5, px, alpha=True, double=True)
         whole = len(q['pos'])
         if style == 'bun':
             comp = parts(q['faces'], len(q['pos']))
@@ -566,8 +612,21 @@ class Person:
         px[..., :3] = 1
         grey = self.s.get('grey', 0) if label == 'Brows' else 0
         c = (0.02 + grey * 0.35, 0.015 + grey * 0.34, 0.012 + grey * 0.32)
-        o = make_object(label, bl(q['pos']), q['faces'], q['uv'], q['weights'], material(label, c, 0.8, px, alpha=True, double=True))
-        return self.keyed(o, lambda v: H.proxy(os.path.join(ASSETS, 'proxies', kind, name + '.json'), v)['pos'])
+        def at(v):
+            p = H.proxy(os.path.join(ASSETS, 'proxies', kind, name + '.json'), v)['pos']
+            if PAINTED and label == 'Brows':  # one bold stroke each
+                for left in (p[:, 0] > 0, p[:, 0] <= 0):
+                    c = p[left].mean(axis=0)
+                    p[left] = c + (p[left] - c) * [1.0, 1.25, 1.0] + [0, 0.06, 0.02]
+            return p
+        if PAINTED and label == 'Lashes':  # drawn on the upper lids only
+            q = keep_faces(q, lambda k: q['pos'][q['faces'][k]][:, 1].mean() > self.eye[1] - 0.02)
+            stays = [int(np.argmin(((a0 - p) ** 2).sum(1))) for a0 in [self.asset(kind, name)['pos']] for p in q['pos']]
+            whole, at = at, lambda v: whole(v)[stays]
+        if PAINTED:
+            px[..., 3] = np.clip(T.blur(px[..., 3], 2) * 1.7, 0, 1)
+        o = make_object(label, bl(at(self.v)), q['faces'], q['uv'], q['weights'], material(label, c, 0.8, px, alpha=True, double=True))
+        return self.keyed(o, at)
 
     def make_teeth(self):
         q = self.asset('teeth', 'teeth_base')
@@ -646,7 +705,8 @@ class Person:
         bridge = self.v[self.body_ids]
         bridge = bridge[(np.abs(bridge[:, 0]) < 0.06) & (np.abs(bridge[:, 1] - e[1]) < 0.12)][:, 2].max()
         z = bridge + 0.04
-        r, strips = 0.235, []
+        r, strips = 0.28 if PAINTED else 0.235, []
+        z += 0.05 * PAINTED
         side = np.abs(self.v[self.body_ids][np.abs(self.v[self.body_ids][:, 1] - e[1]) < 0.15][:, 0]).max()
         ear = e[2] - 0.95
         for sx in (1, -1):
@@ -778,6 +838,8 @@ class Person:
             colour = T.printed_cloth(size, 7)
         else:
             colour = np.clip(0.9 + (T.noise(size, 340, 4)[..., None] - 0.5) * 0.07, 0, 1).repeat(3, -1).astype(np.float32)
+        if PAINTED and s['cloth'] != 'print':
+            colour = D.check(size, 4) if kind == 'shirt' else D.cloth(size, 4)
         folds = None if CROWD else T.load(file.replace('.webp', '_normal.webp'), size // 2)
         mat = material('Shirt', (1, 1, 1), 0.86, None if CROWD and s['cloth'] == 'plain' else colour, folds, 0.8, double=True)
         o = make_object('Shirt', bl(q['pos']), q['faces'], q['uv'], q['weights'], mat)
@@ -952,10 +1014,12 @@ class Person:
         """ခမောက်: a wide cone of split bamboo with a bound rim and a cloth tie under the chin."""
         top = self.joint('head', 'tail')
         cx, cz = 0.0, self.eye[2] - 0.95
-        crown = max(self.v[self.body_ids][:, 1].max(), top[1]) - 0.22
+        crown = max(self.v[self.body_ids][:, 1].max(), top[1]) - 0.22 + 0.13 * PAINTED
         seg = 48
         prof = [(0.02, 0.62), (0.3, 0.5), (0.7, 0.3), (1.2, 0.06), (1.8, -0.2), (2.4, -0.43), (2.85, -0.58), (2.9, -0.64), (2.84, -0.66)]
         prof += [(2.4, -0.5), (1.8, -0.27), (1.2, -0.02), (0.7, 0.2), (0.02, 0.5)]
+        if PAINTED:  # a smaller brim, or it is an umbrella on a head this size
+            prof = [(a * 0.8, b) for a, b in prof]
         pos, faces, uv = [], [], []
         for r, (rad, h) in enumerate(prof):
             for k in range(seg):
@@ -1044,6 +1108,7 @@ class Person:
     # ---- draping
 
     def drape(self, jobs, frames=75, lower=38):
+        frames = 3 if '--quick' in FLAGS else frames  # for a look at the face
         """
         Runs the cloth simulation while the arms come down. jobs is a list of
         (object, pin group, settings); everything collides with the body and with
@@ -1309,15 +1374,15 @@ class Person:
             extras.append(self.make_card('eyelashes', 'eyelashes03' if s['gender'] == 'female' else 'eyelashes01', 'Lashes'))
             extras.append(self.make_teeth())
             extras += [self.make_hair(h, f'Hair{i + 2}') for i, h in enumerate(s.get('more', ()))]
-            extras += [self.make_glasses(), self.make_sandals()]
+            extras += [self.small_head(self.make_glasses), self.make_sandals()]
             if s['gender'] == 'male':
-                extras += [self.make_whiskers('Moustache', s.get('grey', 0) and 0.9), self.make_whiskers('Beard', s.get('grey', 0) and 0.9), self.make_gaungbaung()]
+                extras += [self.small_head(self.make_whiskers, 'Moustache', s.get('grey', 0) and 0.9), self.small_head(self.make_whiskers, 'Beard', s.get('grey', 0) and 0.9), self.small_head(self.make_gaungbaung)]
             else:
-                extras.append(self.make_flower())
+                extras.append(self.small_head(self.make_flower))
         longyi = self.make_longyi()
         shirt = self.make_top()
         jacket = self.make_jacket(shirt) if s['top'] == 'taikpon' else None
-        hat = [self.make_hat(), self.make_tie()] if not CROWD else [self.make_hat()]
+        hat = [self.small_head(self.make_hat), *([] if PAINTED else [self.make_tie()])] if not CROWD else [self.make_hat()]
 
         # the longyi falls first, over the still legs
         sc = bpy.context.scene
@@ -1469,4 +1534,4 @@ if __name__ == '__main__':
                 export(os.path.join(OUT, f'crowd-{kind}-{who}.glb'), False)
         else:
             Person(who).build()
-            export(os.path.join(OUT, f'villager-{who}.glb'), True)
+            export(os.path.join(OUT, f'{"painted" if PAINTED else "villager"}-{who}.glb'), True)

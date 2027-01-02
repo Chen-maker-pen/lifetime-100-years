@@ -84,7 +84,7 @@ def raster(size, tris_uv, tris_val):
     return out
 
 
-def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, brows=False, seed=1, hair=None):
+def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, brows=False, seed=1, hair=None, paint=None):
     """(colour, normal) for one skin; face_uv/face_pos are the head's triangles, eye the left eye's centre."""
     img = to_linear(load(path, size))
     pos = raster(size, face_uv, face_pos)
@@ -95,6 +95,10 @@ def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mout
     luma = ratio.mean(axis=-1, keepdims=True)
     ratio = luma + (ratio - luma) * np.where(on_face[..., None], 1.0, 0.7)
     x, y, z = (np.nan_to_num(pos[..., k], nan=99) for k in range(3))
+    if paint is not None:
+        import painted
+        ratio = painted.skin(ratio, pos, eye, mouth_y, size, paint)
+        stubble *= 0.5
     if stubble:
         n = noise(size, size // 4, seed + 5)
         lip = np.exp(-((x / 0.3) ** 4 + ((y - mouth_y) / 0.13) ** 4))
