@@ -68,6 +68,8 @@ if (playing.grow) setGrowth(playing.grow);
 const game = openGame({ x: START.x, z: START.z, y: 0, heading: START.heading });
 if (game.fresh) playing.begin?.(game);
 const me = new Avatar(PLAYER_LOOK);
+/** Hats taken off for the roof of a car. */
+let indoors: THREE.Object3D[] | null = null;
 me.who = 'ကိုယ်တိုင်';
 Avatar.me = me;
 Avatar.eye = new THREE.Vector3();
@@ -533,7 +535,7 @@ function gunCamera(gun: NonNullable<typeof chapter.shooter>, dt: number) {
     reach = Math.min(cameraReach(world, pivot, back, want), reach + dt * 6);
     camera.position.copy(pivot).addScaledVector(back, reach);
     camera.position.y = Math.max(camera.position.y, world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.25);
-    me.root.visible = reach > 0.7 && ride?.kind !== 'car';
+    me.root.visible = reach > 0.7;
   }
   camera.lookAt(look.add(camera.position));
   if (ride) shudder(0.3);
@@ -612,7 +614,7 @@ function updateCamera(dt: number) {
     if (hit) allowed = Math.min(allowed, Math.max(0.35, hit.distance - 0.3));
   }
   if (allowed < reach) reach = allowed; else reach += (allowed - reach) * (1 - Math.exp(-dt * 5));
-  me.root.visible = reach > 0.8 && driven?.kind !== 'car';
+  me.root.visible = reach > 0.8;
   camera.position.copy(pivot).addScaledVector(eye, -reach);
   const floor = world.surface(camera.position.x, camera.position.z, player.y + 1) + 0.4;
   if (camera.position.y < Math.max(floor, 0.5)) camera.position.y = Math.max(floor, 0.5);
@@ -701,6 +703,13 @@ function frame(now: number) {
   me.root.rotation.set(0, player.heading, 0);
   const saddle = chapter.bed ?? chapter.drive.saddle;
   if (saddle) { me.root.position.copy(saddle.pos); me.root.quaternion.copy(saddle.quat); }
+  const riding = chapter.bed ? null : chapter.drive.saddle;
+  me.root.scale.setScalar(riding?.size ?? 1);
+  // no room for a hat under the roof of a car
+  if (riding?.roof) {
+    const off = indoors ??= [];
+    me.root.traverse((o) => { if (o.visible && /^(Hat|Brimmed|Kit)/.test(o.name)) { o.visible = false; if (!off.includes(o)) off.push(o); } });
+  } else if (indoors) { for (const o of indoors) o.visible = true; indoors = null; }
   updateCamera(dt);
   focus.set(player.x, player.y, player.z);
   world.city.update(dt, player.x, player.z);

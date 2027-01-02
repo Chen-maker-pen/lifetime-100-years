@@ -272,6 +272,8 @@ export class Avatar {
   work: Work = 'none';
   /** Sitting at pedals: how far round they are, rad; null when there are none. */
   pedal: number | null = null;
+  /** Sitting with the hands on handlebars, which are lower and further apart than reins. */
+  bars = false;
   /** Poses the joints after the walk and the work have, every frame it is set. */
   act: ((rig: Rig, dt: number) => void) | null = null;
   /** Eyes shut. */
@@ -1064,8 +1066,11 @@ export class Avatar {
       set(right, 0.55, 0.35);
     } else if (w === 'sit') {
       // holding the reins
-      set(left, 0.7, 0.9);
-      set(right, 0.7 + Math.sin(t * 1.3) * 0.05, 0.9);
+      if (this.bars) { this.upper.rotation.x = -0.2; for (const a of [left, right]) { set(a, 1.02, 0.3); a.shoulder.rotation.z = a.side * 0.22; } }
+      else {
+        set(left, 0.7, 0.9);
+        set(right, 0.7 + Math.sin(t * 1.3) * 0.05, 0.9);
+      }
     }
     if (w === 'none' || w === 'lead') {
       // carrying: hands steady the pole, a load on the shoulder or one in both arms

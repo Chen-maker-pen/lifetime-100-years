@@ -1156,7 +1156,7 @@ export function createChapter(env: ChapterEnv) {
       me.work = 'none';
       me.asleep = true;
       hats = [];
-      me.root.traverse((o) => { if (o.name.startsWith('Hat') && o.visible) hats.push(o); });
+      me.root.traverse((o) => { if (/^(Hat|Brimmed|Kit)/.test(o.name) && o.visible) hats.push(o); });
       for (const o of hats) o.visible = false;
       actBefore = me.act;
       me.act = ({ head, arms, legs }) => {

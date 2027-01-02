@@ -223,7 +223,6 @@ const faces = new Map<number, THREE.MeshBasicMaterial>();
 
 const SKIN = inner(soft({ color: '#a8714c', roughness: 0.7 }));
 const SHIRT = inner(soft({ color: '#e6e2d6', roughness: 0.9 }));
-const HAIR = bareMaterial({ color: '#14110e', roughness: 0.6 });
 const RIM = inner(soft({ vertexColors: true, roughness: 0.5 }));
 const RUBBER = bareMaterial({ color: '#0c0d0e', roughness: 0.6 });
 const PETAL = inner(soft({ color: '#f6f1df', roughness: 0.8 }));
@@ -253,7 +252,7 @@ export class Cabin {
   private speed: THREE.Mesh;
   private revs: THREE.Mesh;
   private hands: { hand: THREE.Object3D; arm: THREE.Mesh; at: number; elbow: THREE.Vector3 }[] = [];
-  private driver = new THREE.Group();
+  readonly seat = { pos: new THREE.Vector3(), size: 1 };
   private arms = new THREE.Group();
   private wipers: THREE.Object3D[] = [];
   private garland = new THREE.Group();
@@ -351,14 +350,9 @@ export class Cabin {
       put(new THREE.CylinderGeometry(0.056, 0.066, 0.42, 14), SHIRT, [0, -0.32, 0], [0, 0, 0], arm);
       this.hands.push({ hand, arm, at: s > 0 ? 0.42 : Math.PI - 0.42, elbow: new THREE.Vector3(0.36 + s * 0.27, 0.74, 0.16) });
     }
-    // and the rest of the driver, for whoever looks in from the road
-    put(new THREE.CapsuleGeometry(0.155, 0.3, 5, 14).scale(1.25, 1, 0.75), SHIRT, [0.36, 0.84, 0.32], [0.16, 0, 0], this.driver);
-    put(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), SKIN, [0.36, 1.13, 0.31], [0, 0, 0], this.driver);
-    put(new THREE.SphereGeometry(0.098, 18, 14).scale(0.86, 1.12, 1), SKIN, [0.36, 1.25, 0.29], [0, 0, 0], this.driver);
-    put(new THREE.SphereGeometry(0.106, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.9, 1.12, 1.05), HAIR, [0.36, 1.258, 0.302], [0.35, 0, 0], this.driver);
-    // a low roof means a driver who sits low
-    this.driver.scale.y = Math.min(1, (d.top - 0.06 - (d.belt - WAGON.belt)) / 1.4);
-    place.add(this.driver);
+    // where the player sits, small enough for the roof
+    this.seat.pos.set(0.36 * fit.k, 0.5 + place.position.y, 0.16 + fit.dz);
+    this.seat.size = Math.min(0.8, (d.top - 0.07 - this.seat.pos.y) / 1.13);
 
     // mirrors: the inside one, and the glass set in the housings on the doors
     // each shows its own part of the one picture of what is behind, left and right as in a looking-glass
@@ -411,7 +405,7 @@ export class Cabin {
     this.sign = put(new THREE.BoxGeometry(0.4, 0.125, 0.12), side, [0, d.top + 0.11, (d.cab[1] + d.cab[2]) / 2 - 0.3]);
     this.sign.material = [side, side, side, side, face, face];
     this.sign.visible = false;
-    this.driver.visible = this.arms.visible = false;
+    this.arms.visible = false;
     this.pose(0);
   }
 
@@ -451,8 +445,7 @@ export class Cabin {
   live(dt: number, b: Body, o: { wet: number; light: number; driven: boolean; hired?: boolean }) {
     const glow = 0.1 + 0.3 * o.light;
     for (const m of [LINING, FITTINGS, SKIN, SHIRT, RIM, PETAL]) m.emissiveIntensity = glow;
-    this.arms.visible = o.driven;
-    this.driver.visible = o.driven && !this.view;
+    this.arms.visible = o.driven && this.view;
     this.sign.visible = !!o.hired;
     this.pose(b.steer * 4.5);
     const set = (m: THREE.Mesh, k: number) => { m.rotation.z += (SWING - Math.min(1, Math.max(0, k)) * SWING * 2 - m.rotation.z) * Math.min(1, dt * 12); };

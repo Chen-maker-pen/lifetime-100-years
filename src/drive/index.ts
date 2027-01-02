@@ -246,6 +246,7 @@ export function createDriving(host: DriveHost) {
     r.live(0, { wet: 0, light: 1 - lamps, driven: false });
     me.work = 'none';
     me.pedal = null;
+    me.bars = false;
     r.inside(false);
     r.lamps(0, false, false);
     settle(r);
@@ -398,7 +399,7 @@ export function createDriving(host: DriveHost) {
   /** A passenger has taken the car: the sign on the roof is lit. */
   let hired = false;
 
-  const saddle = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+  const saddle = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), size: 1, roof: false };
   const eye = new THREE.Vector3();
   let far = 0;
 
@@ -513,8 +514,9 @@ export function createDriving(host: DriveHost) {
         now.lamps(sky.lamps, true, controls.handbrake || (controls.go < 0 && now.body.v > 0.3));
         now.inside(view === 'inside', rear.material);
         now.live(dt, { wet: sky.wet, light: 1 - sky.lamps, driven: true, hired });
-        me.work = now.kind === 'car' ? 'none' : 'sit';
+        me.work = 'sit';
         me.pedal = now.kind === 'trishaw' ? now.crank : null;
+        me.bars = now.kind !== 'car';
       }
       beam.visible = sky.lamps > 0.05;
       beam.intensity = 0;
@@ -554,12 +556,14 @@ export function createDriving(host: DriveHost) {
       });
     },
 
-    /** Where the rider's body sits, or null when it is out of sight in a car or on foot. */
+    /** Where the rider's body sits and how large, or null on foot. */
     get saddle() {
-      if (!now || now.kind === 'car') return null;
+      if (!now) return null;
       now.root.updateMatrixWorld();
       now.root.localToWorld(saddle.pos.copy(now.saddle()));
       saddle.quat.copy(now.root.quaternion);
+      saddle.size = now.room;
+      saddle.roof = now.kind === 'car';
       return saddle;
     },
     get eye() {
