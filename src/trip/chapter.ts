@@ -41,6 +41,7 @@ import type { TripWorld } from './world';
 import { keyFor } from '../mood/slot';
 import { playing } from '../mood/moods';
 import { createShowroom } from '../showroom';
+import { createEstate } from '../estate';
 import type { MoodHost, MoodRun } from '../mood/types';
 import { createAuto, type AutoJob } from '../auto';
 import { createDust } from '../auto/dust';
@@ -316,10 +317,11 @@ export function createChapter(env: ChapterEnv) {
   let run: MoodRun = {};
   /** Set further down, once there are things to click. */
   let showroom: ReturnType<typeof createShowroom> | null = null;
+  let estate: ReturnType<typeof createEstate> | null = null;
   /** At a shop's counter, choosing a car, or in the middle of a game with the rings. */
-  const busy = () => living.busy || !!showroom?.isOpen;
+  const busy = () => living.busy || !!showroom?.isOpen || !!estate?.isOpen;
   const living = createLiving({
-    stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => run.journal?.() ?? [],
+    stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => [...run.journal?.() ?? [], ...(playing.stories === 'none' ? [] : estate?.journal() ?? [])],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
     // nobody hails a cab from someone in the middle of a race or a fight
     free: () => free() && !ride && !run.alarm && !run.scene,
@@ -1638,7 +1640,11 @@ export function createChapter(env: ChapterEnv) {
     scene, world, drive, p, money: () => G.money, pay: living.ctx.pay, toast: living.ctx.toast, hour: () => (G.minutes % 1440) / 60,
     quiet: () => !!run.alarm, walkTo, persist: () => persist(),
   });
-  things.push(...showroom.things.map((t): Thing => ({ ...t, menu: () => (free() && !ride ? t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) : []) })));
+  estate = createEstate({
+    scene, world, game: G, p, name: () => name, pay: living.ctx.pay, earn: living.ctx.earn, toast: living.ctx.toast, chime: () => sound.chime(), thud: () => sound.thud(0.5),
+    quiet: () => !!run.alarm, walkTo, guide: (to) => guideTo(to), rest: sleepThrough, persist: () => persist(),
+  });
+  things.push(...[...showroom.things, ...estate.things].map((t): Thing => ({ ...t, menu: () => (free() && !ride ? t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) : []) })));
   // The farm that works by itself: the mood's own land first, then the family's rice.
   const dust = createDust(scene);
   const homeWork = (): AutoJob | null => {
@@ -2199,7 +2205,7 @@ export function createChapter(env: ChapterEnv) {
     const route = own ?? (way?.aboard ? ride : mark && markWay ? { line: markWay, name: [mark.my, mark.en] as [string, string], sure: true } : ride || (lead && led ? { line: lead.line, name: s.who ?? [s.my, s.en] as [string, string], sure: true } : null));
     // someone the player is being led to has the map to themselves
     const alone = !!s.who && !way && !mark;
-    return { s, led, route, near: !!way, dots: [...(alone ? [] : living.dots()), ...run.dots?.() ?? []], garage: alone ? [] : drive.owned() };
+    return { s, led, route, near: !!way, dots: [...(alone ? [] : living.dots()), ...run.dots?.() ?? [], ...estate?.dots() ?? []], garage: alone ? [] : drive.owned() };
   }
   const atlas = new Atlas({
     view() {
@@ -2209,17 +2215,19 @@ export function createChapter(env: ChapterEnv) {
         route: way?.line ?? null, dots, garage,
       };
     },
-    guide(to) {
-      // the next step is led to anyway, once nothing else is asked for
-      const goal = storyStep().at;
-      mark = to && goal && phase === 'roam' && !auto.on && dist(to, goal) < 1 ? null : to;
-      markWay = null;
-      markTimer = leadTimer = 0;
-      followMark(0);
-      followGoal(0);
-    },
+    guide: guideTo,
     close: () => { atlas.close(); miniTimer = 0; },
   });
+  /** Shows the way to a place, or stops. */
+  function guideTo(to: Place | null) {
+    // the next step is led to anyway, once nothing else is asked for
+    const goal = storyStep().at;
+    mark = to && goal && phase === 'roam' && !auto.on && dist(to, goal) < 1 ? null : to;
+    markWay = null;
+    markTimer = leadTimer = 0;
+    followMark(0);
+    followGoal(0);
+  }
   let miniTimer = 0;
   function drawMini(dt: number) {
     followMark(dt);
@@ -2421,6 +2429,7 @@ export function createChapter(env: ChapterEnv) {
       updateTraffic(dt);
       const news = roam.update(dt, (G.minutes % 1440) / 60, behind(roam.coach.root, dt));
       showroom?.update(dt);
+      estate?.update(dt);
       living.update(dt, time, drive.riding?.kind === 'car' ? null : me.leftHand, passing(), sky.rain);
       if (!paused) { run.update?.(dt, time); auto.update(dt); }
       living.deserted = !!run.alarm;
@@ -2538,7 +2547,7 @@ export function createChapter(env: ChapterEnv) {
     },
 
     key(code: string): boolean {
-      if (showroom?.key(code)) return true;
+      if (showroom?.key(code) || estate?.key(code)) return true;
       if (asleep) {
         if (['KeyK', 'KeyE', 'Enter', 'Space', 'Escape'].includes(code)) wake();
         return true;
@@ -2604,7 +2613,7 @@ export function createChapter(env: ChapterEnv) {
 
     camera(): CameraMode {
       if (inBed) return bedside;
-      const looking = showroom?.camera() ?? living.camera();
+      const looking = showroom?.camera() ?? estate?.camera() ?? living.camera();
       if (looking) return looking;
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);
@@ -2692,6 +2701,7 @@ export function createChapter(env: ChapterEnv) {
       get living() { return living; },
       get mood() { return run.debug; },
       get showroom() { return showroom; },
+      get estate() { return estate; },
       auto,
       get roam() { return roam; },
       drive,

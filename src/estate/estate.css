@@ -1,0 +1,9 @@
+/* The house store's card: the showroom's, with the plots to choose from. */
+.estate .card h4 { margin: 6px 0 4px; font-size: .88rem; line-height: 1.6; font-weight: 600; }
+.estate .card h4 small { margin-left: 8px; font-size: .74rem; font-weight: 400; opacity: .8; }
+.estate .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.estate .plots button { padding: 4px 8px; font-size: .76rem; line-height: 1.6; text-align: left; }
+.estate .plots button[aria-pressed='true'] { background: #1f5a4a; }
+.estate .plots b { display: block; font-weight: 500; font-size: .7rem; color: #ffdc94; font-variant-numeric: tabular-nums; }
+.estate .plots b.mine { color: #8ff0b8; }
+.estate .card p.sum { margin: 6px 0; font-variant-numeric: tabular-nums; }

@@ -6,7 +6,9 @@
 // yard, then the yard fence with a gap), the back wall is at -z.
 
 export interface P2 { x: number; z: number; }
-export type HomeKind = 'thatch' | 'timber' | 'brick';
+export type HomeKind = 'thatch' | 'timber' | 'brick' | BoughtKind;
+/** Houses only the store sells (src/estate); no village has one. */
+export type BoughtKind = 'bungalow' | 'teak' | 'villa' | 'mansion';
 export interface Home extends P2 { r: number; kind: HomeKind; /** 0..1, picks colours and props. */ v: number; }
 
 export interface HomeShape {
@@ -18,11 +20,17 @@ export interface HomeShape {
   ridge: number;
   /** Height of the closed upper storey, if there is one. */
   upper: number;
+  /** Furniture that cannot be walked through, beside the bed: x0, x1, z0, z1. */
+  solids?: [number, number, number, number][];
 }
 export const SHAPES: Record<HomeKind, HomeShape> = {
   thatch: { w: 5.8, d: 4.6, porch: 1.8, floor: 1.4, wall: 2.3, steps: 7, tread: 0.27, stairHalf: 0.62, doorHalf: 0.62, ridge: 5.9, upper: 0 },
   timber: { w: 7.4, d: 5.6, porch: 2, floor: 1.6, wall: 2.6, steps: 8, tread: 0.27, stairHalf: 0.7, doorHalf: 0.66, ridge: 6.6, upper: 0 },
   brick: { w: 8, d: 6.2, porch: 2, floor: 0.36, wall: 2.9, steps: 2, tread: 0.34, stairHalf: 1.1, doorHalf: 0.68, ridge: 7.7, upper: 2.5 },
+  bungalow: { w: 9, d: 7, porch: 2.4, floor: 0.45, wall: 3, steps: 2, tread: 0.34, stairHalf: 1.3, doorHalf: 0.75, ridge: 6.2, upper: 0, solids: [[2.9, 4.3, -1.2, 1.4]] },
+  teak: { w: 10, d: 7.6, porch: 2.6, floor: 1.7, wall: 3, steps: 8, tread: 0.29, stairHalf: 1.1, doorHalf: 0.78, ridge: 9, upper: 0, solids: [[3.4, 4.8, -1.2, 1.4]] },
+  villa: { w: 10.6, d: 8, porch: 2.4, floor: 0.36, wall: 3.1, steps: 2, tread: 0.36, stairHalf: 1.6, doorHalf: 0.85, ridge: 6.9, upper: 3.1, solids: [[3.7, 5.1, -1.2, 1.4]] },
+  mansion: { w: 12, d: 9, porch: 3, floor: 0.72, wall: 3.5, steps: 4, tread: 0.34, stairHalf: 1.8, doorHalf: 0.9, ridge: 10.4, upper: 3.2, solids: [[4.4, 5.8, -1.2, 1.4]] },
 };
 /** Yard fence: distance in front of the last step, half length and the gap for the gate. */
 export const YARD = { ahead: 1.1, half: 5.4, gap: 1.25, height: 1.1 };
@@ -62,11 +70,12 @@ export class HomeField {
   private cells = new Map<string, number[]>();
   private bases: number[];
 
-  constructor(readonly homes: Home[], private ground: (x: number, z: number) => number) {
+  /** With `yards` off a house stands by itself, without the village fence and what is kept in front of it. */
+  constructor(readonly homes: Home[], private ground: (x: number, z: number) => number, private yards = true) {
     this.bases = homes.map(() => NaN);
     homes.forEach((h, i) => {
-      for (let cx = Math.floor((h.x - 9) / CELL); cx <= Math.floor((h.x + 9) / CELL); cx++) {
-        for (let cz = Math.floor((h.z - 9) / CELL); cz <= Math.floor((h.z + 9) / CELL); cz++) {
+      for (let cx = Math.floor((h.x - 11) / CELL); cx <= Math.floor((h.x + 11) / CELL); cx++) {
+        for (let cz = Math.floor((h.z - 11) / CELL); cz <= Math.floor((h.z + 11) / CELL); cz++) {
           const k = `${cx},${cz}`;
           const list = this.cells.get(k);
           if (list) list.push(i); else this.cells.set(k, [i]);
@@ -101,13 +110,13 @@ export class HomeField {
       const s = SHAPES[h.kind];
       const p = toLocal(h, x, z);
       const ax = Math.abs(p.x);
-      if (ax > YARD.half + PAD || p.z < -s.d / 2 - PAD || p.z > fenceZ(s) + PAD) continue;
+      if (ax > (this.yards ? YARD.half : s.w / 2) + PAD || p.z < -s.d / 2 - PAD || p.z > fenceZ(s) + PAD) continue;
       const y = feet - this.base(i);
       if (y > s.floor + s.wall) continue;
       // the yard fence, open at the gate
-      if (Math.abs(p.z - fenceZ(s)) < PAD && ax > YARD.gap && y < YARD.height) return true;
+      if (this.yards && Math.abs(p.z - fenceZ(s)) < PAD && ax > YARD.gap && y < YARD.height) return true;
       const prop = yardProp(h);
-      if (prop.r && y < 1.2 && Math.hypot(p.x - prop.x, p.z - prop.z) < prop.r + PAD) return true;
+      if (this.yards && prop.r && y < 1.2 && Math.hypot(p.x - prop.x, p.z - prop.z) < prop.r + PAD) return true;
       const st = this.step(s, p.x, p.z);
       if (st !== null) {
         if (st > y + STEP) return true;
@@ -122,6 +131,7 @@ export class HomeField {
         if (p.z > s.d / 2 - PAD && ax > s.doorHalf - 0.16) return true;
         // the bed along the back wall
         if (p.z < -s.d / 2 + 1.5 && p.x < -s.w / 2 + 2.3) return true;
+        if (s.solids?.some(([x0, x1, z0, z1]) => p.x > x0 - PAD && p.x < x1 + PAD && p.z > z0 - PAD && p.z < z1 + PAD)) return true;
       } else if (s.floor > 0.6) {
         // veranda rails, open at the stairs
         if (ax > s.w / 2 - 0.2) return true;
