@@ -126,7 +126,7 @@ export interface Shooter {
 export interface MoodRun {
   things?: MoodThing[];
   /** The Activities card and the gold ring; null leaves it to the farm. A story followed in the journal comes first. */
-  next?(): { my: string; en: string; at?: P2 | null; /** Someone or somewhere worth being led to: the map shows nothing but this, by name, and the gold arrow stays until the player is there. */ who?: T2 } | null;
+  next?(): { my: string; en: string; at?: P2 | null; /** Someone or somewhere worth being led to: the map shows nothing but this, by name, and no arrow floats over the road. */ who?: T2 } | null;
   /** What the Auto farm button does next on this mood's land; null when there is nothing. The family's rice comes after it. */
   job?(): AutoJob | null;
   /** The player's hands are on this mood's field work. */
