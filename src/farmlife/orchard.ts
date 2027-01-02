@@ -77,7 +77,7 @@ export function createOrchard(host: MoodHost, s: FarmState, o: { counter: Counte
   const me = () => toFarm(p.x, p.z);
   const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
   const bark = parting(leafy(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), 0.08), 0.2));
-  const skin = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), 0.08);
+  const skin = parting(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), 0.08));
   const beds = new Map<FruitId, { model: Model; trees: THREE.InstancedMesh; fruit: THREE.InstancedMesh }>();
   const bed = (id: FruitId) => {
     let b = beds.get(id);
