@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { frontZ, SHAPES, stairLength, toWorld } from '../open/homefield';
 import { AVENUE, HILL_TOP, LOOKOUT, MOAT, NEW_ROADS, PALACE, STAIR, SUMMIT, TEMPLES } from '../mandalay/places';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN_STAIR, YANKIN_SUMMIT, YANKIN_TOP } from '../mandalay/east';
+import { HALF as PLOT, LOTS, outOf, STORE_HALF, STORES } from '../estate/lots';
 import type { Cover } from '../sky/ground';
 import { mood } from '../mood/slot';
 import { FAIR, FAIR_LANE, HALF, LINE } from '../cartrace/track';
@@ -111,6 +112,13 @@ export function paintCover(): Cover & { at(x: number, z: number): [number, numbe
     c.fillStyle = 'rgb(150,0,255)';
     c.beginPath();
     corners.forEach((p, i) => (i ? c.lineTo(p.x, p.z) : c.moveTo(p.x, p.z)));
+    c.fill();
+  }
+  // plots and the house stores: mown, and trodden at the gate
+  for (const [spots, h, colour] of [[LOTS, PLOT, 'rgb(36,0,255)'], [STORES, STORE_HALF, 'rgb(90,0,255)']] as const) for (const s of spots) {
+    c.fillStyle = colour;
+    c.beginPath();
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = outOf(s, sx * h.x, sz * h.z); c.lineTo(q.x, q.z); }
     c.fill();
   }
   c.fillStyle = 'rgb(60,0,255)';

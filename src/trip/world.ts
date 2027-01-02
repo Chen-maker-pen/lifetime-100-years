@@ -12,6 +12,7 @@ import { paintCover } from './cover';
 import type { Lamp } from '../sky/lamps';
 import { drawPosts, greenLamps, porchBulbs, postLamp, postsAlong, type Post } from '../open/lampposts';
 import { HomeBuilder } from '../open/homes';
+import { GATE, HALF, LOTS, outOf, reserved, STORE_HALF, STORES } from '../estate/lots';
 import { Landmarks } from '../open/landmarks';
 import { buildCity, joinCities } from '../city/city';
 import { ClimbField, layClimbs, ROOFS_USED, TOWER_STAIRS } from '../open/climbs';
@@ -576,8 +577,9 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
   // -------------------------------------------------------------------
   // Villages along the bus road (Thazin itself is the farm world, below)
   const tin = mat('#8b8f8c', 0.5, { metalness: 0.5 });
+  const homeBuilder = new HomeBuilder(tex);
   {
-    new HomeBuilder(tex).place(scene, homeField.homes, groundHeight);
+    homeBuilder.place(scene, homeField.homes, groundHeight);
     const marks = new Landmarks(tex);
     for (const v of VILLAGES) {
       for (const lane of v.lanes) scene.add(ribbon(lane, 3.3, dirtRoad, 0.07));
@@ -1041,6 +1043,8 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       const palm = !dense && r() < 0.55 && np < maxPalms;
       const s = 0.8 + r() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
+      // land for sale is cleared; last, so that every other tree stays where it was
+      if (reserved(x, z, 3.5)) continue;
       if (h < 40) treeTrunks.push({ x, z });
       if (seen(x, z)) {
         // near the road, the villages and the town: the Blender-made trees
@@ -1076,6 +1080,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     grow(r, WORLD.x0, OLD_EAST, 47000, max, 900);
     grow(rng(64), OLD_EAST - 20, WORLD.x1, 42000, n + more, 1500);
     for (const t of [...city.trees, ...landmarks.trees]) {
+      if (reserved(t.x, t.z, 8)) continue; // its crown would hang across a gate
       const wide = t.height * (0.8 + r() * 0.2);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
       const list = r() < 0.6 ? rain : tamarind;
@@ -1193,6 +1198,10 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
       posts.push(...v.lanes.flatMap((l) => postsAlong(l, 36, 2.4, at, false, (x, z) => !solid(x, z) && !homeField.blocked(x, z, at(x, z)))));
       lamps.push(...porchBulbs(v.homes, at), ...greenLamps(v.pagoda, v.well, v.tea, at));
     }
+    // a lamp at the gate of every plot, and two before each house store
+    for (const l of LOTS) posts.push({ ...outOf(l, GATE.x - GATE.half - 1.2, HALF.z + 0.9), dx: Math.sin(l.r), dz: Math.cos(l.r), ground: groundHeight(l.x, l.z), height: 4.1, reach: 0.6, steel: false });
+    for (const s of STORES) for (const e of [-1, 1]) posts.push({ ...outOf(s, e * (STORE_HALF.x - 0.6), STORE_HALF.z - 0.8), dx: Math.sin(s.r), dz: Math.cos(s.r), ground: groundHeight(s.x, s.z), height: 4.1, reach: 0.6, steel: false });
+    for (const s of STORES) { const q = outOf(s, 0, -2); lamps.push({ ...q, y: groundHeight(q.x, q.z) + 3.6, ground: groundHeight(q.x, q.z), power: 1.1, color: '#fff1d6' }); }
     for (const l of landmarks.posts) posts.push({ x: l.x, z: l.z, dx: 0, dz: 1, height: l.height, reach: 0.02, ground: surface(l.x, l.z, 1e3), steel: false });
     lamps.push(...landmarks.glows);
     scene.add(drawPosts(posts, lampGlow));
@@ -1240,7 +1249,7 @@ export function createWorld(scene: THREE.Scene, tex: Textures, me: Avatar) {
     return { h, d: Math.max(0, 1 - bare * 1.5) * Math.max(0, 1 - town * 1.6) * Math.max(0, 1 - none * 2) };
   }
 
-  return { city, landmarks, climbs, nights, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
+  return { homeMats: homeBuilder.mats, city, landmarks, climbs, nights, clock, waterMaterial, colliders, lawn, lamps, surface, walkable, room, footing, farm, farmScene, chapterScene, farmyard, village, materials: { wood, darkWood, bamboo, iron, white, red, gold } };
 }
 
 export type TripWorld = ReturnType<typeof createWorld>;
