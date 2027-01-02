@@ -80,7 +80,7 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
   let t = 0;
   let s = 0;
   let told = 0;
-  let jolt = 0, bumped = 0, bumps = 0, lost = 0, strayed = false;
+  let jolt = 0, bumped = 0, bumps = 0, lost = 0, still = 0, strayed = false;
   let saika: Ride | null = null;
   const boy = new Avatar(FRIENDS.bobo.look);
   boy.who = FRIENDS.bobo.name[0];
@@ -108,7 +108,29 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
   splat.style.backgroundImage = `url("${import.meta.env.BASE_URL}dreams/splat.svg")`;
   const keys = el('div', 'dream-keys');
   for (const [k, my] of [['W', 'ရှေ့'], ['A D', 'ကွေ့'], ['S', 'ရပ်']]) { const one = el('span'); one.append(el('kbd', '', k), my); keys.append(one); }
-  document.body.append(splat, keys);
+  // what the ride is for and how far it still is, or the way back for someone who has left the route
+  const goal = el('div', 'dream-goal');
+  const goalMy = el('b'), goalEn = el('small'), acts = el('div', 'acts');
+  const press = (key: string, my: string, en: string, go: () => void) => {
+    const one = el('button') as HTMLButtonElement;
+    one.type = 'button';
+    one.append(el('kbd', '', key), el('span', '', my), el('small', '', en));
+    one.addEventListener('click', () => { one.blur(); go(); });
+    return one;
+  };
+  acts.append(press('R', 'လမ်းပေါ် ပြန်သွားမယ်', 'Back to the route', () => reset()), press('Esc', 'ကျော်မယ်', 'Skip the ride', () => finish()));
+  goal.append(goalMy, goalEn, acts);
+  let shownGoal = '';
+  /** Changes the words only when they say something new. */
+  function aim(off: boolean, far: number) {
+    const now = off ? 'off' : String(far);
+    if (now === shownGoal) return;
+    shownGoal = now;
+    goal.classList.toggle('off', off);
+    goalMy.textContent = off ? 'လမ်းကြောင်းကနေ ထွက်သွားပြီ။ R နှိပ်ပြီး ပြန်သွားပါ' : `အဖိုးကို လက်ဖက်ရည်ဆိုင်ဆီ ပို့ပါ · ${far} m`;
+    goalEn.textContent = off ? 'You have left the route. Press R to go back' : 'Take Grandpa to the tea table. Follow the green arrows';
+  }
+  document.body.append(splat, keys, goal);
   // the boat he came on
   const boat = new Ferry();
   boat.root.position.set(SPOT.ferryCity.x, -0.35, 0);
@@ -197,7 +219,7 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
   function go() {
     lay();
     phase = 'drive';
-    t = s = told = bumps = bumped = lost = 0;
+    t = s = told = bumps = bumped = lost = still = 0;
     strayed = false;
     boy.root.visible = board.visible = false;
     const r = saika ?? cart();
@@ -213,11 +235,38 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
     drive.follow({ pts: course!.marks, at: () => s });
     jolt = drive.jolt;
     keys.classList.add('on');
+    goal.classList.add('on');
+    document.body.classList.add('dream-ride');
+  }
+  /** Back onto the way. */
+  function reset() {
+    if (phase !== 'drive') return;
+    const m = placeOn(course!, s);
+    set(saika!, m.x, m.z, m.h);
+    host.setPose(m.x, m.z, m.h);
+    lost = 0;
+  }
+  /** Where someone who left the way has come upon it again, further on, or null. */
+  function rejoined() {
+    const c = course!;
+    let best = -1, off = 9;
+    for (let i = Math.ceil(s / c.step); i < c.marks.length; i++) {
+      const d = Math.hypot(c.marks[i].x - p.x, c.marks[i].z - p.z);
+      if (d < off) { off = d; best = i; }
+    }
+    return best < 0 ? null : best * c.step;
+  }
+  /** The ride's own part of the screen goes. */
+  function bare() {
+    keys.classList.remove('on');
+    goal.classList.remove('on');
+    document.body.classList.remove('dream-ride');
   }
   function finish() {
     if (phase === 'end') return;
     phase = 'end';
     words.clear();
+    bare();
     host.behindFade(() => {
       phase = 'off';
       clear();
@@ -225,7 +274,7 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
     });
   }
   function clear() {
-    keys.classList.remove('on');
+    bare();
     boat.root.visible = false;
     guide.close();
     drive.follow(null);
@@ -251,8 +300,7 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
       if (phase === 'aboard') { words.skip(); return true; }
       return false;
     },
-    /** Back onto the way. */
-    reset() { if (phase !== 'drive') return; const m = placeOn(course!, s); set(saika!, m.x, m.z, m.h); },
+    reset,
     finish,
     debug: { get phase() { return phase; }, get len() { return course?.len; }, get at() { return { s, told, off: course && findOn(course, p, s).off }; }, get course() { return course; }, get trishaw() { return saika; }, to(v: number) { s = v; const m = placeOn(course!, s); set(saika!, m.x, m.z, m.h); } },
 
@@ -279,9 +327,10 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
       if (phase !== 'drive') return;
 
       rush(dt);
-      if (s > 25 || t > 20) keys.classList.remove('on');
       const c = course!;
-      const at = findOn(c, p, s);
+      let at = findOn(c, p, s);
+      // a short cut through other streets is as good a way as any
+      if (at.off >= 26) { const on = rejoined(); if (on !== null) { s = on; at = findOn(c, p, s); } }
       if (at.off < 26) s = Math.max(s, at.s);
       guide.update(c, pace!, s, Math.abs(saika!.body.v), saika!.y);
       const next = SIGHTS[told];
@@ -304,6 +353,9 @@ export function createOpening(host: MoodHost, grandpa: Grandpa, words: Captions,
       lost = at.off > 16 ? lost + dt : 0;
       if (lost > 2 && !strayed && !words.busy) { strayed = true; words.say(SPOKEN.astray); }
       if (at.off < 8) strayed = false;
+      aim(lost > 2, Math.max(0, Math.round((c.len - s) / 10) * 10));
+      still = Math.abs(saika!.body.v) < 0.3 ? still + dt : 0;
+      keys.classList.toggle('on', s <= 25 || still > 6);
       if (s > c.len - 5) finish();
     },
 
