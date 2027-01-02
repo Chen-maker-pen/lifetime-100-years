@@ -15,7 +15,8 @@ function handheld() {
 function play() {
   document.documentElement.classList.remove('handheld');
   boot.progress(0.12);
-  intro().then(() => choosePlayer()).then(() => import('./trip/main')).catch((e: unknown) => {
+  // somebody new says who they are first: the film then has its sound, and the game is loaded behind it
+  choosePlayer().then(() => intro()).then(() => import('./trip/main')).catch((e: unknown) => {
     console.error(e);
     boot.fail('ဂိမ်း ဖွင့်လို့မရဘူး။ အင်တာနက်ကို စစ်ပြီး ပြန်စမ်းပါ', 'The game could not start. Check your connection and try again');
   });

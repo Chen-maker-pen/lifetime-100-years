@@ -4,7 +4,8 @@ import { boot } from './boot';
 // fills the wait and does not add to it, and it can be left at any moment.
 // A new player sees it once; after that there is a button for it.
 
-const SEEN = 'lifetime.v1.intro';
+// a new name whenever the film is made anew, so that everyone sees it once
+const SEEN = 'lifetime.v1.intro.2';
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const seen = () => { try { return !!localStorage.getItem(SEEN); } catch { return true; } };
 const remember = () => { try { localStorage.setItem(SEEN, '1'); } catch { /* it will play again next time */ } };
