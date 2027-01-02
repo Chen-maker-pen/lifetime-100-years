@@ -41,6 +41,10 @@ says so.
   line to live in. Each mood has its own goals and its own save. *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
   villager; *The Cursed Village* is a zombie story.
+- **Buy land and a finished house.** Six plots are for sale round Thazin and
+  Mandalay, from 60,000 to 900,000 Ks. Choose one of seven finished houses at
+  Shwe Ein, in the village or in town, and it stands on your plot as soon as you
+  pay. Walk in, rest there until morning, change it for another or sell it back.
 - **Survive the Cursed Village mood.** A witch's curse turned everyone but you
   into zombies: neighbors by day, hunters after dark. The story runs in five
   chapters. Live through the first night; search by day for weapons, armor and
@@ -493,6 +497,23 @@ choice of eight colours. A bought car waits on the forecourt and stays the playe
   vehicle of their own (kept in the browser), `state` is what they are driving,
   `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
   `obstacles` name anyone else drivers must brake for.
+
+#### Land and houses
+
+`src/estate/` sells plots and the houses that stand on them. Nothing is built piece
+by piece: the house is there when it is paid for.
+
+- **Land** (`lots.ts`): six plots, each with its own price, fence, gate and name board.
+  Buy one at the board by its gate, or together with a house in a single payment.
+- **Shwe Ein** (`store.ts`, `panel.ts`): a branch beside Thazin and one by the palace
+  moat. The chosen house turns on a stand in front of the player. Seven houses from
+  50,000 to 2,400,000 Ks, in eight colours. An old house counts for half its price.
+- **Houses** (`houses.ts`): all can be entered. The three smaller ones are the villages' own
+  houses from `src/open/homes.ts`; walls and floors come from `SHAPES` in
+  `src/open/homefield.ts`.
+- **Saving**: what is owned is in the player's record (`PlayerState.estate`), one for
+  each save.
+- **Room for animals**: `PASTURE` in `lots.ts` is the part of every plot that stays empty.
 
 #### The living city
 
