@@ -1,5 +1,5 @@
 import type { T2 } from '../living/missions';
-import { DREAMS, PIECES } from './words';
+import { DREAMS, PIECES, WISHES } from './words';
 import type { DreamId, DreamState } from './state';
 import './dreams.css';
 
@@ -27,6 +27,10 @@ export interface NotebookHost {
   shut(): void;
   /** Begun, and not yet come true. */
   begun(id: DreamId): boolean;
+  /** The birthday: held as soon as the player likes, once nothing is owed to him. */
+  feast: { readonly due: boolean; readonly owed: boolean; start(): void };
+  /** How far the player's own dream has come, 0 to 1. */
+  far(): number;
   /** Everything else there is to do: the everyday journal. */
   journal(): void;
 }
@@ -42,6 +46,7 @@ export function createNotebook(host: NotebookHost) {
   document.body.append(look);
   let after: (() => void) | null = null;
   let picks: (() => void)[] = [];
+  let party: (() => void) | null = null;
 
   const photo = (pieces: number, fresh = -1) => {
     const f = el('div', 'photo');
@@ -77,8 +82,32 @@ export function createNotebook(host: NotebookHost) {
       list.append(li);
     });
     left.append(list);
+    party = null;
+    if (host.feast.due) {
+      const b = el('button', 'cake');
+      b.type = 'button';
+      b.disabled = host.feast.owed;
+      b.append(el('b', '', '🎂 မွေးနေ့ပွဲ လုပ်မယ်'), el('small', '', host.feast.owed ? 'အဖိုးဆီက ချေးထားတဲ့ ၁ နှစ် အရင်ပြန်ဆပ်ပါ · First pay back the year he lent you, at the watch stall' : 'Hold the birthday party · Enter'));
+      const go = () => { if (!host.feast.owed) { shut(); host.feast.start(); } };
+      b.addEventListener('click', go);
+      party = go;
+      left.append(b);
+    }
+    if (s.mine) {
+      const w = WISHES[s.mine], own = el('div', 'own'), bar = el('i');
+      bar.style.width = `${Math.round(host.far() * 100)}%`;
+      const track = el('div', 'track');
+      track.append(bar);
+      own.append(el('b', '', `${w.icon} ${w.line[0]}`), el('small', '', w.line[1]), track, el('small', '', `${w.how[0]} · ${w.how[1]}`));
+      left.append(both('title', ['ကိုယ့်အိပ်မက်', 'My own dream'], 'h2'), own);
+    }
     const right = el('div', 'leaf right');
-    right.append(photo(s.pieces), both('under', s.pieces ? [`ဓာတ်ပုံဟောင်း · ${NUM[s.pieces - 1]}/၅`, `The old photograph, ${s.pieces} of 5`] : ['ဒီနေရာမှာ ဓာတ်ပုံတစ်ပုံ ကပ်ထားဖူးတယ်', 'There used to be a photograph here']));
+    if (s.album) {
+      const a = el('img', 'album');
+      a.src = s.album;
+      a.alt = 'The photograph from Grandpa’s hundredth birthday';
+      right.append(a, both('under', ['အဖိုး ၁၀၀ ပြည့်တဲ့နေ့', 'The day Grandpa turned a hundred']));
+    } else right.append(photo(s.pieces), both('under', s.pieces ? [`ဓာတ်ပုံဟောင်း · ${NUM[s.pieces - 1]}/၅`, `The old photograph, ${s.pieces} of 5`] : ['ဒီနေရာမှာ ဓာတ်ပုံတစ်ပုံ ကပ်ထားဖူးတယ်', 'There used to be a photograph here']));
     const foot = el('div', 'foot');
     const link = (t: T2, key: string, go: () => void) => { const b = el('button', 'link'); b.type = 'button'; b.append(el('kbd', '', key), el('span', '', t[0]), el('small', '', t[1])); b.addEventListener('click', go); return b; };
     foot.append(link(['လျှောက်လည်မယ်', 'Just wander'], 'Esc', close), link(['တခြား လုပ်စရာများ', 'Other things to do'], 'J', () => { shut(); host.journal(); }));
@@ -107,7 +136,8 @@ export function createNotebook(host: NotebookHost) {
       if (!look.hidden) { if (['Space', 'Enter', 'KeyE', 'Escape'].includes(code)) seen(); return true; }
       if (box.hidden) return false;
       if (code === 'Escape' || code === 'KeyE') close();
-      else if (code === 'KeyJ') { shut(); host.journal(); } else if (/^Digit[1-5]$/.test(code)) picks[Number(code.slice(5)) - 1]();
+      else if (code === 'KeyJ') { shut(); host.journal(); } else if (code === 'Enter' && party) party();
+      else if (/^Digit[1-5]$/.test(code)) picks[Number(code.slice(5)) - 1]();
       return true;
     },
   };

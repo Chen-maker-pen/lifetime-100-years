@@ -9,6 +9,9 @@ import type { RaceState } from '../race/state';
 // money and the vehicles of all of them. Their saves are only read, never
 // changed, so every mood goes on just as it was.
 
+/** What the player writes on the blank page. */
+export type Wish = 'car' | 'land' | 'paint' | 'cart';
+
 export type DreamId = 'rice' | 'bell' | 'mud' | 'moat' | 'ghost';
 
 export interface DreamState {
@@ -36,6 +39,15 @@ export interface DreamState {
   bell: string[];
   /** Times the mud fight has been lost; unset until the four have been met. */
   mud?: number;
+  /** Times the children have fallen asleep over the ghost story; unset until they have sat down to it. */
+  ghost?: number;
+  /** What was chosen for the birthday, the day it was held, and the picture that was taken. */
+  feast?: { cake: 'tower' | 'rice'; light: 'paper' | 'stars'; hat: 'crown' | 'flowers' };
+  party?: number;
+  album?: string;
+  /** The player's own dream, and those that have come true. */
+  mine?: Wish;
+  lived?: Wish[];
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Game } from '../game';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
 import { createFarmLife } from '../farmlife';
+import { PLOTS } from '../farmlife/land';
 import type { FarmState } from '../farmlife/state';
 import { createPaint } from '../paint';
 import { createRace } from '../race';
@@ -13,6 +14,8 @@ import { LOOKS } from '../thazin/looks';
 import { Avatar } from '../thazin/avatar';
 import { F, toFarm, VILLAGE } from '../trip/layout';
 import { createBell } from './bell';
+import { createFeast } from './feast';
+import { createGhost } from './ghost';
 import { createGrandpa } from './grandpa';
 import { createMud } from './mud';
 import { createNotebook } from './notebook';
@@ -20,14 +23,15 @@ import { createRice } from './rice';
 import { createCaptions, createOpening, WAIT } from './scenes';
 import { fresh, gather, racing, type DreamId, type DreamState } from './state';
 import { createYears } from './years';
-import { brought, FIELD, GREEN, MOAT, pieced, SPOKEN, table, YARD, type Place } from './words';
+import { brought, cameTrue, DARK, FIELD, GREEN, MOAT, pieced, SPOKEN, table, YARD, WISHES, type Place } from './words';
 
 // "Grandpa's Five Dreams" (အဖိုးရဲ့ အိပ်မက် ၅ ခု): the main story, and the
 // one life the other moods come together in. Money, clock and belongings are
 // this mood's own save, and each dream is played with another mood's rules
 // inside it: so far the moat, with the racing of src/race, the rice, with the
 // land of src/farmlife, the bell, with the main story of src/living, and the
-// mud fight, with the paint match of src/paint. The words are in words.ts and the first minutes in scenes.ts.
+// mud fight, with the paint match of src/paint, and the ghost story, which has
+// rules of its own. The words are in words.ts and the first minutes in scenes.ts.
 
 /** Where the trishaw is kept, and when they come to the tea table. */
 const KEPT = { x: BIKE_AT.x - 2.4, z: BIKE_AT.z - 0.6, h: 0.5 };
@@ -57,7 +61,7 @@ export function createDreams(base: MoodHost): MoodRun {
     keep(r) { s.race = r as RaceState; keep(); },
   }, {
     first: MOAT, rider: 'thet',
-    here: () => (s.stage !== 'jetty' && s.stage !== 'drive' && !s.along ? ['thet'] : []),
+    here: () => (s.stage !== 'jetty' && s.stage !== 'drive' && !s.along && s.party === undefined ? ['thet'] : []),
     won: () => fulfilled('moat'),
   });
 
@@ -84,6 +88,8 @@ export function createDreams(base: MoodHost): MoodRun {
   }, { open: () => s.done.includes('mud'), hail: () => mud.start() });
   const mud = createMud(host, grandpa, words, paint, s, keep, () => come(), () => fulfilled('mud'));
 
+  const ghost = createGhost(host, grandpa, words, s, keep, () => come(), () => fulfilled('ghost'));
+
   // ----- The story's own steps
   const opening = createOpening(host, grandpa, words, () => {
     s.stage = 'tea';
@@ -100,17 +106,29 @@ export function createDreams(base: MoodHost): MoodRun {
   });
   const book = createNotebook({
     pick: (id) => dream(id),
-    begun: (id) => !s.done.includes(id) && ((id === 'bell' && bell.begun) || (id === 'mud' && mud.begun)),
+    begun: (id) => !s.done.includes(id) && ((id === 'bell' && bell.begun) || (id === 'mud' && mud.begun) || (id === 'ghost' && ghost.begun)),
     shut: () => { if (s.brought && !s.brought.told) { s.brought.told = true; keep(); host.toast(brought(s.brought.kyat), true); } },
+    feast: { get due() { return feast.due; }, get owed() { return !!s.debt; }, start: () => feast.start() },
+    far,
     journal: () => { wantJournal = true; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })); },
   });
   /** The next J is for the everyday journal. */
   let wantJournal = false;
 
+  /** How far the player's own dream has come, 0 to 1. */
+  function far() {
+    const f = s.farm;
+    return !s.mine ? 0 : Math.min(1, s.mine === 'car' ? ((s.race.engine ?? 0) + (s.race.tyres ?? 0)) / 6
+      : s.mine === 'land' ? Object.keys(f.land ?? {}).length / PLOTS.length
+        : s.mine === 'paint' ? new Set(s.paint?.beaten ?? []).size / 10 : (f.fair?.step ?? 0) / 3);
+  }
+  function wish(w: DreamState['mine']) { s.mine = w; keep(); host.persist(); }
+
   function dream(id: DreamId) {
     if (id === 'rice') { rice.start(); return; }
     if (id === 'bell') { bell.start(); return; }
     if (id === 'mud') { mud.start(); return; }
+    if (id === 'ghost') { ghost.start(); return; }
     if (id !== 'moat') return;
     const talk = () => {
       waitHere();
@@ -129,14 +147,20 @@ export function createDreams(base: MoodHost): MoodRun {
     host.persist();
     if (!first) return;
     const n = s.pieces - 1;
-    const where: Place = id === 'rice' ? 'field' : id === 'bell' ? 'green' : id === 'mud' ? 'yard' : 'town';
-    book.reveal(n, () => { stroll(where); words.say({ field: FIELD.lady, green: GREEN, yard: YARD, town: SPOKEN.lady }[where], () => { gaze = where !== 'town'; after = 0.6; host.say(pieced(n, where, () => { bell.over(); mud.over(); book.open(s, id); })); }); });
+    const where: Place = id === 'rice' ? 'field' : id === 'bell' ? 'green' : id === 'mud' ? 'yard' : id === 'ghost' ? 'fire' : 'town';
+    book.reveal(n, () => { stroll(where); words.say({ field: FIELD.lady, green: GREEN, yard: YARD, fire: DARK, town: SPOKEN.lady }[where], () => { gaze = where !== 'town'; after = 0.6; host.say(pieced(n, where, () => { bell.over(); mud.over(); ghost.over(); book.open(s, id); })); }); });
   }
 
   // ----- Whoever sent it
   const lady = new Avatar({ ...LOOKS.grandmother, shirt: '#f3ecdf', longyi: '#6a2f4a' });
   lady.root.visible = false;
   scene.add(lady.root);
+  // thazin in her hair, as on the photograph
+  for (let i = 0; i < 9; i++) {
+    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014 + (i % 3) * 0.004, 1), new THREE.MeshStandardMaterial({ color: i % 4 ? '#fffaf0' : '#f4d98a', roughness: 0.6 }));
+    o.position.set(0.075 + Math.sin(i * 2.1) * 0.022, 0.045 - i * 0.011, 0.075 + Math.cos(i * 1.7) * 0.018);
+    lady.joints.head.add(o);
+  }
   const shade = new THREE.Group();
   {
     const cloth = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.26, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#a3202c', roughness: 0.6, side: THREE.DoubleSide }));
@@ -148,6 +172,10 @@ export function createDreams(base: MoodHost): MoodRun {
     stick.position.y = 0.5;
     shade.add(cloth, ribs, stick);
   }
+  const feast = createFeast(host, grandpa, words, bell, lady, shade, s, keep, () => come(), () => book.open(s));
+  // nobody is there twice over
+  const absent = host.folk.absent;
+  host.folk.absent = (r) => (feast.on && (r.id === 'phoe' || r.id === 'nl2')) || absent(r);
   /** Everyone looks after her. */
   let gaze = false;
   /** Talking while she goes: until it is over, and a moment for it to begin. */
@@ -164,6 +192,9 @@ export function createDreams(base: MoodHost): MoodRun {
       walking = { ...mud.leaving.at, ...mud.leaving.to, t: 0 };
       watch.from.copy(mud.leaving.eye());
       watch.up = 0.75;
+    } else if (where === 'fire') {
+      walking = { ...ghost.leaving.at, ...ghost.leaving.to, t: 0 };
+      watch.from.copy(ghost.leaving.eye());
     } else if (where === 'field') {
       // along the village path, on the other side of the grass
       const z = rice.plot.z, a = F(-1.6, z + 1.5), e = F(3.1, z + 2.6);
@@ -190,18 +221,18 @@ export function createDreams(base: MoodHost): MoodRun {
     s.along = false;
     keep();
     grandpa.away();
-    race.muster();
+    if (!feast.home) race.muster();
   }
 
   const mine: MoodThing[] = [
     {
       id: 'dream-grandpa', r: 1.1,
-      pos: () => (s.stage !== 'free' || race.racing ? null : s.along ? (grandpa.here && !grandpa.riding ? new THREE.Vector3(grandpa.at.x, grandpa.at.y + 1.2, grandpa.at.z) : null) : (() => { const m = race.garage.crew.get('thet')!; return new THREE.Vector3(m.x, m.y + 1, m.z); })()),
+      pos: () => (s.stage !== 'free' || race.racing ? null : s.along || feast.home ? (grandpa.here && !grandpa.riding ? new THREE.Vector3(grandpa.at.x, grandpa.at.y + 1.2, grandpa.at.z) : null) : (() => { const m = race.garage.crew.get('thet')!; return new THREE.Vector3(m.x, m.y + 1, m.z); })()),
       name: () => FRIENDS.thet.name.join(' · '),
       state: () => FRIENDS.thet.role.join(' · '),
       menu: () => [
         { my: 'အိပ်မက်စာအုပ် ကြည့်မယ်', en: 'Look at the notebook', ok: true, go: () => book.open(s) },
-        s.along ? { my: 'လက်ဖက်ရည်ဆိုင်မှာ စောင့်နေပါ အဖိုး', en: 'Wait for me at the tea table, Grandpa', ok: true, go: waitHere } : { my: 'အတူလိုက်ခဲ့ပါ အဖိုး', en: 'Come along with me, Grandpa', ok: true, go: come },
+        s.along && feast.home ? { my: 'ခင်လေးဆီ ပြန်ပို့မယ်', en: 'Back to Khin Lay with you', ok: true, go: waitHere } : s.along ? { my: 'လက်ဖက်ရည်ဆိုင်မှာ စောင့်နေပါ အဖိုး', en: 'Wait for me at the tea table, Grandpa', ok: true, go: waitHere } : { my: 'အတူလိုက်ခဲ့ပါ အဖိုး', en: 'Come along with me, Grandpa', ok: true, go: come },
       ],
     },
   ];
@@ -216,22 +247,24 @@ export function createDreams(base: MoodHost): MoodRun {
   const dreaming = (on: boolean) => document.body.classList.toggle('dreaming', on);
 
   return {
-    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, ...paint.things!, years.thing, ...mine],
+    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, ...paint.things!, years.thing, feast.pair, ...mine],
     job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
     keyUp(code) { farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
     get lifted() { return paint.lifted; },
     get lite() { return paint.lite; },
-    get working() { return !rice.on && !bell.on && !mud.on && !!farm.working; },
-    get pose() { return rice.on ? rice.pose ?? farm.pose : farm.pose; },
+    get working() { return !rice.on && !bell.on && !mud.on && !ghost.on && !feast.on && !!farm.working; },
+    get pose() { return feast.on ? feast.pose : ghost.on ? ghost.pose : rice.on ? rice.pose ?? farm.pose : farm.pose; },
     get sway() { return farm.sway; },
     get pace() { return paint.on ? paint.pace : farm.pace; },
     next() {
       if (opening.on) return { my: 'အဖိုးကို လက်ဖက်ရည်ဆိုင်ဆီ ပို့ပါ', en: 'Take Grandpa to the tea table', at: TABLE };
-      if (paint.on || mud.on) return null;
+      if (paint.on || mud.on || ghost.on || feast.on) return null;
       if (race.racing) return race.next!();
       if (farm.working || farm.restless) return farm.next!();
       if (!s.years) return { my: 'နာရီဆိုင်မှာ အသက် ၁ နှစ် ဝယ်ပါ။ လယ်လုပ်တာနဲ့ အလုပ်တွေက ငွေပဲရတယ်၊ အသက် မလျော့ဘူး', en: 'Buy a year at the watch stall. Farming and errands earn money and never cost years', at: years.front };
+      if (feast.due) return s.debt ? { my: 'အဖိုးဆီက ချေးထားတဲ့ ၁ နှစ် ပြန်ဆပ်ပါ။ ပြီးရင် မွေးနေ့ပွဲ!', en: 'Pay back Grandpa’s year, and then: the birthday!', at: years.front } : { my: '🎂 မွေးနေ့ပွဲ အသင့်ပဲ။ အိပ်မက်စာအုပ် ဖွင့်ပါ (J)', en: '🎂 Ready for the birthday party. Open the notebook (J)' };
+      if (s.mine) return { my: `${WISHES[s.mine].icon} ${WISHES[s.mine].how[0]} (${Math.round(far() * 100)}%)`, en: WISHES[s.mine].how[1] };
       return s.done.length ? { my: 'အိပ်မက်စာအုပ် ဖွင့်ပါ (J)', en: 'Open the notebook of dreams (J)' } : { my: 'အိပ်မက်စာအုပ် ဖွင့်ပြီး တစ်ခုရွေးပါ (J)', en: 'Open the notebook and pick a dream (J)', at: TABLE };
     },
     journal: () => [
@@ -240,7 +273,7 @@ export function createDreams(base: MoodHost): MoodRun {
       ...(s.done.includes('rice') ? farm.journal!() : []),
       ...(s.done.includes('mud') ? paint.journal!() : []),
     ],
-    dots: () => (opening.on ? [] : [...race.dots!(), ...(s.done.includes('rice') ? farm.dots!() : []), ...(s.done.includes('mud') ? paint.dots!() : [])]),
+    dots: () => (opening.on ? [] : ghost.on ? [] : [...race.dots!(), ...(s.done.includes('rice') ? farm.dots!() : []), ...(s.done.includes('mud') ? paint.dots!() : [])]),
     route() {
       const c = opening.course;
       if (!c) return farm.route!() ?? race.route!();
@@ -261,6 +294,8 @@ export function createDreams(base: MoodHost): MoodRun {
         else if (code === 'Escape') { rice.stop(); if (s.along) grandpa.follow(); else waitHere(); }
         return true;
       }
+      if (feast.on) return feast.key(code);
+      if (ghost.on) return ghost.key(code);
       if (bell.on || mud.staged) return true;
       if (paint.key!(code)) return true;
       if (race.key!(code) || farm.key!(code)) return true;
@@ -270,12 +305,12 @@ export function createDreams(base: MoodHost): MoodRun {
       }
       return false;
     },
-    click: () => (opening.held ? opening.skip() : rice.on ? (rice.press(), true) : race.click!() || farm.click!()),
-    get locked() { return opening.held || book.isOpen || gaze || rice.on || bell.on || mud.staged || !!paint.locked || !!race.locked || !!farm.locked; },
-    get alarm() { return race.alarm || farm.alarm || paint.alarm; },
-    get scene() { return opening.on || book.isOpen || gaze || rice.on || bell.on || mud.on; },
+    click: () => (feast.on ? (feast.click(), true) : opening.held ? opening.skip() : rice.on ? (rice.press(), true) : race.click!() || farm.click!()),
+    get locked() { return opening.held || book.isOpen || gaze || rice.on || bell.on || ghost.locked || feast.on || mud.staged || !!paint.locked || !!race.locked || !!farm.locked; },
+    get alarm() { return race.alarm || farm.alarm || paint.alarm || ghost.on; },
+    get scene() { return opening.on || book.isOpen || gaze || rice.on || bell.on || mud.on || ghost.on || feast.on; },
     get full() { return s.along && !!grandpa.riding; },
-    get restless() { return opening.on || book.isOpen || rice.on || bell.on || mud.on || !!paint.restless || !!race.restless || !!farm.restless; },
+    get restless() { return opening.on || book.isOpen || rice.on || bell.on || mud.on || ghost.on || feast.on || !!paint.restless || !!race.restless || !!farm.restless; },
     view(cam) {
       opening.view(cam);
       race.view!(cam);
@@ -284,6 +319,8 @@ export function createDreams(base: MoodHost): MoodRun {
       if (opening.on) return;
       if (rice.on) { rice.view(cam); return; }
       if (bell.on && !(gaze && walking)) { bell.view(cam); return; }
+      if (feast.on) { feast.view(cam); return; }
+      if (ghost.on && !(gaze && walking)) { ghost.view(cam); return; }
       if (mud.staged && !(gaze && walking)) { mud.view(cam); return; }
       if (paint.on) return;
       const y = world.surface(TABLE.x, TABLE.z);
@@ -303,21 +340,31 @@ export function createDreams(base: MoodHost): MoodRun {
       words.update(dt);
       if (after > 0) { after -= dt; if (after <= 0 && host.reading()) after = 0.1; if (after <= 0) gaze = false; }
       opening.update(dt, time);
-      dreaming(opening.on || gaze || rice.on || bell.on || mud.staged || seated());
+      dreaming(opening.on || gaze || rice.on || bell.on || mud.staged || ghost.on || feast.on || seated());
       if (!opening.on) race.update!(dt, time);
       farm.update!(dt, time);
       rice.update(dt, time);
       paint.update!(dt, time);
       mud.update(dt);
+      ghost.update(dt);
+      feast.update(dt, !walking && !gaze && !opening.on && !rice.on && !bell.on && !mud.on && !ghost.on && !paint.on && !race.racing);
+      if (s.mine && !feast.on && host.free() && !host.reading() && !book.isOpen && !race.racing && !paint.on && far() >= 1) {
+        const w = s.mine;
+        s.lived = [...(s.lived ?? []).filter((q) => q !== w), w];
+        wish(undefined);
+        host.sound.chime();
+        host.say(cameTrue(w, s.lived, wish));
+      }
       years.update(dt);
-      bell.update(dt, s.stage === 'free' && !opening.on && !rice.on && !race.racing && !farm.restless && !mud.on && !paint.restless && !gaze && !book.isOpen);
+      bell.update(dt, s.stage === 'free' && !opening.on && !rice.on && !race.racing && !farm.restless && !mud.on && !ghost.on && !feast.on && !paint.restless && !gaze && !book.isOpen);
       // once everybody has done talking about it
-      quiet = s.years || opening.on || rice.on || bell.on || mud.on || paint.restless || race.racing || farm.restless || gaze || book.isOpen || host.reading() || !host.free() ? 0 : quiet + dt;
+      quiet = s.years || opening.on || rice.on || bell.on || mud.on || ghost.on || feast.on || paint.restless || race.racing || farm.restless || gaze || book.isOpen || host.reading() || !host.free() ? 0 : quiet + dt;
       if (quiet > 1.2) { quiet = 0; years.lend(); }
       // on the back for his own race
-      if (race.racing && race.mount && race.record.step === 0) { if (grandpa.riding !== race.mount) grandpa.board(race.mount); } else if (!opening.on && !rice.on && !bell.on && !mud.on && !s.along && grandpa.here) grandpa.away();
-      race.garage.crew.get('thet')!.here = s.stage !== 'jetty' && s.stage !== 'drive' && !s.along && !grandpa.here && !opening.on;
+      if (race.racing && race.mount && race.record.step === 0) { if (grandpa.riding !== race.mount) grandpa.board(race.mount); } else if (!opening.on && !rice.on && !bell.on && !mud.on && !ghost.on && !feast.on && !feast.home && !s.along && grandpa.here) grandpa.away();
+      race.garage.crew.get('thet')!.here = s.stage !== 'jetty' && s.stage !== 'drive' && !s.along && !feast.home && !grandpa.here && !opening.on;
       grandpa.update(dt);
+      if (walking && feast.on) { walking = null; shade.removeFromParent(); }
       if (walking) {
         walking.t += dt;
         walking.x += walking.dx * dt * 0.95;
@@ -330,6 +377,6 @@ export function createDreams(base: MoodHost): MoodRun {
         if (walking.t > 45) { walking = null; lady.root.visible = false; shade.removeFromParent(); }
       }
     },
-    debug: { s, years, race, farm, rice, bell, mud, paint, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
+    debug: { s, world, scene, years, race, farm, rice, bell, mud, ghost, feast, far, paint, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
   };
 }

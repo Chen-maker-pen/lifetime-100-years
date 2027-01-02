@@ -1,7 +1,7 @@
 import type { T2 } from '../living/missions';
 import { called, ready, say, tell, type Chapter, type Part as Told, type Teller } from '../race/story';
 import type { TalkChoice, TalkLine } from '../open/people';
-import type { DreamId } from './state';
+import type { DreamId, DreamState, Wish } from './state';
 
 // The words of "Grandpa's Five Dreams" (အဖိုးရဲ့ အိပ်မက် ၅ ခု), Burmese first,
 // then English.
@@ -16,6 +16,8 @@ import type { DreamId } from './state';
 const OTHERS = {
   bahla: 'ဦးဘလှ · U Ba Hla', phoe: 'ဦးဖိုးသာ · U Phoe Thar', nay: 'ကိုနေလင်း · Ko Nay Lin',
   myint: 'ဦးမြင့် · U Myint', kyi: 'ဦးအောင်ကြီး · U Aung Gyi', thaung: 'ဦးဘသောင်း · U Ba Thaung',
+  toe: 'ငတိုး · Nga Toe', ni: 'နီနီ · Ni Ni', khwar: 'ဖိုးခွား · Phoe Khwar', su: 'မိစု · Mi Su',
+  chein: 'ဦးအောင်ချိန် · U Aung Chein', khin: 'ခင်လေး · Khin Lay',
 };
 export type Who = Told[0] | keyof typeof OTHERS;
 export type Part = [who: Who, my: string, en: string];
@@ -43,7 +45,7 @@ export const DREAMS: Dream[] = [
   { id: 'bell', line: ['အဖေ့ခေါင်းလောင်းသံ ပြန်ကြားချင်တယ်။', 'I want to hear my father’s bell again.'], play: ['ပျောက်နေတဲ့ ခေါင်းလောင်း ရှာ', 'Find the lost bell'], open: true },
   { id: 'mud', line: ['ဟိုကောင်တွေကို တစ်ခါလောက် နိုင်ချင်တယ်။', 'I want to beat those rascals, just once.'], play: ['မှင်ရည်သေနတ်ပွဲ', 'A paint match'], open: true },
   { id: 'moat', line: ['ကျုံးကို အမြန်ဆုံး ပတ်ချင်တယ်။', 'I want to be the fastest round the moat.'], play: ['ဆိုင်ကယ်ပြိုင်ပွဲ', 'A motorbike race'], open: true },
-  { id: 'ghost', line: ['ကလေးတွေ ညအိပ်မပျော်အောင် သရဲပုံပြင် ပြောချင်တယ်။', 'I want to tell a ghost story that keeps the children awake.'], play: ['ပုံပြင်ထဲ ဝင်ကစား', 'Play inside the tale'], open: false },
+  { id: 'ghost', line: ['ကလေးတွေ ညအိပ်မပျော်အောင် သရဲပုံပြင် ပြောချင်တယ်။', 'I want to tell a ghost story that keeps the children awake.'], play: ['ပုံပြင်ထဲ ဝင်ကစား', 'Play inside the tale'], open: true },
 ];
 export const dreamOf = (id: DreamId) => DREAMS.find((d) => d.id === id)!;
 
@@ -57,6 +59,8 @@ export const PIECES: { what: T2; says: Part }[] = [
     says: ['thet', '“အရိပ်ဆိုတာ နေရောင်ပို့တဲ့ဘက် သွားတာ။ ငါနဲ့ မဆိုင်ဘူး။”', '“A shadow goes where the sun sends it. Nothing to do with me.”'] },
   { what: ['ရိတ်ပြီးသားလယ်ပေါ်က အရိပ်ရှည်တစ်ခု။ ကောက်လှိုင်းကြီးကို မြှောက်ထားတယ်။ နောက်ကျောမှာ လက်ရေးနဲ့ — “၁၀၀ ပြည့်တဲ့နေ့ ပြန်တွေ့မယ်။ စာရင်းရှင်းမယ်။ ခ။”', 'A long shadow on the stubble, holding a great sheaf up high. On the back, by hand: “See you the day you turn a hundred. We’ll settle the score. K.”'],
     says: ['', 'အဖိုး ဘာမှ မပြောဘူး။ အိတ်ထဲက ဘီးကို ထုတ်ပြီး ဆံပင် ဖြီးနေတယ်။', 'Grandpa says nothing at all. He takes out a comb and does his hair.'] },
+  { what: ['ရယ်နေတဲ့ ကောင်မလေးရဲ့ မျက်နှာ။ ဆံထုံးမှာ သဇင်ပန်း။ လက်ထဲမှာ အကြီးဆုံး ကောက်လှိုင်း။', 'The face of a laughing girl. Thazin flowers in her hair, and the biggest sheaf of all in her hands.'],
+    says: ['thet', '“…ခင်လေး။ အခုထိ လှောင်နေတုန်းပဲ။”', '“…Khin Lay. Still laughing at me.”'] },
 ];
 
 /** Said in the open, without anyone having to press a key: [who, Burmese, English]. */
@@ -159,21 +163,30 @@ export const MOAT: Chapter = {
 };
 
 /** Where a dream came true, and so who is standing by. */
-export type Place = 'town' | 'field' | 'green' | 'yard';
+export type Place = 'town' | 'field' | 'green' | 'yard' | 'fire';
 const ASKED: Part[] = [
   ['you', '“ဒီလက်က ဘယ်သူ့လက်လဲ အဖိုး။”', '“Whose hand is this, Grandpa?”'],
   ['you', '“ဒီပန်းကို ဘယ်သူ ပန်ထားတာလဲ အဖိုး။”', '“Who is wearing these flowers, Grandpa?”'],
   ['you', '“အရိပ်က ဘယ်သူ့ဆီ ယိုင်နေတာလဲ အဖိုး။”', '“Who is your shadow leaning towards, Grandpa?”'],
   ['you', '“‘ခ’ ဆိုတာ ဘယ်သူလဲ အဖိုး။”', '“Who is K, Grandpa?”'],
+  ['you', '“ဒီကောင်မလေးက ဘယ်သူလဲ အဖိုး။”', '“Who is this girl, Grandpa?”'],
 ];
 const BLUSH: Record<Place, [Part, Part]> = {
   town: [['chaw', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'], ['thet', '“နေပူလို့! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the sun! …Well, what’s next?”']],
   field: [['bahla', '“ခင်ဗျား မျက်နှာ နီနေတယ်။”', '“You’ve gone red, my friend.”'], ['thet', '“မီးဖိုကြောင့်! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the fire! …Well, what’s next?”']],
   green: [['phoe', '“အဖိုးကြီး မျက်နှာ နီနေပါလား။”', '“You’re blushing, old man.”'], ['thet', '“ဆီမီးရောင်ပါ! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the lamps! …Well, what’s next?”']],
   yard: [['bobo', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'], ['thet', '“မှင်ပေတာ! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“That’s paint! …Well, what’s next?”']],
+  fire: [['you', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“You’ve gone red, Grandpa.”'], ['thet', '“ပြေးလို့ မောတာ! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the running! …Well, what’s next?”']],
 };
 /** After the piece of the photograph has been looked at. */
-export const pieced = (n: number, where: Place, then: () => void): TalkLine => chat([ASKED[n] ?? ASKED[0], (PIECES[n] ?? PIECES[0]).says, ...BLUSH[where]], then);
+export const pieced = (n: number, where: Place, then: () => void): TalkLine => chat([ASKED[n] ?? ASKED[0], (PIECES[n] ?? PIECES[0]).says, ...(n < 4 ? BLUSH[where] : WHOLE)], then);
+/** With the last piece in its place. */
+const WHOLE: Part[] = [
+  ['you', '“အဲဒီပြိုင်ပွဲ ငါးခုလုံး… သူ့ကို ရှုံးခဲ့တာလား အဖိုး။”', '“All five of those contests… you lost them to her?”'],
+  ['thet', '“…တစ်ခုမှ မရှုံးဘူး။ အနိုင်မရသေးတာ။”', '“…I never lost one. I just hadn’t won yet.”'],
+  ['', 'အဖိုးက စာအုပ်ကို ပိတ်လိုက်တယ်။ ငါးကြောင်းလုံး ပြည့်ပြီ။', 'Grandpa closes the notebook. All five lines are ticked.'],
+  ['thet', '“ဒါဆို ဒီနေ့ ငါ့မွေးနေ့ပဲ။ …မုန့် ဘယ်မှာလဲ။”', '“So today is my birthday. …Where’s the cake?”'],
+];
 
 // ---------------------------------------------------------------------------
 // The dream of the rice
@@ -346,9 +359,11 @@ const LOST: Part[][] = [
   [['myint', '“နောက်တစ်ပတ်လည်း ဒီမှတ်တိုင်မှာပဲ ရပ်မယ်။ …ဒါပေမဲ့ ခြေထောက် နည်းနည်း ညောင်းလာပြီ။”', '“Next time round I’ll stop right here again. …My legs are getting a bit stiff, though.”'], ['thet', '“ကြားလား! ညောင်းနေပြီ!”', '“Hear that? They’re stiff!”']],
   [['thaung', '“အနိုင်တွေ များလာတော့ ဈေးကျတယ်။ …အသက်ရှူလို့တောင် မဝတော့ဘူး။”', '“With so many wins, the price is dropping. …I can hardly catch my breath.”'], ['thet', '“အခုပဲ! သူတို့ မောနေတုန်း!”', '“Now! While they’re puffed!”']],
 ];
+/** What it cost, before anything else is said. */
+const withYears = (years: string, line: TalkLine): TalkLine => (years ? { who: '', my: years.split(' · ').slice(0, 2).join(' · '), en: years.split(' · ').slice(2).join(' · '), voice: null, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => line }] } : line);
 export const lostAgain = (n: number, years: string, joined: boolean, c: Fight): TalkLine => {
   const line = chat([...LOST[Math.min(LOST.length, Math.max(1, n)) - 1], ...(joined ? [] : [['chaw', '“မင်းလည်း ပစ်ပါဦး! မင်း မပစ်ရင် ငါတို့ မနိုင်ဘူး!”', '“You have to shoot too! We can’t win without you!”'] as Part])], [fight(c, 'ချက်ချင်း ပြန်ကစားမယ်!', 'Again, right now!'), later(c)]);
-  return years ? { who: '', my: years.split(' · ').slice(0, 2).join(' · '), en: years.split(' · ').slice(2).join(' · '), voice: null, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => line }] } : line;
+  return withYears(years, line);
 };
 export const drawn = (c: Fight): TalkLine => chat([
   ['kyi', '“…သရေ။”', '“…A draw.”'],
@@ -368,6 +383,181 @@ export const victory = (then: () => void): TalkLine => chat([
 ], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
 /** As she goes. */
 export const YARD: Part[] = [['bobo', 'ဟိုမှာ… အနီရောင်ထီးနဲ့။ ပွဲတစ်ပွဲလုံး ထိုင်ကြည့်သွားတာ။ လက်ခုပ်တောင် တီးတယ်။', 'There she goes… the red umbrella. She watched the whole match. She even clapped.']];
+
+// ---------------------------------------------------------------------------
+// The dream of the ghost story. Whatever is said round the fire happens to the
+// player, who is in it; the children believe none of it.
+
+/** One thing in the telling: what happens, and what is said. */
+export interface Telling { go?: string; say?: Part[]; hold?: number; ask?: Ask }
+export interface Ask { who: Part; options: { line: T2; then: Telling[] }[] }
+
+export const TALE: Record<string, Telling[]> = {
+  start: [
+    { say: [['thet', 'တစ်ခါက… လမိုက်ညမှာ… ရွာလယ်မှာ လူတစ်ယောက် တစ်ယောက်တည်း ရပ်နေတယ်။', 'Once… on a night with no moon… somebody stood all alone in the middle of the village.'],
+      ['toe', 'အဲဒါ သူလား။', 'Is that them?'],
+      ['thet', 'အေး၊ သူပဲ! ဆီမီး ငါးလုံး ထွန်းရမယ်။ မထွန်းနိုင်ရင်… မနက် မလာတော့ဘူး!', 'It is! There are five lamps to light. If they can’t… morning never comes!']] },
+    { go: 'seven', say: [['thet', 'ဇွန်ဘီ… ခုနစ်ကောင် ထွက်လာတယ်!', 'And then… SEVEN zombies came out!']], hold: 1.6 },
+    { say: [['su', 'မနေ့က နှစ်ကောင်လို့ ပြောတာ။', 'You said two yesterday.']] },
+    { go: 'two', say: [['thet', '…အေး။ နှစ်ကောင်။', '…All right. Two.']] },
+  ],
+  lamp1: [
+    { go: 'feet', say: [['ni', 'ဇွန်ဘီက ဖိနပ် စီးလား။', 'Do zombies wear shoes?'], ['thet', '…ဖိနပ်?', '…Shoes?'], ['su', 'မစီးရင် ဆူး စူးမှာပေါ့။', 'If they don’t, they’ll get thorns in their feet.']] },
+    { go: 'cross', say: [['thet', 'စီးတယ်! အပြေးဖိနပ်! အမြန်ဆုံးဟာ!', 'They do! Running shoes! The fastest kind!']], hold: 3 },
+    { say: [['khwar', 'ဇွန်ဘီက မပြေးနိုင်ဘူး အဖိုး။ ဒူး မကောင်းဘူး။', 'Zombies can’t run, Grandpa. They’ve got bad knees.']] },
+    { go: 'calm', say: [['thet', '…ငါ့လိုပဲပေါ့။ ကောင်းပြီ၊ ဖြည်းဖြည်း လျှောက်တယ်။', '…Same as me, then. Fine. They walked. Slowly.']] },
+  ],
+  lamp2: [
+    { go: 'elder', say: [['thet', 'အဲဒီအချိန်… ရွာလူကြီး ဇွန်ဘီ ပေါ်လာတယ်!', 'Just then… the zombie VILLAGE ELDER appeared!'],
+      ['phoe', 'ငါ့ကို ဇွန်ဘီ မလုပ်နဲ့လို့ ပြောထားတယ်လေ!', 'I told you not to make me a zombie!'],
+      ['thet', 'ပုံပြင်ထဲမှာ ငါက လူကြီး!', 'In this story, I’m the elder!']] },
+    { go: 'elderOff', say: [['phoe', 'ကျုပ် အိမ်ပြန်ပြီ!', 'I’m going home!']] },
+    { ask: { who: ['toe', 'ပြီးတော့ ဇွန်ဘီတွေ ဘာလုပ်ကြလဲ။', 'Then what did the zombies do?'], options: [
+      { line: ['ကကြတယ်!', 'They danced!'], then: [{ go: 'dance', say: [['thet', 'ကတယ်! …ဘာလို့ ကတာလဲ မမေးနဲ့!', 'They danced! …Don’t ask me why!']] }] },
+      { line: ['ငါးခြောက်နံ့ရလို့ ပြေးကြတယ်!', 'They smelled dried fish and ran!'], then: [{ go: 'fish', say: [['thet', 'ငါးခြောက်! ငါ့သင်္ဘောက ငါးခြောက်! နံ့က မန္တလေးတိုင်အောင် ရတယ်!', 'Dried fish! From my own ship! You could smell it in Mandalay!']] }] },
+    ] } },
+  ],
+  lamp3: [
+    { say: [['su', 'သူက ဘာလို့ အိမ် မပြန်တာလဲ။', 'Why don’t they just go home?'], ['thet', 'အိမ်ပြန်ရင် ပုံပြင် ပြီးသွားမှာပေါ့!', 'Because then the story would be over!']] },
+    { go: 'big', say: [['thet', 'အဲဒီမှာ… အကြီးဆုံးကောင် ထွက်လာတယ်! သရက်ပင်လောက် ကြီးတယ်!', 'And then… the BIGGEST one came out! As big as a mango tree!'], ['khwar', 'အဖိုးက အမြဲ ချဲ့ပြောတာ။', 'You always make it bigger.']], hold: 3 },
+    { ask: { who: ['ni', 'အဲဒီ ကောင်ကြီးကို ဘယ်လို နိုင်လဲ။', 'How did they beat the big one?'], options: [
+      { line: ['နှာချေလိုက်တာ ကျုံ့သွားတယ်!', 'It sneezed, and shrank!'], then: [{ go: 'tiny', say: [['thet', 'ဟတ်ချိုး! …လက်သန်းလောက်ပဲ ကျန်တော့တယ်!', 'Achoo! …And it was no bigger than a thumb!']] }] },
+      { line: ['ကြောင်လေးတစ်ကောင် ကြောက်လို့ ပြေးတယ်!', 'It ran away from a kitten!'], then: [{ go: 'cat', say: [['thet', 'ညောင်! …အကြီးဆုံးကောင်က အရင်ဆုံး ပြေးတယ်!', 'Miaow! …And the biggest was the first to run!']] }] },
+    ] } },
+  ],
+  lamp4: [
+    { go: 'dark', say: [['thet', 'ဆီမီး တစ်လုံးပဲ ကျန်တော့တယ်။ …လေတိုက်လာတယ်။ …နောက်ကို လှည့်မကြည့်နဲ့။', 'Only one lamp left. …The wind got up. …Don’t look behind you.'],
+      ['toe', '…ငါ မကြောက်ဘူးနော်။', '…I’m not scared, you know.'],
+      ['ni', 'ဒါဆို ငါ့လက်ကို လွှတ်လေ။', 'Then let go of my hand.']] },
+  ],
+  lamp5: [{ go: 'dawn', say: [['thet', 'လင်းပြီ! မနက်ရောက်ပြီ! သူ… လွတ်သွားပြီ!', 'Light! Morning came! They… GOT AWAY!']] }],
+  missed: [{ say: [['thet', 'မိသွား… မမိဘူး! မမိဘူး! ငါ ပြန်ပြောမယ်!', 'They were caught… no! They weren’t! Let me say that again!'], ['su', 'ခုနက မိသွားပြီလို့ ပြောတာ။', 'You just said they were caught.']] }],
+  missed2: [{ say: [['thet', 'အရိပ်ကိုပဲ ဖမ်းမိတာ! …နောက်တစ်ခါဆို တကယ် မိတော့မယ်။', 'It only caught their shadow! …One more and it’ll be the real thing.'], ['khwar', '…အိပ်ချင်လာပြီ။', '…I’m getting sleepy.']] }],
+  over: [{ say: [['thet', '…ပြီးတော့ ဇွန်ဘီက သူ့ကို ဖမ်းမိသွားတယ်။ …ပြီးပြီ။', '…And then the zombie caught them. …The end.']] }],
+  scream: [{ say: [['toe', 'အား!! အမေ!!', 'AAAH! Mum!!'], ['ni', 'ငါ့ကို စောင့်ဦး!!', 'Wait for me!!']] }],
+  twig: [{ say: [['thet', '…ဘယ်သူလဲ။ …အား!! အမေ!!', '…Who’s there? …AAAH! MUM!!']] }],
+};
+
+/** Round the fire, before he begins. */
+export const fireside = (c: Fight): TalkLine => chat([
+  ['toe', '“အဖိုးပုံပြင်က ကြောက်စရာကောင်းလား။”', '“Is your story scary, Grandpa?”'],
+  ['thet', '“တစ်ညလုံး အိပ်လို့မရတော့ဘူး!”', '“You won’t sleep all night!”'],
+  ['su', '“ဖေဖေက အဖိုးပုံပြင်ဆိုရင် ငါးမိနစ်နဲ့ အိပ်ပျော်တယ်တဲ့။”', '“Dad says your stories put him to sleep in five minutes.”'],
+  ['thet', '“…ဒီတစ်ခါ မတူဘူး။ ဒီတစ်ခါ ပုံပြင်ထဲမှာ တကယ့်လူတစ်ယောက် ပါတယ်။ မြေး၊ ဝင်လိုက်စမ်း။”', '“…This time’s different. This time there’s a real person in it. In you go, child.”'],
+  ['', 'ဆီမီး ၅ လုံးကို လိုက်ထွန်းပါ။ ဇွန်ဘီတွေ မမိစေနဲ့။ သုံးခါ မိရင် ကလေးတွေ အိပ်ပျော်သွားမယ်။', 'Light the five lamps, and don’t let the zombies catch you. Three times caught, and the children fall asleep.'],
+], [fight(c, 'ပုံပြင်ထဲ ဝင်မယ်!', 'Into the story!'), later(c)]);
+export const retold = (c: Fight): TalkLine => chat([
+  ['ni', '“အဖိုး၊ ဇွန်ဘီပုံပြင် ထပ်ပြောပါ!”', '“Grandpa, tell the zombie one again!”'],
+  ['thet', '“ဒီတစ်ခါ ပိုကြောက်စရာကောင်းတယ်။ …မင်းတို့ လက်ကိုင်ထား။”', '“It’s scarier this time. …Hold hands, all of you.”'],
+], [fight(c, 'ပုံပြင်ထဲ ဝင်မယ်!', 'Into the story!'), later(c)]);
+/** The story has ended too soon, and they have dropped off one by one. */
+export const asleep = (years: string, c: Fight): TalkLine => withYears(years, chat([
+  ['', 'ကလေးလေးယောက်လုံး အိပ်ပျော်နေတယ်။ တစ်ယောက်က ဟောက်တောင် ဟောက်နေတယ်။', 'All four of the children are asleep. One of them is snoring.'],
+  ['thet', '“…ငါ့ပုံပြင်က ဆေးထက် ကောင်းတယ်။ …ထပ်ပြောမယ်! နှိုးလိုက်!”', '“…My stories work better than medicine. …Again! Wake them up!”'],
+], [fight(c, 'ချက်ချင်း ပြန်စမယ်!', 'Again, right now!'), later(c)]));
+export const boo = {
+  proud: (then: () => void): TalkLine => chat([
+    ['thet', '“မြင်လား! တစ်ယောက်မှ မအိပ်ဘူး! အိမ်ရောက်လည်း အိပ်မှာ မဟုတ်ဘူး!”', '“See that? Not one of them asleep! They won’t sleep at home either!”'],
+    ['thet', '“ငယ်တုန်းက ငါ ပုံပြင် စပြောတာနဲ့ ကလေးတွေ အိပ်ပျော်ရော။ တစ်ယောက်ပဲ မအိပ်တာ။ …သူက ရယ်နေလို့။”', '“When I was young, they dropped off as soon as I began. Only one ever stayed awake. …She was laughing too hard.”'],
+    ['', 'အဖိုးနောက်က ခြုံထဲမှာ သစ်ကိုင်းခြောက်တစ်ချောင်း ကျိုးတယ်။ ဖြောက်။', 'In the bushes behind Grandpa, a dry twig breaks. Snap.'],
+  ], then),
+  left: (first: boolean, then: () => void): TalkLine => chat([
+    ['', '၉၉ နှစ်။ ဒီည အမြန်ဆုံး ပြေးတဲ့လူက အဖိုးပဲ။', 'Ninety-nine years old, and the fastest runner of the night.'],
+    first ? ['', 'ခြုံထဲက ထွက်လာတာက သရဲ မဟုတ်ဘူး။ အနီရောင်ထီးတစ်ချောင်း။ သစ်တုံးပေါ်မှာ စက္ကူတစ်စ တင်ပြီး၊ ရယ်ရင်း ထွက်သွားတယ်။', 'What comes out of the bushes is no ghost. It is a red umbrella. She lays a scrap of paper on the log, and goes off laughing.']
+      : ['', 'ခြုံထဲက ထွက်လာတာက ကြောင်တစ်ကောင်ပါ။', 'What comes out of the bushes is a cat.'],
+    ['thet', '“…သူ သွားပြီလား။ …သရဲကို ပြောတာ။”', '“…Has she gone? …The ghost, I mean.”'],
+  ], then),
+};
+/** As she goes. */
+export const DARK: Part[] = [['thet', '…ထီးနဲ့ သရဲ ဘယ်မှာ ရှိလို့လဲ။', '…Since when do ghosts carry umbrellas?']];
+
+// ---------------------------------------------------------------------------
+// The birthday
+
+type Plan = NonNullable<DreamState['feast']>;
+/** What the day is to look like: three easy choices, and it begins. */
+export const planned = (go: (f: Plan) => void, later: () => void): TalkLine => {
+  const wait: TalkChoice = { my: 'နောက်မှ လုပ်မယ်', en: 'Another day', pick: () => { later(); return null; } };
+  const f: Plan = { cake: 'tower', light: 'paper', hat: 'crown' };
+  const hat = () => chat([['bobo', '“အဖိုး ခေါင်းပေါ် ဘာဆောင်ပေးမလဲ။ အဖိုးကို မပြောနဲ့ဦး။”', '“What shall we put on his head? Don’t tell him yet.”']], [
+    { my: '👑 ရွှေစက္ကူ သရဖူ', en: 'A gold paper crown', pick: () => { f.hat = 'crown'; go(f); return null; } },
+    { my: '🌼 ပန်းခွေ', en: 'A ring of flowers', pick: () => { f.hat = 'flowers'; go(f); return null; } },
+  ]);
+  const light = () => chat([['chaw', '“မီးတွေ ငါ ဆင်မယ်။ ဘယ်လို ကြိုက်လဲ။”', '“I’ll do the lights. What would you like?”']], [
+    { my: '🏮 စက္ကူမီးပုံး', en: 'Paper lanterns', pick: () => { f.light = 'paper'; return hat(); } },
+    { my: '✨ ရောင်စုံမီးလုံးလေးတွေ', en: 'Strings of coloured bulbs', pick: () => { f.light = 'stars'; return hat(); } },
+  ]);
+  return chat([['chaw', '“ဒီည ခေါင်းလောင်းကွင်းမှာ မွေးနေ့ပွဲ လုပ်မယ်။ အားလုံးကို ဖိတ်ပြီးပြီ။ စားပွဲပေါ် ဘာတင်မလဲ။”', '“The party’s tonight, on the green by the bell. Everyone’s invited. What goes on the table?”']], [
+    { my: '🎂 ဖယောင်းတိုင် ၁၀၀ နဲ့ ကိတ်မုန့်', en: 'A cake with a hundred candles', pick: () => { f.cake = 'tower'; return light(); } },
+    { my: '🍚 ကိုယ့်လယ်က ထမင်းတောင်ကြီး', en: 'A mountain of rice from your own field', pick: () => { f.cake = 'rice'; return light(); } },
+    wait,
+  ]);
+};
+
+export const FEAST: { title: T2; end: T2 } & Record<'car' | 'hello' | 'elders' | 'kids' | 'leaf' | 'judge' | 'tick' | 'wish' | 'hundred' | 'askBell' | 'early' | 'pause' | 'silence' | 'heard' | 'meet' | 'laugh' | 'cheese' | 'turned', Part[]> = {
+  title: ['ငါ့မွေးနေ့', 'My birthday'],
+  end: ['အဖိုးရဲ့ အိပ်မက် ၅ ခု', 'Grandpa’s five dreams · all of them'],
+  car: [['sein', 'လမ်းဖယ်ကြ! မွေးနေ့ရှင် ပါတယ်!', 'Make way! Birthday boy aboard!']],
+  hello: [['thet', 'လူတွေ အများကြီးပဲ။ …ဘယ်သူ သေတာလဲ။', 'What a crowd. …Who died?'], ['chaw', 'အဖိုးမွေးနေ့လေ!', 'It’s your birthday, Grandpa!']],
+  elders: [['phoe', 'မုန့် ယူလာတယ်။ …မှင်က လျှော်လို့ မပြောင်ဘူး။', 'We brought cakes. …The paint won’t wash out.'], ['thet', 'မပြောင်စေနဲ့! လှတယ်!', 'Leave it in! It suits you!']],
+  kids: [['toe', 'ဝူး… ငါတို့က ဇွန်ဘီတွေ!', 'Wooo… we’re zombies!'], ['su', 'ဖိနပ် စီးထားတယ်နော်။', 'With our shoes on.']],
+  leaf: [['nay', 'အဖိုးအဖေရဲ့ ခေါင်းလောင်းပေါ်က ရွှေဆိုင်း တစ်ချပ်။ မုန့်ပေါ် တင်ပေးမယ်။', 'One gold leaf, left over from your father’s bell. It goes on top.']],
+  judge: [['lone', 'ဒိုင်အနေနဲ့ ကြေညာမယ်! ၁၀၀ မှတ်! အနိုင်ရသူ… အဖိုး!', 'As referee, I hereby announce: one hundred points! The winner… GRANDPA!']],
+  tick: [['chein', 'ကျုပ်နာရီတွေက အချိန်မတူကြဘူး။ …ဒီညတော့ အားလုံး တူနေတယ်။', 'No two of my clocks ever agree. …Tonight they all do.']],
+  wish: [['thet', 'ဆုတောင်းရမှာလား။ …ငါ့မှာ တောင်းစရာ တစ်ခုပဲ ကျန်တော့တယ်။', 'Do I make a wish? …I’ve only got one left.']],
+  hundred: [['thet', 'တစ်ရာ! …ဒူးက တစ်ရာ့ငါးဆယ်။', 'A hundred! …My knees are a hundred and fifty.']],
+  askBell: [['thet', 'ချစ်။ …ခေါင်းလောင်း ထိုးပေးစမ်း။ နှစ်ချက်။ ခဏရပ်။ တစ်ချက်။', 'Child. …Ring the bell for me. Twice. Wait a little. Then once.']],
+  early: [['thet', 'ခဏရပ်လို့ ပြောတယ်လေ! …ရတယ်၊ နောက်တစ်ချက်။', 'I said wait a little! …Never mind. Now, once more.']],
+  pause: [['thet', '…ခဏ။', '…Wait.']],
+  silence: [['thet', '…ရပါတယ်။ သူ အသက်ကြီးပြီပဲ။ မေ့နေမှာပေါ့။', '…It’s all right. She’s old now. She’ll have forgotten.']],
+  heard: [['bobo', 'အဲဒါ… အိုးဖုံး တီးနေတာလား။', 'Is that… somebody banging a pot lid?'], ['thet', '…နှစ်ချက်။ ခဏရပ်။ တစ်ချက်။', '…Two. A pause. And one.']],
+  meet: [
+    ['khin', 'ထမင်းစားပြီးပြီလား။', 'Have you eaten?'],
+    ['thet', '…နင် နောက်ကျတယ်။', '…You’re late.'],
+    ['khin', 'နင်က အနှစ်ရှစ်ဆယ် နောက်ကျတာ။ ငါက ငါးမိနစ်။', 'You’re eighty years late. I’m five minutes.'],
+    ['thet', 'ငါ အကုန်နိုင်ပြီ။ ငါးခုလုံး။', 'I won them all. All five.'],
+    ['khin', 'သိတယ်။ အကုန် ကြည့်နေတာ။ …ငါ့ကိုတော့ မနိုင်သေးဘူးနော်။', 'I know. I watched every one. …You still haven’t beaten me, though.'],
+    ['thet', 'ဘာပြိုင်မလဲ။', 'What’s the contest?'],
+    ['khin', 'ဘယ်သူ ပိုအသက်ရှည်မလဲ။', 'Who lives longer.'],
+  ],
+  laugh: [['bobo', 'ဟားဟား! …သူတို့ မရယ်ဘူး။ တကယ် ပြိုင်နေတာ။', 'Ha ha! …They’re not laughing. They mean it.']],
+  cheese: [['lone', 'ဓာတ်ပုံရိုက်မယ်! အားလုံး ဒီဘက်ကြည့်! တစ်… နှစ်…', 'Photograph! Everyone look this way! One… two…']],
+  turned: [['chaw', 'ဖိုးလုံး! နင့်မျက်နှာကြီးပဲ ပါတယ်! ကင်မရာ ပြောင်းပြန်ကြီး!', 'Phoe Lone! That’s just your own face! You’ve got it back to front!'], ['khin', 'နောက်တစ်ပုံ။ …ဒီတစ်ခါ ဒီအဖိုးကြီး မျက်လုံး မမှိတ်စေနဲ့။', 'Once more. …And see the old man keeps his eyes open.']],
+};
+
+export const WISHES: Record<Wish, { icon: string; line: T2; how: T2; said: T2 }> = {
+  car: { icon: '🏎️', line: ['မြို့မှာ အမြန်ဆုံးယာဉ် ပိုင်ချင်တယ်။', 'I want the fastest machine in town.'], how: ['ချောစုဆီမှာ အင်ဂျင်နဲ့ တာယာ အမြင့်ဆုံးထိ မြှင့်ပါ', 'Have Chaw Su bring engine and tyres up to the best there is'], said: ['“ငါ့ကို နောက်မှာ တင်ဖို့ မမေ့နဲ့။ ခါးမဖက်ဘူးနော်။”', '“Don’t forget to take me along. I won’t hold on.”'] },
+  land: { icon: '🌾', line: ['လယ်ကွက်တိုင်း ကိုယ်ပိုင် ဖြစ်ချင်တယ်။', 'I want every field to be my own.'], how: ['ရွာက လယ်ကွက်တွေ အကုန် ဝယ်ပါ', 'Buy every plot of land by the village'], said: ['“ထမင်းစားဖို့ ငါ အမြဲ အားတယ်။”', '“I’m always free for dinner.”'] },
+  paint: { icon: '🎨', line: ['မှင်ရည်သေနတ် အဆင့် ၁၀ ကို နိုင်ချင်တယ်။', 'I want to win the tenth level at paint.'], how: ['မှင်ရည်သေနတ်ပွဲ အဆင့် ၁၀ အထိ နိုင်ပါ', 'Win paint matches all the way to level 10'], said: ['“နွားတင်းကုပ်ထဲ ပုန်းလို့ ရတယ်။ ငါ့အကြံ။”', '“You can always hide in the cowshed. That’s my advice.”'] },
+  cart: { icon: '🐂', line: ['လှည်းပြိုင်ပွဲ ချန်ပီယံ ဖြစ်ချင်တယ်။', 'I want to be the champion of the cart races.'], how: ['ရွာလှည်းပြိုင်ပွဲ သုံးပွဲလုံး နိုင်ပါ', 'Win all three of the village cart races'], said: ['“နွားတွေက မင်းထက် ပိုသိတယ်။ သူတို့စကား နားထောင်။”', '“The oxen know more than you do. Listen to them.”'] },
+};
+const ALL_WISHES = Object.keys(WISHES) as Wish[];
+const wishing = (pick: (w: Wish) => void, lived: Wish[] = []): TalkChoice[] => ALL_WISHES.filter((w) => !lived.includes(w)).map((w) => ({ my: `${WISHES[w].icon} ${WISHES[w].line[0]}`, en: WISHES[w].line[1], pick: () => chat([['thet', ...WISHES[w].said]], () => pick(w)) }));
+/** The notebook changes hands. */
+export const handed = (pick: (w: Wish) => void): TalkLine => chat([
+  ['', 'အဖိုးက စာအုပ်ဟောင်းကို လက်ထဲ ထည့်ပေးတယ်။ နောက်စာမျက်နှာက အလွတ်ကြီး။', 'Grandpa puts the old notebook in your hands. The next page is blank.'],
+  ['thet', '“ငါ့အိပ်မက်တွေ ကုန်ပြီ။ …မင်းရဲ့ဟာ ဘာလဲ။”', '“I’m out of dreams. …What’s yours?”'],
+], wishing(pick));
+/** The player's own dream has come true. */
+export const cameTrue = (w: Wish, lived: Wish[], pick: (w: Wish) => void): TalkLine => chat([
+  ['', `ကိုယ့်အိပ်မက် ပြည့်ပြီ။ ${WISHES[w].icon} စာအုပ်ထဲမှာ အမှန်ခြစ် ခြစ်လိုက်တယ်။`, `Your own dream has come true. ${WISHES[w].icon} You tick it off in the notebook.`],
+  lived.length < ALL_WISHES.length ? ['thet', '“တစ်ခုပြီးရင် နောက်တစ်ခု ရေး။ စာအုပ်က အထူကြီး။”', '“When one’s done, write the next. It’s a thick notebook.”'] : ['thet', '“အကုန်ပြည့်ပြီလား! …ငါ့ထက် အနှစ်ရှစ်ဆယ် မြန်တယ်။”', '“All of them! …You’re eighty years quicker than I was.”'],
+], lived.length < ALL_WISHES.length ? wishing(pick, lived) : () => {});
+
+/** What the two of them say when somebody comes by. */
+export const BICKER: Part[][] = [
+  [['khin', 'နင့်အလှည့်။', 'Your move.'], ['thet', 'စဉ်းစားနေတာ။', 'I’m thinking.'], ['khin', 'မနေ့ကတည်းကလေ။', 'You’ve been thinking since yesterday.']],
+  [['thet', 'ဒီနေ့ ငါ အရင်နိုးတယ်။ တစ်မှတ်!', 'I woke up first today. One point!'], ['khin', 'ငါက မအိပ်သေးတာ။', 'I hadn’t been to bed.']],
+  [['khin', 'လက်ဖက်ရည် ဘယ်သူ့ခွက်က ပိုပူလဲ။', 'Whose tea is hotter?'], ['thet', 'ငါ့ဟာ! …အား! ပူတယ်!', 'Mine! …OW! It’s hot!']],
+  [['thet', 'ငါ့မြေး လာပြီ။ ငါ့ဆီ အရင်လာတာ။', 'Here comes my grandchild. To see me first.'], ['khin', 'ငါ့ကို ပြုံးပြတာ အရင်။', 'The first smile was for me.']],
+];
+const TODAY: Part[][] = [
+  [['khin', '“အသက်ရှူ ဘယ်သူ ပိုအောင့်နိုင်လဲ။ …သူ စကားမပြောဘဲ မနေနိုင်လို့ အမြဲ ရှုံးတယ်။”', '“Who can hold their breath longest. …He always loses, because he can’t stop talking.”']],
+  [['khin', '“ကြယ် ဘယ်သူ ပိုရေနိုင်လဲ။ သူက ၄၁ လုံးမှာ အိပ်ပျော်သွားတယ်။”', '“Who can count more stars. He fell asleep at forty-one.”']],
+  [['khin', '“ဘယ်သူ ပိုအသက်ရှည်မလဲ။ …ဒီပြိုင်ပွဲကတော့ နှစ်ယောက်လုံး နိုင်နေတုန်းပဲ။”', '“Who lives longer. …So far, we’re both winning that one.”']],
+  [['khin', '“ကျားထိုးတာ။ အမှတ်စာရင်းက ၄,၁၁၂ နဲ့ ၇။ …၇ က သူ့ဟာ။”', '“Draughts. The score is four thousand one hundred and twelve to seven. …The seven is his.”']],
+];
+export const daily = (day: number, alone: boolean): TalkLine => chat(alone ? [['khin', '“သူ့ကို ခဏပဲ ငှားမယ်နော်။ ညနေ ပြိုင်စရာ ရှိသေးတယ်။”', '“You may borrow him for a while. We’ve a contest this evening.”']] : TODAY[day % TODAY.length], () => {});
 
 // ---------------------------------------------------------------------------
 // Years of life

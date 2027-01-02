@@ -71,6 +71,10 @@ export function createBell(host: MoodHost, grandpa: Grandpa, words: Captions, s:
 
   return {
     start,
+    /** One stroke, the villagers kept there with their lamps, and a place by the frame: facing it, and as a point this high up. */
+    strike: () => bell.ring(),
+    crowd: (on: boolean) => bell.stay(on),
+    spot(x: number, z: number, up = 0) { const v = at(x, z, up); return { x: v.x, z: v.z, h: turned(x, z), v }; },
     get on() { return phase !== 'off'; },
     get begun() { return !!story(); },
     /** The way she goes, past the lamps and away, and where she is watched from. */
