@@ -418,6 +418,16 @@ function ox(v: number) {
   const r = rng(340 + v);
   return toPeak(reverb(hoarse(1.9, (t) => 92 + 42 * Math.sin(Math.PI * Math.min(1, t * 1.3)) - 12 * t, (t) => Math.min(1, t * 6) * Math.min(1, (1 - t) * 3), [[260, 3, 1], [620, 4, 0.6], [1500, 4, 0.15]], 0.06, r), 0.2));
 }
+function pig(v: number) {
+  const r = rng(380 + v);
+  const out = seconds(0.9);
+  for (let i = 0, t = 0; i < 2 + v % 2; i++, t += 0.22 + r() * 0.08) mix(out, hoarse(0.17, (k) => 105 + 70 * Math.sin(k * 9) + 25 * r(), (k) => Math.min(1, k * 14) * (1 - k), [[420, 3, 1], [1150, 4, 0.7], [2300, 5, 0.25]], 0.5, r), t, 1);
+  return toPeak(out);
+}
+function cat(v: number) {
+  const r = rng(395 + v);
+  return toPeak(hoarse(0.62 + v * 0.08, (t) => 480 + 260 * Math.sin(Math.PI * Math.min(1, t * 1.25)) - 90 * t, (t) => Math.min(1, t * 7) * Math.min(1, (1 - t) * 2.4), [[900, 4, 1], [1900, 5, 0.6], [3200, 5, 0.2]], 0.04, r));
+}
 function hens(v: number) {
   const r = rng(360 + v);
   const out = seconds(2.6);
@@ -732,7 +742,7 @@ export const RENDER: Record<string, Render> = {
   'horn.car': (v) => horn([[415, 520], [392, 494], [440, 554]][v % 3], [0.28, 0.5, 0.16][v % 3], 12, 73 + v, [1, 1, 2][v % 3]),
   'horn.truck': (v) => horn([[233, 294, 349], [208, 262, 311]][v % 2], [0.8, 0.45][v % 2], 9, 76 + v, [1, 2][v % 2]),
   'bike.start': kickStart,
-  skid, crash, market, teaShop, goldBeaters, road, traffic, mill, river, wind, crickets, cicadas, frogs, thunder, koel, songbird, crow, gecko, ox, hens,
+  skid, crash, market, teaShop, goldBeaters, road, traffic, mill, river, wind, crickets, cicadas, frogs, thunder, koel, songbird, crow, gecko, ox, hens, pig, cat,
   'rain.light': () => rain(false),
   'rain.heavy': () => rain(true),
   ...eng('motorbike'), ...eng('car'), ...eng('truck'), ...eng('bus'), ...eng('tuktuk'), ...eng('boat'),

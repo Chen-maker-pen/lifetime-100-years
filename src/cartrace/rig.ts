@@ -20,7 +20,7 @@ export class Rig {
   readonly driver: Avatar | null;
   private time = Math.random() * 9;
 
-  constructor(woods: Woods, color: string, hides: [string, string][], look: Look | null, name = '') {
+  constructor(woods: Woods, color: string, shades: string[], look: Look | null, name = '') {
     const cloth = bareMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
     const gold = bareMaterial({ color: '#e6b94a', roughness: 0.5, metalness: 0.3 });
     this.cart = new Cart(woods);
@@ -39,13 +39,13 @@ export class Rig {
     this.flag = put(new THREE.PlaneGeometry(0.85, 0.42, 8, 1).translate(0.425, 0, 0).rotateY(-Math.PI / 2), cloth, 0.5, 2.8, 1, body);
     this.lean.add(body);
 
-    this.oxen = hides.map(([hide, shade]) => new Ox(hide, shade));
+    this.oxen = shades.map((s) => new Ox(s));
     const pompom = new THREE.IcosahedronGeometry(0.06, 1);
     this.oxen.forEach((o, i) => {
       const team = new THREE.Group();
       team.position.set(i ? 0.5 : -0.5, 0, -CART.oxen);
       // a cloth over the back, and pompoms at the collar
-      put(new THREE.CylinderGeometry(0.46, 0.46, 0.62, 14, 1, true, -1.2, 2.4).rotateX(-Math.PI / 2).scale(0.84, 1, 1), cloth, 0, 1, 0.22, o.root);
+      put(new THREE.CylinderGeometry(0.42, 0.42, 0.62, 14, 1, true, -1.2, 2.4).rotateX(-Math.PI / 2).scale(0.84, 1, 1), cloth, 0, 0.8, 0.28, o.root);
       put(mergeGeometries([-1, -0.5, 0, 0.5, 1].map((k) => pompom.clone().translate(Math.sin(k) * 0.25, -Math.cos(k) * 0.25, -0.12)))!, gold, 0, 0, 0, o.neck);
       team.add(o.root);
       this.root.add(team);

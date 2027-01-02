@@ -11,7 +11,7 @@ import { signBoard } from '../trip/world';
 import { F, type P2 } from '../trip/layout';
 import { makePeople } from '../trip/people';
 import { kyat, myNum } from '../trip/ui';
-import { amount, CROPS, orderOf, priceOf, SOLD, wanted, type Market } from './crops';
+import { amount, CROPS, good, orderOf, priceOf, WARES, wanted, type Market } from './crops';
 import { COOP, STALL } from './places';
 import type { FarmState } from './state';
 
@@ -142,8 +142,8 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
     const day = o.day();
     const hot = wanted(day);
     const order = orderOf(day);
-    const cards: Card[] = SOLD.filter((id) => (s.store[id] ?? 0) > 0).map((id) => {
-      const c = CROPS[id], n = s.store[id]!, price = priceOf(id, day, at);
+    const cards: Card[] = WARES.filter((id) => (s.store[id] ?? 0) > 0).map((id) => {
+      const c = good(id), n = s.store[id]!, price = priceOf(id, day, at);
       const go = (k: number) => () => {
         s.store[id] = n - k;
         if (!s.store[id]) delete s.store[id];
@@ -204,7 +204,7 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
       sum += order.pay;
       host.goodwill(2);
     }
-    for (const id of SOLD) { sum += (s.store[id] ?? 0) * priceOf(id, day, 'village'); n += s.store[id] ?? 0; delete s.store[id]; }
+    for (const id of WARES) { sum += (s.store[id] ?? 0) * priceOf(id, day, 'village'); n += s.store[id] ?? 0; delete s.store[id]; }
     s.takings += sum;
     sum += s.basket * HEN.egg.village;
     s.basket = 0;

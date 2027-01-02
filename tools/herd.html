@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8"><title>The animals of the farm, moving</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="module">
+// Dev check page for src/thazin/farm/herd.ts: ?who=cow,pig &speed= &run= &down=1 &t= seconds &angle= &d= &y= &gap=
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Painted } from '../src/thazin/farm/herd.ts';
+const q = new URLSearchParams(location.search), num = (k, d) => Number(q.get(k) ?? d);
+const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+gl.setSize(innerWidth, innerHeight); gl.shadowMap.enabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fb3c2');
+scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment()).texture;
+scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe9f2', '#8a7558', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+sun.position.set(3, 5, -4); sun.castShadow = true; sun.shadow.normalBias = 0.02; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a08c70' }));
+floor.receiveShadow = true; scene.add(floor);
+const who = (q.get('who') ?? 'cow').split(','), gap = num('gap', 1.4);
+const all = who.map((w, i) => { const a = new Painted(w); a.root.position.x = (i - (who.length - 1) / 2) * gap; scene.add(a.root); return a; });
+const a = num('angle', 1.2), d = num('d', 6), y = num('y', 0.8), cam = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.05, 60);
+cam.position.set(Math.sin(a) * d, y + 0.35, -Math.cos(a) * d); cam.lookAt(0, y, 0);
+const draw = (t) => { for (let k = 0; k < t; k += 0.05) for (const b of all) b.update(0.05, num('speed', 0), q.has('down'), q.has('glad'), num('run', 0)); gl.render(scene, cam); };
+THREE.DefaultLoadingManager.onLoad = () => setTimeout(() => { draw(num('t', 2)); window.done = true; if (q.has('live')) gl.setAnimationLoop(() => draw(0.016)); }, 200);
+</script>
