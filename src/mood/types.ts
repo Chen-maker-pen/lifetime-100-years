@@ -32,6 +32,24 @@ export interface MoodThing {
   menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[];
 }
 
+/** A contest that costs years of life when it is lost: one of Grandpa's dreams, or a hard one. */
+export type Wager = 'dream' | 'hard';
+/** Years of life won and lost (src/dreams/years.ts). Only the life in which Grandpa's story is told has them. */
+export interface Stakes {
+  /** What winning pays, where `usual` is the prize elsewhere. */
+  prize(kind: Wager, usual: number): number;
+  /** Whether there are years enough left to lose. */
+  enough(kind: Wager): boolean;
+  /** What there is to lose, for the button that begins it. */
+  risk(kind: Wager): string;
+  /** And under it: what there is to win, or what is missing. */
+  say(kind: Wager, usual: number): string;
+  /** Takes the years, and says what is left. */
+  lose(kind: Wager): string;
+  /** How much slower Grandpa makes the others, as a share. */
+  help(): number;
+}
+
 /** What a mood is given to work with. Positions are in the world's metres (src/trip/layout.ts; `F()` turns farm metres into them). */
 export interface MoodHost {
   scene: THREE.Scene;
@@ -80,6 +98,7 @@ export interface MoodHost {
   auto: { readonly on: boolean; start(): void };
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
+  readonly stakes?: Stakes;
   /** Clears this mood's save and starts it again from the beginning. */
   restart(): void;
 }

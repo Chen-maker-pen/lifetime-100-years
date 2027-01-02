@@ -153,7 +153,7 @@ export class TripUI {
     const sum = kyat(this.shownKyat);
     if (this.kyatEl.textContent !== sum) this.kyatEl.textContent = sum;
     this.clockEl.textContent = `${clock(minutes)} · ${SEASON[sky.season]}`;
-    const text = `${years.toFixed(4)} နှစ်`;
+    const text = `${Number.isInteger(years) ? years : years.toFixed(4)} နှစ်`;
     if (this.walletEl.textContent !== text) this.walletEl.textContent = text;
   }
 

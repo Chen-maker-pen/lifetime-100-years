@@ -111,6 +111,8 @@ export const MOAT: Chapter = {
   open: (c) => tell([
     ['thet', '“ကျုံးပတ်ပြိုင်တာ ငါ တစ်ခါ ရှုံးဖူးတယ်။ စက်ဘီးနဲ့။ ကွေ့တစ်ကွေ့ အလိုမှာ… ရေထဲ ရောက်သွားတယ်။”', '“I lost a race round this moat once. On a bicycle. One bend from the end… I went in the water.”'],
     ['bobo', '“ဟား! အဖိုးကြီး နောက်မှာပါရင် လေးမှာပေါ့။ ငါတော့ လမ်းဘေးမှာ စောင့်နေပေးမယ်!”', '“Ha! You’ll be slow with an old man on the back. I’ll wait for you along the way!”'],
+    ['chaw', '“ကျုံးမှာ စည်းကမ်းတစ်ခု ရှိတယ်နော်။ နိုင်တဲ့လူက ငွေရတယ်၊ ရှုံးတဲ့လူက အသက်တစ်နှစ် ပေးရတယ်။”', '“The moat has one rule, mind. The winner takes the money. The loser gives a year of life.”'],
+    ['thet', '“တစ်နှစ်တည်းလား။ ငါ့တုန်းက ဆိုင်ကယ်လည်း မရှိ၊ ပေးစရာလည်း မရှိဘူး။”', '“Only one? In my day I had no motorbike and nothing to pay with.”'],
     ['thet', '“ဒီကောင်လေး နာမည် ဘယ်လိုခေါ်လဲ။”', '“What’s this boy’s name?”'],
     ['chaw', '“ဘိုဘိုပါ အဖိုး။”', '“Bo Bo, Grandpa.”'],
     ['thet', '“ကောင်းပြီ။ ဘိုဘို့နောက်မီးကို ကြည့်ထား။ …ခဏပဲ မြင်ရမှာ။”', '“Right. Take a good look at Bo Bo’s tail light. …You won’t be seeing it for long.”'],
@@ -206,6 +208,31 @@ export const eaten = (then: () => void): TalkLine => chat([
   ['thet', '“ဒီလယ်က မင်းလယ်။ ငါက ထမင်းပဲ လိုချင်တာ။”', '“The field is yours. I only wanted the rice.”'],
   ['bahla', '“အော်… အဘွားတစ်ယောက်က ဒါလေး ပေးခိုင်းသွားတယ်။ ‘ထမင်းကျက်မှ ပေးပါ’ တဲ့။”', '“Oh, an old lady left this for you. ‘Only when the rice is cooked,’ she said.”'],
 ], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
+
+// ---------------------------------------------------------------------------
+// Years of life
+
+export const WATCHMAKER: { name: T2; hello: T2; sold: T2 } = {
+  name: ['ဦးအောင်ချိန်', 'U Aung Chein'],
+  hello: ['“နာရီတွေက အချိန်မတူကြဘူး။ လူတွေလည်း ဒီလိုပဲ။ …ဘယ်သူ့အတွက် တစ်နှစ်လဲ။”', '“No two of my clocks agree. Nor do people. …A year for whom?”'],
+  sold: ['“ကျုပ်လက်ထဲ အချိန် သိပ်မကျန်တော့ဘူး။ ဝယ်လေ ဈေးတက်လေပဲ။”', '“I haven’t much time left on my hands. The more you buy, the dearer it gets.”'],
+};
+const himself = ([my, en]: T2, then: TalkLine | null = null): TalkLine => ({ who: nameOf('thet'), my, en, choices: [{ my: 'ကောင်းပြီ', en: 'All right', pick: () => then }] });
+/** What he says to a year of his own. */
+const GIVEN: T2[] = [
+  ['“ဟေ့! ငါ့ဒူး အသံမမြည်တော့ဘူး! နောက်တစ်ခါပြိုင်ရင် ဟိုကောင်တွေကို ငါ နောက်ကနေ ဆွဲထားပေးမယ်!”', '“Hey! My knees have stopped creaking! Next race, I’ll hold those rascals back for you!”'],
+  ['“တစ်နှစ်တောင်လား။ …ငါ အရင်က ဒီလောက်တန်တာ ဘယ်သူ့ဆီကမှ မရဖူးဘူး။”', '“A whole year? …Nobody ever gave me anything worth as much.”'],
+  ['“မင်း ကိုယ့်အတွက်လည်း ချန်ထားဦး။ ငါက အငယ်ဆုံး မဟုတ်ဘူးနော်။”', '“Keep some for yourself. I’m not the youngest here, you know.”'],
+];
+export const given = (n: number): TalkLine => himself(GIVEN[(n - 1) % GIVEN.length]);
+export const repaid = (): TalkLine => himself(['“အကြွေးကျေပြီ။ …တကယ်တော့ ငါ မမှတ်ထားပါဘူး။ စာအုပ်ထဲမှာပဲ ရေးထားတာ။”', '“All square. …Not that I was counting. I only wrote it down in the book.”']);
+/** At nothing left. */
+export const lent = (then: () => void): TalkLine => chat([
+  ['', 'နာရီသံ ရပ်သွားတယ်။ အားလုံး တိတ်နေတယ်။ အဖိုးက ကိုယ့်ကို ကြည့်ပြီး သက်ပြင်းချတယ်။', 'The ticking stops. Nobody says a word. Grandpa looks at you, and sighs.'],
+  ['thet', '“ငါ့မှာ တစ်နှစ် ကျန်သေးတယ်။ ယူ။”', '“I’ve one year left. Take it.”'],
+  ['you', '“ဒါဆို အဖိုးက…”', '“But then you…”'],
+  ['thet', '“ချေးတာ! ပေးတာ မဟုတ်ဘူး။ ငါ့မွေးနေ့မတိုင်ခင် ပြန်ဆပ်။ နာရီဆိုင်မှာ ရောင်းတယ်။”', '“It’s a loan! Not a present. Pay me back before my birthday. The watch stall sells them.”'],
+], [{ my: 'ပြန်ဆပ်မယ် အဖိုး', en: 'I’ll pay you back, Grandpa', pick: () => { then(); return null; } }]);
 
 /** When the other moods' money comes along into this life. */
 export const brought = (kyat: number): T2 => [`အရင်ဘဝတွေက ငွေ ${Math.round(kyat).toLocaleString('en-US')} ကျပ် ပေါင်းပြီး ပါလာတယ်`, `The ${Math.round(kyat).toLocaleString('en-US')} Ks from your other lives came with you`];

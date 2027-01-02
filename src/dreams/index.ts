@@ -15,6 +15,7 @@ import { createNotebook } from './notebook';
 import { createRice } from './rice';
 import { createCaptions, createOpening, WAIT } from './scenes';
 import { fresh, gather, racing, type DreamId, type DreamState } from './state';
+import { createYears } from './years';
 import { brought, FIELD, MOAT, pieced, SPOKEN, table } from './words';
 
 // "Grandpa's Five Dreams" (အဖိုးရဲ့ အိပ်မက် ၅ ခု): the main story, and the
@@ -36,11 +37,13 @@ export function beginDreams(game: Game) {
   game.player.pose = { ...game.player.pose, ...toFarm(WAIT.x + 1.5, WAIT.z + 1.2), y: -VILLAGE.y, heading: -Math.PI / 2 };
 }
 
-export function createDreams(host: MoodHost): MoodRun {
-  const { world, scene } = host;
-  const s = host.load<DreamState>(fresh);
+export function createDreams(base: MoodHost): MoodRun {
+  const { world, scene } = base;
+  const s = base.load<DreamState>(fresh);
   if (over) { s.brought = over; s.race = racing(); over = null; }
-  const keep = () => host.keep(s);
+  const keep = () => base.keep(s);
+  const years = createYears(base, s, keep);
+  const host: MoodHost = { ...base, stakes: years.stakes };
   const grandpa = createGrandpa(host);
   const words = createCaptions();
 
@@ -60,7 +63,7 @@ export function createDreams(host: MoodHost): MoodRun {
     load: <T extends object>(f: () => T): T => ({ ...f(), ...s.farm as Partial<T> }),
     keep(f) { s.farm = f as FarmState; keep(); },
   });
-  const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], () => {
+  const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], () => !s.done.includes('rice'), () => {
     s.along = true;
     keep();
     grandpa.follow();
@@ -181,11 +184,12 @@ export function createDreams(host: MoodHost): MoodRun {
   /** Talking round the tea table. */
   const seated = () => s.stage !== 'jetty' && s.stage !== 'drive' && !race.racing && !dialog.hidden && Math.hypot(host.p.x - TABLE.x, host.p.z - TABLE.z) < 9;
   let begun = false;
+  let quiet = 0;
   /** What the page shows is the story's, and not the everyday game's. */
   const dreaming = (on: boolean) => document.body.classList.toggle('dreaming', on);
 
   return {
-    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, ...mine],
+    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, years.thing, ...mine],
     job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, keyUp: farm.keyUp,
     get working() { return !rice.on && !!farm.working; },
     get pose() { return rice.on ? rice.pose ?? farm.pose : farm.pose; },
@@ -195,6 +199,7 @@ export function createDreams(host: MoodHost): MoodRun {
       if (opening.on) return { my: 'အဖိုးကို လက်ဖက်ရည်ဆိုင်ဆီ ပို့ပါ', en: 'Take Grandpa to the tea table', at: TABLE };
       if (race.racing) return race.next!();
       if (farm.working || farm.restless) return farm.next!();
+      if (!s.years) return { my: 'နာရီဆိုင်မှာ အသက် ၁ နှစ် ဝယ်ပါ။ လယ်လုပ်တာနဲ့ အလုပ်တွေက ငွေပဲရတယ်၊ အသက် မလျော့ဘူး', en: 'Buy a year at the watch stall. Farming and errands earn money and never cost years', at: years.front };
       return s.done.length ? { my: 'အိပ်မက်စာအုပ် ဖွင့်ပါ (J)', en: 'Open the notebook of dreams (J)' } : { my: 'အိပ်မက်စာအုပ် ဖွင့်ပြီး တစ်ခုရွေးပါ (J)', en: 'Open the notebook and pick a dream (J)', at: TABLE };
     },
     journal: () => [
@@ -263,6 +268,10 @@ export function createDreams(host: MoodHost): MoodRun {
       if (!opening.on) race.update!(dt, time);
       farm.update!(dt, time);
       rice.update(dt, time);
+      years.update(dt);
+      // once everybody has done talking about it
+      quiet = s.years || opening.on || rice.on || race.racing || farm.restless || gaze || book.isOpen || host.reading() || !host.free() ? 0 : quiet + dt;
+      if (quiet > 1.2) { quiet = 0; years.lend(); }
       // on the back for his own race
       if (race.racing && race.mount && race.record.step === 0) { if (grandpa.riding !== race.mount) grandpa.board(race.mount); } else if (!opening.on && !rice.on && !s.along && grandpa.here) grandpa.away();
       race.garage.crew.get('thet')!.here = s.stage !== 'jetty' && s.stage !== 'drive' && !s.along && !grandpa.here && !opening.on;
@@ -279,6 +288,6 @@ export function createDreams(host: MoodHost): MoodRun {
         if (walking.t > 45) { walking = null; lady.root.visible = false; shade.removeFromParent(); }
       }
     },
-    debug: { s, race, farm, rice, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
+    debug: { s, years, race, farm, rice, grandpa, opening, book, words, lady, shade, fulfilled, stroll },
   };
 }

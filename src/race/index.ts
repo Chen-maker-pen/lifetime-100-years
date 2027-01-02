@@ -4,7 +4,7 @@ import { voices } from '../audio/voices';
 import type { Game } from '../game';
 import { Bubbles } from '../living/journal';
 import type { T2 } from '../living/missions';
-import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
+import type { MoodHost, MoodRun, MoodThing, Wager } from '../mood/types';
 import { Ride } from '../drive/ride';
 import { SPECS } from '../drive/handling';
 import { toFarm, VILLAGE } from '../trip/layout';
@@ -123,11 +123,18 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
             : s.end === 'tea' ? [...four, 'thiha'] : four))()]);
   }
 
+  // ----- Years of life, where they are staked
+  /** A chapter of the story, until it has been won. */
+  const kindOf = (chapter: number | null): Wager | null => (!host.stakes || chapter === null || (chapter === LONG && longRun().wins > 0) ? null : guest && chapter === 0 ? 'dream' : 'hard');
+  const prizeOf = (chapter: number) => { const k = kindOf(chapter), n = chapterOf(chapter).prize; return k ? host.stakes!.prize(k, n) : n; };
+  const wager = (chapter: number) => { const k = kindOf(chapter); return k && { risk: host.stakes!.risk(k), note: host.stakes!.say(k, chapterOf(chapter).prize), ok: host.stakes!.enough(k) }; };
+
   // ----- Talk
   const teller: Teller = {
     s, name: () => host.name(),
     trust(who, n) { s.trust[who] = (s.trust[who] ?? 0) + n; keep(); },
     rile(who) { s.heat[who] = 1; keep(); },
+    wager: () => wager(s.step),
     race: () => start(chapterOf(s.step).course, s.step),
     next() {
       s.step++;
@@ -167,7 +174,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
   }
   /** The long race has its own small story, and waits for no chapter. */
   const longRun = () => (s.long ??= { opened: false, tries: 0, wins: 0 });
-  const nightTeller: Teller = { ...teller, race: () => start('long', LONG) };
+  const nightTeller: Teller = { ...teller, wager: () => wager(LONG), race: () => start('long', LONG) };
   function hailLong(id: FriendId) {
     garage.speak(id, 6);
     const l = longRun();
@@ -266,7 +273,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
   function field(id: CourseId, chapter: number | null): Rival[] {
     if (chapter !== null) {
       const ease = guest && chapter === 0 ? 1 - Math.min(0.3, s.tries * 0.07) : 1 - Math.min(0.16, (chapter === LONG ? longRun().tries : s.tries) * 0.035);
-      return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease, fond: !!guest && chapter === 0 }));
+      return chapterOf(chapter).field(s).map((r) => ({ ...r, skill: r.skill * ease * (1 - (host.stakes?.help() ?? 0)), fond: !!guest && chapter === 0 }));
     }
     const car = courseOf(id).kind === 'car';
     // they get better as the player does
@@ -274,6 +281,8 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     return [{ id: 'bobo', skill: base }, { id: car || s.end !== 'tea' ? 'chaw' : 'thiha', skill: base + 0.03 }, ...(car && s.end === 'tea' ? [{ id: 'thiha' as const, skill: base + 0.05 }] : [])];
   }
   function start(id: CourseId, chapter: number | null) {
+    const k = kindOf(chapter);
+    if (k && !host.stakes!.enough(k)) { host.toast(['အသက်နှစ် မလောက်တော့ဘူး', 'Not enough years left to stake'], false); return; }
     fade(() => {
       clear();
       host.dismount();
@@ -310,9 +319,12 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     heat.s = at;
     heat.lost = heat.wrong = heat.stopped = 0;
   }
-  function giveUp() {
+  /** `off`: thrown from it, which is nobody's choice and costs nothing. */
+  function giveUp(off = false) {
     if (!heat || moving || heat.phase === 'page' || heat.phase === 'aid') return;
-    home(() => host.toast(['ပွဲရပ်လိုက်တယ်။ ပြန်ပြိုင်ချင်ရင် သူငယ်ချင်းတွေနဲ့ စကားပြောပါ', 'You gave up the race. Talk to your friends to try again']));
+    const k = off || heat.phase !== 'run' ? null : kindOf(heat.chapter);
+    const lost = k && host.stakes!.lose(k);
+    home(() => host.toast(lost ? ['ပွဲရပ်လိုက်တယ်', lost] : ['ပွဲရပ်လိုက်တယ်။ ပြန်ပြိုင်ချင်ရင် သူငယ်ချင်းတွေနဲ့ စကားပြောပါ', 'You gave up the race. Talk to your friends to try again']));
   }
 
   /** Who came where, with the times of those still on the road worked out. */
@@ -337,7 +349,8 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     if (record) s.best[h.course.id] = h.time!;
     s.races++;
     if (won) s.wins++;
-    const purse = !won ? 0 : ch ? ch.prize : PURSE[h.course.id];
+    const k = kindOf(h.chapter);
+    const purse = !won ? 0 : ch ? prizeOf(h.chapter!) : PURSE[h.course.id];
     if (h.chapter === LONG) { const l = longRun(); l.tries = won ? 0 : l.tries + 1; if (won) l.wins++; } else if (ch && !won) s.tries++;
     s.heat = {};
     keep();
@@ -345,7 +358,8 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     audio.play(won ? 'bell.gong' : 'bell.small');
     h.phase = 'page';
     h.t = 0;
-    const facts = [];
+    const facts: string[] = [];
+    if (k && !won) facts.push(host.stakes!.lose(k));
     if (purse) facts.push(`ဆုကြေး +${purse.toLocaleString('en-US')} ကျပ် · Prize`);
     if (h.rested === 'no') {
       const across = rows.filter((r) => r.id !== 'you' && r.sort < h.time! - h.extra).length + 1;
@@ -353,14 +367,14 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
         across < place ? `You crossed the line ${['', '1st', '2nd', '3rd', '4th'][across]}, but missing the tea stop cost ${BAY.fine} seconds` : `Missing the tea stop cost ${BAY.fine} seconds`);
     }
     if (record) facts.push(best === undefined ? 'ပထမဆုံး စံချိန် · First time set' : `စံချိန်သစ်! ${lapTime(best)} ကနေ ${lapTime(h.time!)} · New best`);
-    const again: [T2, () => void] = [['ထပ်ပြိုင်', 'Race again'], () => start(h.course.id, h.chapter)];
+    const again: [T2, () => void] = [[k ? `ထပ်ပြိုင် · ${host.stakes!.risk(k)}` : 'ထပ်ပြိုင်', 'Race again'], () => start(h.course.id, h.chapter)];
     const back: [T2, () => void] = [['ဂိုဒေါင်ပြန်', 'Back to the garage'], () => home(() => { if (ch && !won) host.say(tell(ch.lost(teller), lostEnd(h.chapter === LONG ? nightTeller : teller))); })];
     hud.page({
       good: won,
       title: won ? (place === 1 ? ['နိုင်ပြီ!', 'You won!'] : ['အောင်ပြီ!', 'You did it!']) : ['ရှုံးသွားပြီ', 'Not this time'],
       sub: won ? (h.chapter === LONG ? ch!.title : ch ? [`အခန်း ${h.chapter! + 1} — ${ch.title[0]}`, `Chapter ${h.chapter! + 1}: ${ch.title[1]}`] : ['ငြင်းစရာ ကုန်ပြီ။ …ခဏတော့ပေါ့', 'That settles it. …For now']) : ch ? ch.goal : ['နောက်တစ်ပွဲ ရှိသေးတယ်', 'There is always another race'],
       rows, facts,
-      buttons: won ? (ch ? [[['သူငယ်ချင်းတွေဆီ', 'To your friends'], () => home(() => { if (h.chapter === LONG) stage(23.5, 'rain'); host.say(ch.after(teller, 'won')); })]] : [again, back]) : [again, back],
+      buttons: k && !won && !host.stakes!.enough(k) ? [back] : won ? (ch ? [[['သူငယ်ချင်းတွေဆီ', 'To your friends'], () => home(() => { if (h.chapter === LONG) stage(23.5, 'rain'); host.say(ch.after(teller, 'won')); })]] : [again, back]) : [again, back],
     });
   }
 
@@ -394,7 +408,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     const { course: c, pack, ride } = h;
     const b = ride.body;
     // got off, or was thrown off, in the middle of it
-    if (drive.riding !== ride && !moving && h.phase !== 'page' && h.phase !== 'aid') { giveUp(); return; }
+    if (drive.riding !== ride && !moving && h.phase !== 'page' && h.phase !== 'aid') { giveUp(true); return; }
     h.t += dt;
     hush -= dt;
     if (!shouting()) { if (queue.length) { const q = queue.shift()!; aloud(q.id, q.line); } else hud.shout(null); }

@@ -27,7 +27,7 @@ const ROWS = [0, 1, 2, 3];
 const HIS = [4, 5];
 const ALL = [...ROWS, ...HIS];
 /** What the paddy they did not eat is sold for. */
-const PADDY = 12_000;
+const PADDY = 20_000, AGAIN = 5_000;
 /** Seconds the rain lasts, and then the hundred days. */
 const RAIN = 5, DAYS = 15;
 /** Seconds in the gold that cook the rice, and where the gold is. */
@@ -35,7 +35,7 @@ const COOK = 13, GOLD = [0.42, 0.68] as const;
 
 type Phase = 'off' | 'hello' | 'plough' | 'seedlings' | 'sow' | 'grow' | 'harvest' | 'cook' | 'eat' | 'end';
 
-export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, farm: { s: FarmState; land: Land; work: Work }, done: () => void) {
+export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, farm: { s: FarmState; land: Land; work: Work }, first: () => boolean, done: () => void) {
   const { scene, world, game, p } = host;
   const { s, land, work } = farm;
   let phase: Phase = 'off';
@@ -382,7 +382,7 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
     const me = F(edge() - 1, mine());
     stop();
     host.setPose(me.x, me.z, OUT);
-    host.earn(PADDY, ['စပါးရောင်းရငွေ', 'The rest of the paddy, sold']);
+    host.earn(first() ? PADDY : AGAIN, ['စပါးရောင်းရငွေ', 'The rest of the paddy, sold']);
     done();
   }
 }

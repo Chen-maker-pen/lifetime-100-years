@@ -20,6 +20,8 @@ export interface Teller {
   trust(who: FriendId, n: number): void;
   /** Says something that gets under their skin: faster, and more mistakes. */
   rile(who: FriendId): void;
+  /** What is staked on it, where that is years of life: the words for the button, and whether there are enough. */
+  wager?(): { risk: string; note: string; ok: boolean } | null;
   /** To the starting line. */
   race(): void;
   /** On to the next chapter. */
@@ -43,8 +45,10 @@ export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine 
 /** An answer, what it does, and what is said back. */
 export const say = (my: string, en: string, back: Part[], end: TalkChoice[] | (() => void), does?: () => void): TalkChoice => ({ my, en, pick: () => { does?.(); return tell(back, end); } });
 
+/** How it stands on the button. */
+export const staked = (c: Teller, my: string) => { const w = c.wager?.(); return w ? { my: `${my} · ${w.risk}`, note: w.note, disabled: !w.ok } : { my }; };
 export const ready = (c: Teller): TalkChoice[] => [
-  { my: 'လာ! စမယ်', en: 'Right. To the line!', pick: () => { c.race(); return null; } },
+  { ...staked(c, 'လာ! စမယ်'), en: 'Right. To the line!', pick: () => { c.race(); return null; } },
   { my: 'ခဏနေဦး', en: 'Not just yet', pick: () => null },
 ];
 
@@ -382,7 +386,7 @@ const YELLOW_CAR: Part[] = [
 // Lost, whoever said what
 
 export const lostEnd = (c: Teller): TalkChoice[] => [
-  { my: 'ထပ်ပြိုင်မယ်!', en: 'Again!', pick: () => { c.race(); return null; } },
+  { ...staked(c, 'ထပ်ပြိုင်မယ်!'), en: 'Again!', pick: () => { c.race(); return null; } },
   { my: 'ခဏနားမယ်', en: 'Give me a minute', pick: () => null },
 ];
 

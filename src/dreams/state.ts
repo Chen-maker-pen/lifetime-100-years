@@ -23,11 +23,17 @@ export interface DreamState {
   race: Partial<RaceState>;
   /** The land that is part of this life. */
   farm: Partial<FarmState>;
+  /** Years of life left, whole ones; unset until the story is first opened with them in it. */
+  years?: number;
+  /** Years given to Grandpa, the year of his that is still owed, and how many have been bought in all. */
+  gift: number;
+  debt: number;
+  bought: number;
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }
 
-export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, farm: {}, brought: null });
+export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, farm: {}, gift: 0, debt: 0, bought: 0, brought: null });
 
 interface Parked { id: string }
 function read<T>(name: string, id: MoodId): T | null {

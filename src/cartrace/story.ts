@@ -15,6 +15,8 @@ import type { FairState } from './state';
 export interface Teller {
   s: FairState;
   name(): string;
+  /** What is staked on it, where that is years of life: the words for the button, and whether there are enough. */
+  wager?(): { risk: string; note: string; ok: boolean } | null;
   race(): void;
   /** The race is won: on to the next. */
   next(): void;
@@ -35,8 +37,9 @@ export function tell(parts: Part[], end: TalkChoice[] | (() => void)): TalkLine 
 }
 const say = (my: string, en: string, back: Part[], end: TalkChoice[] | (() => void), does?: () => void): TalkChoice => ({ my, en, pick: () => { does?.(); return tell(back, end); } });
 
+const staked = (c: Teller, my: string) => { const w = c.wager?.(); return w ? { my: `${my} · ${w.risk}`, note: w.note, disabled: !w.ok } : { my }; };
 export const ready = (c: Teller): TalkChoice[] => [
-  { my: 'လှည်းပေါ် တက်မယ်!', en: 'Up on the cart!', pick: () => { c.race(); return null; } },
+  { ...staked(c, 'လှည်းပေါ် တက်မယ်!'), en: 'Up on the cart!', pick: () => { c.race(); return null; } },
   { my: 'နွားတွေကို အရင်ကျွေးဦးမယ်', en: 'Let me feed the bullocks first', pick: () => null },
 ];
 
