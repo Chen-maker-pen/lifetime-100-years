@@ -208,7 +208,9 @@ export class Ride {
   }
 
   /** Where the rider's body goes, in the vehicle's own space. */
-  readonly saddle = () => (this.kind === 'moto' ? new THREE.Vector3(0, 0.71, 0.22) : new THREE.Vector3(0, 0.83, 0.15));
+  /** How large the rider may be: people sit smaller under a roof. */
+  get room() { return this.cabin?.seat.size ?? 1; }
+  readonly saddle = () => (this.cabin ? this.cabin.seat.pos.clone() : this.kind === 'moto' ? new THREE.Vector3(0, 0.71, 0.14) : new THREE.Vector3(0, 0.83, 0.1));
   /** The driver's eyes. */
   readonly eye = () => (this.kind === 'car' ? Cabin.eye(this.style) : this.kind === 'moto' ? new THREE.Vector3(0, 1.5, 0.02) : new THREE.Vector3(0, 1.62, 0.05));
 }

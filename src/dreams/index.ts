@@ -42,12 +42,19 @@ let over: DreamState['brought'] = null;
 /** A new life: on the landing, with whatever the other moods have earned. */
 export function beginDreams(game: Game) {
   over = gather(game);
+  toLanding(game);
+}
+/** Where the story opens, early in the morning. Also for someone who has lived this life freely until now. */
+function toLanding(game: Game) {
+  const day = game.minutes % 1440, dawn = 390;
+  if (day > dawn + 60 || day < dawn - 60) game.pass((dawn - day + 1440) % 1440);
   game.player.pose = { ...game.player.pose, ...toFarm(WAIT.x + 1.5, WAIT.z + 1.2), y: -VILLAGE.y, heading: -Math.PI / 2 };
 }
 
 export function createDreams(base: MoodHost): MoodRun {
   const { world, scene } = base;
   const s = base.load<DreamState>(fresh);
+  if (s.stage === 'jetty' && !over) toLanding(base.game);
   if (over) { s.brought = over; s.race = racing(); over = null; }
   const keep = () => base.keep(s);
   const years = createYears(base, s, keep);
@@ -161,8 +168,8 @@ export function createDreams(base: MoodHost): MoodRun {
   scene.add(lady.root);
   // thazin in her hair, as on the photograph
   for (let i = 0; i < 9; i++) {
-    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014 + (i % 3) * 0.004, 1), new THREE.MeshStandardMaterial({ color: i % 4 ? '#fffaf0' : '#f4d98a', roughness: 0.6 }));
-    o.position.set(0.075 + Math.sin(i * 2.1) * 0.022, 0.045 - i * 0.011, 0.075 + Math.cos(i * 1.7) * 0.018);
+    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022 + (i % 3) * 0.006, 1), new THREE.MeshStandardMaterial({ color: i % 4 ? '#fffaf0' : '#f4d98a', roughness: 0.6 }));
+    o.position.set(0.2 + Math.sin(i * 2.1) * 0.026, 0.4 - i * 0.016, 0.03 + Math.cos(i * 1.7) * 0.03);
     lady.joints.head.add(o);
   }
   const shade = new THREE.Group();

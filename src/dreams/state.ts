@@ -1,5 +1,5 @@
 import type { Game } from '../game';
-import { keyFor, MOOD_IDS, type MoodId } from '../mood/slot';
+import { keyFor, lifeOf, MOOD_IDS, type MoodId } from '../mood/slot';
 import type { FarmState } from '../farmlife/state';
 import type { FieldSave } from './field';
 import type { PaintState } from '../paint/state';
@@ -51,6 +51,8 @@ export interface DreamState {
   /** The player's own dream, and those that have come true. */
   mine?: Wish;
   lived?: Wish[];
+  /** What was last picked from the list of free play (src/free), which shares this life. */
+  doing?: string;
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }
@@ -67,7 +69,7 @@ function write(name: string, value: unknown) {
 
 /** Brings the other moods' lives together in this new one. Nothing of theirs is written to. */
 export function gather(game: Game): DreamState['brought'] {
-  const others = MOOD_IDS.filter((id) => id !== 'dreams' && read('player.solo', id));
+  const others = MOOD_IDS.filter((id) => lifeOf(id) !== 'dreams' && read('player.solo', id));
   if (!others.length) return null;
   let kyat = 0, minutes = game.minutes, years = game.player.timeWallet;
   const rides = new Map<string, Parked>();

@@ -2,19 +2,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { isPlayer, type ModelName } from './people';
 
-// The rigged villager models built in Blender from the CC0 MakeHuman body
-// (tools/blender/build_villagers.py). Each loads in the background the first
-// time somebody needs it; every Avatar is dressed in its model as soon as it
-// arrives.
+// The rigged people made in Blender (tools/blender/build_players.py): short,
+// sturdy, big-headed farmers in shirts and trousers. Each loads in the
+// background the first time somebody needs it; every Avatar is dressed in its
+// model as soon as it arrives.
 
-export type ModelName = 'man' | 'farmer' | 'elder' | 'woman' | 'auntie' | 'grandmother';
+export { isPlayer, PLAYER_MODELS, type ModelName, type PlayerModel } from './people';
+
+/** How far their hips are above the ground, in metres. */
+export const SHORT_LEG = 0.575;
 
 const templates = new Map<ModelName, THREE.Object3D>();
 const waiting = new Set<(name: ModelName, scene: THREE.Object3D) => void>();
 const started = new Set<ModelName>();
 
-/** Loads GLBs packed with meshopt (tools/blender/build_villagers.py). */
+/** Loads GLBs packed with meshopt (tools/blender/pack.mjs). */
 export const modelLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Starts loading the given models, or all of them. */
@@ -24,7 +28,7 @@ export function loadVillagers(names: ModelName[] = ['man', 'farmer', 'elder', 'w
   for (const name of names) {
     if (started.has(name)) continue;
     started.add(name);
-    loader.load(`${base}models/villager-${name}.glb`, (gltf) => {
+    loader.load(`${base}models/${isPlayer(name) ? 'player' : 'folk'}-${name}.glb`, (gltf) => {
       templates.set(name, gltf.scene);
       for (const f of waiting) f(name, gltf.scene);
     }, undefined, (e) => console.warn('villager model', name, e));
@@ -63,7 +67,7 @@ interface Drive {
 }
 
 /**
- * Poses a skinned MakeHuman skeleton from the procedural Avatar's joint
+ * Poses a model's skeleton from the procedural Avatar's joint
  * groups (hips, knees, ankles, shoulders, elbows, wrists, waist, head): each
  * bone takes the turn its driver made from rest, after a fixed correction
  * for the different rest pose (the model stands in an A-pose).

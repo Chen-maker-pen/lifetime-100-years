@@ -2,7 +2,7 @@ import type { ModelName } from './villager';
 
 // Whose face it is. Six bodies serve the whole country, so each is given a face
 // of its own from three shapes (round, long, strong), and its own hair,
-// whiskers, glasses or headwrap. The same clothes always give the same person.
+// whiskers, glasses or cap. The same clothes always give the same person.
 
 export interface Features {
   /** 0 to 1 each. */
@@ -10,11 +10,10 @@ export interface Features {
   /** Which of the model's heads of hair. */
   hair?: 1 | 2 | 3;
   moustache?: boolean; beard?: boolean; glasses?: boolean;
-  /** The silk headwrap (ခေါင်းပေါင်း), by its colour. */
+  /** A flat cap, by its colour. */
   wrap?: string;
   /** Jasmine in the hair. */
   flower?: boolean;
-  sandals?: boolean;
   /** Head to foot, 1 is usual. */
   tall?: number;
   /** -1 to 1: how readily they smile. */
@@ -33,7 +32,7 @@ export function featuresOf(model: ModelName, seed: number): Features {
   if (main < 3) shape[main] = much;
   shape[(main + 1) % 3] += some;
   const man = model === 'man' || model === 'farmer' || model === 'elder', old = model === 'elder' || model === 'grandmother';
-  const hairs = { man: 3, farmer: 2, elder: 1, woman: 3, auntie: 2, grandmother: 1 }[model];
+  const hairs = { man: 3, farmer: 2, elder: 1, woman: 3, auntie: 2, grandmother: 1, boy: 1, uncle: 1, girl: 1 }[model];
   const a = r(), b = r(), c = r(), d = r(), e = r(), f = r();
   return {
     round: shape[0], long: shape[1], strong: shape[2],

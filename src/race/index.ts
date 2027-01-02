@@ -66,7 +66,8 @@ export interface RaceGuest {
   here(): FriendId[];
 }
 
-export function createRace(host: MoodHost, guest?: RaceGuest) {
+/** `free`: no chapters, only races with the friends, on any course from the start. What the story has come to is left as it is. */
+export function createRace(host: MoodHost, guest?: RaceGuest, free = false) {
   const chapterOf = (n: number): Chapter => (n === 0 && guest ? guest.first : written(n));
   const along = (): FriendId[] => (guest && heat?.chapter === 0 ? [guest.rider] : []);
   const { p, drive, world, game, camera } = host;
@@ -83,6 +84,9 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
   /** The hour and weather a scene is set in, until the player wanders off. */
   let set: { hour: number; weather: Weather } | null = null;
 
+  /** There is no chapter waiting. */
+  const told = () => free || s.step >= STORY;
+
   const keep = () => host.keep(s);
   const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z);
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
@@ -98,7 +102,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     return r;
   }
   let loan: Ride | null = null;
-  /** For the long race, Chaw Su lends a car to whoever has none yet. */
+  /** Chaw Su lends a car to whoever has none yet. */
   function borrowed() {
     loan ??= new Ride('race-loan', 'car', '#e8e2d2', ['ချောစုဆီက ငှားတဲ့ကား', 'Chaw Su’s spare car'], false, CAR_AT.x, CAR_AT.z, 0, 'sedan');
     loan.handle(SPECS.car);
@@ -157,7 +161,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
 
   function hail(id: FriendId) {
     garage.speak(id, 6);
-    if (s.step >= STORY) { quarrel(); return; }
+    if (told()) { quarrel(); return; }
     const ch = chapterOf(s.step);
     if (s.opened) { host.say(tell([ch.again], ready(teller))); return; }
     // the scene is set first: its hour, its weather, and who is there
@@ -289,7 +293,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
       const c = course(id);
       stage(c.hour, c.weather);
       drive.traffic.closed = true;
-      const ride = c.id === 'long' && !hasCar() ? borrowed() : mine(c.kind === 'car' ? 'car' : 'moto');
+      const ride = c.kind === 'car' && !hasCar() ? borrowed() : mine(c.kind === 'car' ? 'car' : 'moto');
       garage.covered = !hasCar();
       const rivals = field(id, chapter);
       const gap = c.kind === 'car' ? 6.5 : 4;
@@ -634,7 +638,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
   function idle(dt: number) {
     const near = far(GARAGE);
     if (set && !host.reading() && near > 70) unstage();
-    hud.away = !guest && !moving && near > 70 && host.free() && !host.reading();
+    hud.away = !guest && !free && !moving && near > 70 && host.free() && !host.reading();
     if (near > 22 || host.reading()) { talkers = null; return; }
     if (!talkers) {
       gossip -= dt;
@@ -660,9 +664,9 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     name: () => called(m.id),
     state: () => FRIENDS[m.id].role.join(' · '),
     menu: () => [
-      s.step < STORY ? { my: s.opened ? 'ပြိုင်မယ်' : 'စကားပြော', en: s.opened ? 'Race!' : 'Talk', ok: !moving, go: () => hail(m.id) } : { my: 'ငြင်းမယ်၊ ပြိုင်မယ်!', en: 'Argue, then race for it', ok: !moving, go: () => hail(m.id) },
+      !told() ? { my: s.opened ? 'ပြိုင်မယ်' : 'စကားပြော', en: s.opened ? 'Race!' : 'Talk', ok: !moving, go: () => hail(m.id) } : { my: 'ငြင်းမယ်၊ ပြိုင်မယ်!', en: 'Argue, then race for it', ok: !moving, go: () => hail(m.id) },
       { my: 'မိုးညခရီးရှည် ပြိုင်မယ် 🌧', en: `The Long Wet Night: 7 km to Pathein Gyi${s.best.long ? ` · best ${lapTime(s.best.long)}` : ''}`, ok: !moving, go: () => hailLong(m.id) },
-      ...(m.id === 'sein' && s.step > 0 ? [{ my: 'စက်နဲ့ တာယာ မြှင့်', en: 'Better engine and tyres', ok: true, go: workshop }] : []),
+      ...(m.id === 'sein' && (free || s.step > 0) ? [{ my: 'စက်နဲ့ တာယာ မြှင့်', en: 'Better engine and tyres', ok: true, go: workshop }] : []),
     ],
   }));
 
@@ -671,11 +675,12 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
     things,
     next() {
       if (heat) return { my: heat.course.name[0], en: heat.course.name[1] };
-      if (s.step >= STORY) return { my: 'သူငယ်ချင်းတွေနဲ့ ငြင်းပြီး ပြိုင်ပါ', en: 'Argue with your friends, and race for it', at: TABLE };
+      if (told()) return { my: 'သူငယ်ချင်းတွေနဲ့ ငြင်းပြီး ပြိုင်ပါ', en: 'Argue with your friends, and race for it', at: TABLE };
       const ch = chapterOf(s.step);
       return { my: `ဂိုဒေါင်မှာ သူငယ်ချင်းတွေနဲ့ စကားပြောပါ — ${ch.title[0]}`, en: `Talk to your friends at the garage: ${ch.title[1]}`, at: TABLE };
     },
     journal() {
+      if (free) return [{ title: ['ကားပြိုင်၊ ဆိုင်ကယ်ပြိုင်', 'Races'], text: [`ပွဲ ${s.races} ပွဲ၊ နိုင် ${s.wins} ပွဲ။`, `${s.races} races, ${s.wins} won.`] }];
       if (s.step >= STORY) return [{ title: ['ကျုံးဘုရင်', 'King of the Moat'], text: [`ပွဲ ${s.races} ပွဲ၊ နိုင် ${s.wins} ပွဲ။ ${s.end === 'tea' ? 'သီဟလည်း အခု လက်ဖက်ရည်ဝိုင်းထဲမှာ။' : 'သီဟတော့ မပေါ်လာသေးဘူး။'}`, `${s.races} races, ${s.wins} won. ${s.end === 'tea' ? 'Thiha has a stool at the tea table now.' : 'Thiha has not been back.'}`], main: true }];
       const ch = chapterOf(s.step);
       return [{ title: [`အခန်း ${s.step + 1}/${STORY} — ${ch.title[0]}`, `Chapter ${s.step + 1} of ${STORY}: ${ch.title[1]}`], text: [`${courseOf(ch.course).name[0]}။ ${ch.goal[0]}။`, `${courseOf(ch.course).name[1]}. ${ch.goal[1]}.`], main: true }];
@@ -700,7 +705,7 @@ export function createRace(host: MoodHost, guest?: RaceGuest) {
         // no getting off, going to bed or reading the journal at this speed
         return ['KeyE', 'KeyK', 'KeyJ', 'KeyB', 'KeyN', 'Digit4', 'KeyG'].includes(code);
       }
-      if (code === 'KeyG' && far(GARAGE) > 70 && document.querySelector<HTMLElement>('#drop-pots')?.hidden !== false) { goHome(); return true; }
+      if (code === 'KeyG' && !free && far(GARAGE) > 70 && document.querySelector<HTMLElement>('#drop-pots')?.hidden !== false) { goHome(); return true; }
       return false;
     },
     click: () => skipGrid(),

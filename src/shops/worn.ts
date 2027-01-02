@@ -17,24 +17,6 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) =
   return o;
 };
 
-function sandal(color: string, side: number) {
-  const g = new THREE.Group();
-  const sole = new THREE.Shape();
-  sole.absellipse(0, 0.055, 0.046, 0.075, 0, Math.PI, false, 0);
-  sole.absellipse(0, -0.075, 0.036, 0.045, Math.PI, Math.PI * 2, false, 0);
-  const flat = new THREE.ExtrudeGeometry(sole, { depth: 0.014, bevelEnabled: false }).rotateX(-Math.PI / 2);
-  g.add(mesh(flat, mat('#1d1a18', 0.9), 0.008 * side, -0.062, -0.05));
-  const strap = mat(color, 0.95);
-  g.add(mesh(new THREE.SphereGeometry(0.036, 12, 8).scale(1.05, 0.5, 1.5), mat(PLAYER_LOOK.skin!, 0.6), 0.006 * side, -0.042, -0.07));
-  for (const s of [-1, 1]) {
-    const from = new THREE.Vector3(0.008 * side + s * 0.045, -0.045, -0.055), mid = new THREE.Vector3(0.008 * side + s * 0.03, -0.004, -0.085), to = new THREE.Vector3(0.004 * side, -0.02, -0.125);
-    g.add(mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 8, 0.008, 6), strap));
-  }
-  // the toes show from under the hem
-  g.position.set(0, 0.17, -0.025);
-  return g;
-}
-
 function glasses(color: string, dark: boolean) {
   const g = new THREE.Group();
   const frame = mat(color, 0.35);
@@ -68,17 +50,17 @@ export class Wardrobe {
 
   put(worn: Worn, hair?: string) {
     const colour = (s: Slot) => (worn[s] && good(worn[s]!)?.color) || undefined;
-    this.me.wear({ shirt: colour('shirt') ?? PLAYER_LOOK.shirt!, longyi: colour('longyi') ?? PLAYER_LOOK.longyi!, hat: !!worn.hat, hair });
+    this.me.wear({ shirt: colour('shirt') ?? PLAYER_LOOK.shirt!, longyi: colour('longyi') ?? PLAYER_LOOK.longyi!, hat: !!worn.hat, hair, feet: colour('feet') });
     for (const o of this.extra) o.removeFromParent();
     this.extra = [];
     const on = (parent: THREE.Object3D, o: THREE.Object3D) => { parent.add(o); this.extra.push(o); };
     const j = this.me.joints;
-    if (worn.feet) j.ankles.forEach((a, i) => on(a, sandal(colour('feet') ?? '#2c3038', i ? 1 : -1)));
-    if (worn.glasses) { const g = glasses(colour('glasses') ?? '#1c1c20', worn.glasses === 'sunglasses'); g.position.set(0, 0.032, -0.1); on(j.head, g); }
+    if (worn.glasses) { const g = glasses(colour('glasses') ?? '#1c1c20', worn.glasses === 'sunglasses'); g.scale.set(2.5, 2.6, 2.1); g.position.set(0, 0.285, -0.25); on(j.head, g); }
     if (worn.watch) {
       const g = new THREE.Group(), metal = mat(colour('watch') ?? '#d8dade', 0.3, 0.8);
       g.add(mesh(new THREE.TorusGeometry(0.031, 0.006, 6, 20).rotateX(Math.PI / 2), metal), mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.01, 16).rotateZ(Math.PI / 2), metal, -0.034, 0, 0));
       g.position.y = 0.012;
+      g.scale.setScalar(1.75);
       on(j.wrist, g);
     }
     if (worn.neck) {
@@ -86,7 +68,8 @@ export class Wardrobe {
       const c = new THREE.CatmullRomCurve3([[0, 0.07], [-0.068, 0.02], [-0.06, -0.07], [0, -0.125], [0.06, -0.07], [0.068, 0.02]].map(([x, z]) => new THREE.Vector3(x, z < 0 ? 0.03 + z * 0.75 : 0.03, z)), true);
       const g = new THREE.Group();
       g.add(mesh(new THREE.TubeGeometry(c, 40, 0.0045, 6, true), gold), mesh(new THREE.SphereGeometry(jade ? 0.017 : 0.01, 12, 10).scale(1, 1.3, 0.5), jade ? mat('#3f9a64', 0.2) : gold, 0, -0.078, -0.13));
-      g.position.set(0, 1.445, 0.01);
+      g.scale.setScalar(2);
+      g.position.set(0, 1.5, 0.012);
       on(j.chest, g);
     }
     if (worn.bag) on(j.chest, shoulderBag(colour('bag') ?? '#a23530'));

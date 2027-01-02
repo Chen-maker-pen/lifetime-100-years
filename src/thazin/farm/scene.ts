@@ -675,7 +675,7 @@ export class FarmScene {
     carriedPost.position.set(0.2, 0.62, 0.4);
     const sack = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.32, 4, 10).scale(1, 0.75, 1), sackMaterial);
     sack.rotation.x = Math.PI / 2;
-    sack.position.set(0.12, 0.66, 0.06);
+    sack.position.set(0.29, 0.64, 0.06);
     const riceSack = sack.clone();
     riceSack.material = new THREE.MeshStandardMaterial({ color: '#f1ede2', roughness: 0.9 });
     const heldSickle = makeSickle();

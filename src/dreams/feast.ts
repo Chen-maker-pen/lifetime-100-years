@@ -317,8 +317,8 @@ export function createFeast(host: MoodHost, grandpa: Grandpa, words: Captions, b
       for (const [k, o] of Object.entries(m.lights)) o.visible = k === chosen.light;
       for (const [k, o] of Object.entries(m.hats)) o.visible = k === chosen.hat;
       grandpa.body.joints.head.add(m.crown);
-      m.crown.position.set(0, 0.112, 0.008);
-      m.crown.scale.set(0.94, 0.72, 1);
+      m.crown.position.set(0, 0.46, 0.015);
+      m.crown.scale.set(1.68, 1.3, 1.8);
       for (const g of m.guests) { g.body.root.visible = true; if (KIDS.includes(g.id)) { g.body.haunted = 1; g.act = lurch; } }
       me(T.x - 1.15, T.z - 1.2, OUT);
       grandpa.away();
