@@ -13,6 +13,7 @@ export class DriveHud {
 
   constructor() {
     this.el.id = 'drive';
+    this.el.className = 'hud';
     this.el.hidden = true;
     this.el.setAttribute('aria-label', 'Driving');
     const speed = document.createElement('div');
@@ -24,18 +25,16 @@ export class DriveHud {
     for (const [k, my, en] of [['horn', 'ဟွန်း', 'Horn · H'], ['view', 'မြင်ကွင်း', 'View · V'], ['radio', 'ရေဒီယို', 'Radio · 4'], ['off', 'ဆင်း', 'Get off · E']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = my;
-      const s = document.createElement('small');
-      s.textContent = en;
-      b.append(s);
+      const [what, key] = en.split(' · ');
+      const cap = document.createElement('kbd');
+      cap.textContent = key;
+      b.append(cap, my);
+      b.title = `${my} · ${what}`;
       b.addEventListener('click', () => { this.onPress(k); b.blur(); });
       if (k === 'radio') this.radio = b;
       this.el.append(b);
     }
     document.body.append(this.el);
-    // the bar of keys along the bottom wraps to two rows on narrower windows: stay above it
-    const bar = document.querySelector('footer');
-    if (bar) new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
   }
 
   /** `aside` from behind the wheel, clear of the dials. */

@@ -1,0 +1,62 @@
+/* The look of everything drawn over the world: lacquerware from Bagan (deep red-black lacquer, ruby, gold), and the
+   yellow of padauk flowers for whatever matters now. Everywhere else takes its colours and letters from here. */
+@import '@fontsource/alegreya-sans/latin-400.css';
+@import '@fontsource/alegreya-sans/latin-500.css';
+@import '@fontsource/alegreya-sans/latin-700.css';
+@import '@fontsource/alegreya-sans/latin-800.css';
+@import '@fontsource/noto-sans-myanmar/myanmar-400.css';
+@import '@fontsource/noto-sans-myanmar/myanmar-600.css';
+@import '@fontsource/noto-serif-myanmar/myanmar-700.css';
+:root {
+  --lac: #1c0f12;
+  --lac2: #341a20;
+  --lac3: #54262f;
+  --ruby: #b3202e;
+  --ruby2: #cf2f3f;
+  --padauk: #ffc533;
+  --cream: #fff4dd;
+  --jade: #4cc38a;
+  --line: #ffe9c426;
+  --text: 'Alegreya Sans', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Myanmar Text', system-ui, sans-serif;
+  --display: 'Alegreya Sans', 'Noto Serif Myanmar', 'Myanmar Sangam MN', 'Myanmar Text', system-ui, sans-serif;
+  /* the names the older parts use */
+  --ink: var(--cream);
+  --gold: #f2b93b;
+  --panel: #1c0f12d9;
+  --edge: #ffe9c433;
+  /* how far up the things along the bottom begin */
+  --bar: 0px;
+  font-family: var(--text);
+  font-variant-numeric: lining-nums;
+  color: var(--cream);
+  background: var(--lac);
+}
+:focus-visible { outline: 2px solid var(--padauk); outline-offset: 2px; }
+
+/* ---- What things are made of: teak and brass, lacquer, handmade paper (pictures from tools/ui-art) ---- */
+.counter, #dialog, #ctxmenu, #shop, #menu .settings, #bag, #slip, #route { border: 0; border-image: none; isolation: isolate; }
+.counter::before, #dialog::before, #shop::before, #menu .settings::before, #bag::before, #ctxmenu::before {
+  content: ''; position: absolute; inset: calc(var(--frame, 24px) * -.45); z-index: -1; pointer-events: none;
+  border: var(--frame, 24px) solid transparent; border-image: url(/ui/frame.webp) 100 / var(--frame, 24px) stretch; filter: drop-shadow(0 14px 30px #000b); }
+/* red lacquer in a brass rim: the one thing to press */
+.pay, .atlas .go, .atlas .close, .counter .close, #menu .first { border: 14px solid transparent; border-image: url(/ui/button.webp) 60 fill / 16px 20px; background: none; border-radius: 0; color: #fff4dd; text-shadow: 0 1px 2px #0009; cursor: pointer; transition: filter .15s, translate .1s; }
+:is(.pay, .atlas .go, .atlas .close, .counter .close, #menu .first):hover:not(:disabled) { filter: brightness(1.28) saturate(1.05); background: none; }
+:is(.pay, .atlas .go, .atlas .close, .counter .close, #menu .first):active:not(:disabled) { translate: 0 2px; filter: brightness(.9); }
+.pay:disabled { filter: grayscale(.8) brightness(.7); cursor: default; }
+/* the notebook: paper held in the same frame */
+body .journal { padding: 14px 26px 22px; border: 34px solid transparent; border-image: url(/ui/frame.webp) 100 / 44px stretch; border-radius: 0; background: url(/ui/paper.webp) center / cover padding-box; box-shadow: none; color: #2c1408; scrollbar-color: #a8743c #0000; }
+body .journal :is(h2, h3) { color: #7a1420; }
+body .journal h2 { font-size: 1.5rem; }
+body .journal h3 { font: 700 1.05rem/1.6 var(--display); }
+body .journal .row { border: 0; border-bottom: 1px dashed #8a552499; border-radius: 0; background: none; padding: 8px 6px 10px; }
+body .journal button.row:hover { background: #fff3cfcc; }
+body .journal .row.on { background: #ffe29a99; box-shadow: inset 4px 0 #b3202e; }
+body .journal .row.main { background: #fff1c888; }
+body .journal .row b { font: 700 1.05rem/1.6 var(--display); }
+body .journal .row span { font-size: .98rem; }
+body .journal .row small, .journal .none { font-size: .9rem; opacity: 1; }
+body .journal .close { border: 0; border-radius: 8px; background: #7a1420; color: #fff4dd; }
+body .journal .close:hover { background: #b3202e; }
+body:has(.journal:not([hidden])) :is(#next, #cargo, #auto, #toolbar) { visibility: hidden; }
+/* handmade paper */
+.paper, .atlas .place-card, .counter .says, .counter .basket, #menu .now { color: #2c1408; text-shadow: none; background: url(/ui/paper.webp) center / cover; box-shadow: inset 0 0 26px #8a5524b0, inset 0 0 5px #6a3a14; filter: drop-shadow(0 6px 12px #0008); }

@@ -1,13 +1,13 @@
-.journal { position: fixed; z-index: 27; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; padding: 16px 20px 20px; border-radius: 12px; background: #1b1610f5; border: 1px solid #ffd27a66; box-shadow: 0 16px 50px #000c; }
+.journal { position: fixed; z-index: 27; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; padding: 16px 20px 20px; border-radius: 12px; background: #1c0f12f5; border: 1px solid #ffc53366; box-shadow: 0 16px 50px #000c; }
 .journal[hidden] { display: none; }
-.journal h2 { margin: 0; font: 600 1.2rem Georgia, 'Myanmar Sangam MN', 'Noto Sans Myanmar', serif; color: #ffe2a0; }
-.journal h3 { margin: 16px 0 6px; font-size: .84rem; font-weight: 600; color: #ffe2a0; }
+.journal h2 { margin: 0; font: 600 1.2rem var(--display); color: #ffdc94; }
+.journal h3 { margin: 16px 0 6px; font-size: .84rem; font-weight: 600; color: #ffdc94; }
 .journal .standing { margin: 6px 0 0; font-size: .84rem; line-height: 1.6; }
 .journal .rows { display: grid; gap: 6px; }
-.journal .row { display: grid; gap: 2px; padding: 8px 10px; text-align: left; border-radius: 8px; background: #2a2318; color: inherit; font: inherit; border: 1px solid transparent; width: 100%; }
+.journal .row { display: grid; gap: 2px; padding: 8px 10px; text-align: left; border-radius: 8px; background: #341a20; color: inherit; font: inherit; border: 1px solid transparent; width: 100%; }
 .journal button.row { cursor: pointer; }
 .journal button.row:hover { background: #37301f; }
-.journal .row.on { border-color: #ffd27a; }
+.journal .row.on { border-color: #ffc533; }
 .journal .row b { font-size: .9rem; }
 .journal .row span { font-size: .84rem; line-height: 1.65; }
 .journal .row small, .journal .none { font-size: .76rem; opacity: .75; }
@@ -15,23 +15,23 @@
 .bark { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; display: grid; gap: 1px; max-width: 240px; padding: 5px 10px 6px; border-radius: 10px; background: #fbf4e2ee; color: #2a2218; text-align: center; will-change: transform; }
 .bark b { font-size: .86rem; font-weight: 600; line-height: 1.55; }
 .bark small { font-size: .7rem; opacity: .75; }
-.journal .row.main { background: #3a2c14; }
+.journal .row.main { background: #54262f; }
 .ringgame { position: fixed; inset: 0; z-index: 28; display: grid; place-items: end; padding: 0 20px 84px 20px; cursor: pointer; }
 .ringgame[hidden] { display: none; }
-.ringgame .panel { display: grid; justify-items: center; gap: 4px; width: min(290px, calc(100vw - 40px)); padding: 10px 16px 12px; border-radius: 12px; background: #1b1610cc; border: 1px solid #ffd27a66; text-align: center; user-select: none; }
-.ringgame .title { color: #ffe2a0; font-size: .95rem; line-height: 1.6; }
+.ringgame .panel { display: grid; justify-items: center; gap: 4px; width: min(290px, calc(100vw - 40px)); padding: 10px 16px 12px; border-radius: 12px; background: #1c0f12cc; border: 1px solid #ffc53366; text-align: center; user-select: none; }
+.ringgame .title { color: #ffdc94; font-size: .95rem; line-height: 1.6; }
 .ringgame .how { font-size: .78rem; line-height: 1.6; opacity: .85; }
 .ringgame .count { font-size: .84rem; }
 .ringgame .dial { position: relative; width: 170px; height: 170px; display: grid; place-items: center; }
 .ringgame .dial i { position: absolute; width: 62px; height: 62px; border-radius: 50%; }
-.ringgame .aim { background: #ffd27a22; border: 3px solid #ffd27a; }
+.ringgame .aim { background: #ffc53322; border: 3px solid #ffc533; }
 .ringgame .ring { border: 3px solid #8fe3c8; will-change: transform; }
 .ringgame .note { position: absolute; bottom: 0; font-size: .84rem; font-weight: 600; }
 .ringgame .note[data-q=miss] { color: #ff9c86; }
-.ringgame .note[data-q=best] { color: #ffe2a0; }
-.runclock { position: fixed; z-index: 11; left: 50%; top: 58px; transform: translateX(-50%); display: grid; justify-items: center; padding: 6px 16px; border-radius: 10px; background: #1b1610d9; border: 1px solid #ffd27a55; text-align: center; font-size: .84rem; line-height: 1.6; pointer-events: none; }
+.ringgame .note[data-q=best] { color: #ffdc94; }
+.runclock { position: fixed; z-index: 11; left: 50%; top: 58px; transform: translateX(-50%); display: grid; justify-items: center; padding: 6px 16px; border-radius: 10px; background: #1c0f12d9; border: 1px solid #ffc53355; text-align: center; font-size: .84rem; line-height: 1.6; pointer-events: none; }
 .runclock[hidden] { display: none; }
-.runclock b { font-size: 1.05rem; color: #ffe2a0; }
+.runclock b { font-size: 1.05rem; color: #ffdc94; }
 
 /* a fare on its way from the passenger's hand to the purse */
 .fly { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; }

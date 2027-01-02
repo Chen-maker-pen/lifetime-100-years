@@ -24,7 +24,8 @@ import {
   along, BRIDGE, BUS_ROUTE, CART_TO_BUS, CART_TO_GHAT, dist, FOREST_HALT, groundHeight, pathLength, SPOT, TRISHAW_FROM_GHAT,
   F, inFarm, toFarm, VILLAGE, TRISHAW_FROM_STATION, VILLAGES, WALK_GHAT_TO_SCALE, type P2,
 } from './layout';
-import { drawMap, WHOLE_SIZE } from './mapdraw';
+import { Atlas, farText, type Place } from './atlas';
+import { drawMap } from './mapdraw';
 import { roadAt } from './roadnames';
 import { SUNSET } from '../mandalay/riverside';
 import { hhmm, kyat, myNum, type DialogChoice, type MenuItem, type TripUI } from './ui';
@@ -440,7 +441,6 @@ export function createChapter(env: ChapterEnv) {
   const said = new Set<string>();
   let lookYaw = 0;
   let lookPitch = 0;
-  let mapBig = false;
   /** Gone to bed by Sleep mode, from the press of the button until awake again. */
   let asleep = false;
   /** On the mat, once the screen has gone dark. */
@@ -1793,6 +1793,10 @@ export function createChapter(env: ChapterEnv) {
   // Next step: one line, the single thing to do now
 
   function nextStep(): { my: string; en: string; at?: P2 | null } {
+    if (mark && phase === 'roam' && !auto.on) return { my: `${mark.my} ကို သွားမယ်`, en: `On the way to ${mark.en}`, at: mark };
+    return storyStep();
+  }
+  function storyStep(): { my: string; en: string; at?: P2 | null } {
     if (auto.on) return { my: auto.line[0], en: auto.line[1] };
     const n = (k: SackAt['on']) => count(k);
     switch (phase) {
@@ -2126,16 +2130,48 @@ export function createChapter(env: ChapterEnv) {
   const mini = document.querySelector<HTMLCanvasElement>('#minimap')!;
   mini.width = 400;
   mini.height = 400;
+  const needle = document.querySelector<HTMLElement>('#mapring i')!;
+  /** A place picked on the big map, and the way there by road. */
+  let mark: Place | null = null;
+  let markWay: P2[] | null = null;
+  let markTimer = 0;
+  function followMark(dt: number) {
+    if (!mark) return;
+    const d = dist(p, mark);
+    if (d < (mark.r ?? 12)) { ui.toast(`${mark.my} ရောက်ပြီ · You have reached ${mark.en}`, true); mark = markWay = null; return; }
+    markTimer -= dt;
+    if (markTimer > 0) return;
+    markTimer = 1;
+    // close by it is straight there; farther off by road
+    const way = d > 70 ? findWay(drive.net, p, mark) : null;
+    markWay = [{ x: p.x, z: p.z }, ...(way?.line ?? []), { x: mark.x, z: mark.z }];
+  }
+  const atlas = new Atlas({
+    view() {
+      const way = living.route, own = run.route?.(), s = storyStep();
+      return {
+        player: { x: p.x, z: p.z, heading: p.heading }, goal: s.at ? { x: s.at.x, z: s.at.z, my: s.my, en: s.en } : null, mark,
+        route: own?.line ?? way?.line ?? markWay, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(),
+      };
+    },
+    guide(to) { mark = to; markWay = null; markTimer = 0; followMark(0); },
+    close: () => { atlas.close(); miniTimer = 0; },
+  });
   let miniTimer = 0;
   function drawMini(dt: number) {
+    followMark(dt);
     miniTimer -= dt;
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const road = roadAt(p.x, p.z, p.heading);
-    ui.road(road && !mapBig ? [road.my, road.en] : null);
+    ui.road(road ? [road.my, road.en] : null);
     const step = nextStep();
     const way = living.route;
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: mapBig ? undefined : way ? 2.4 : 3.2, whole: mapBig, route: run.route?.() ?? (way && { line: way.line, name: way.to.name, sure: way.aboard }) });
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: way ? 2.4 : 3.2, route: run.route?.() ?? (way ? { line: way.line, name: way.to.name, sure: way.aboard } : markWay && mark ? { line: markWay, name: [mark.my, mark.en], sure: true } : null) });
+    // the gold pointer on the rim, towards what there is to do
+    const d = step.at ? dist(p, step.at) : 0;
+    needle.hidden = d < 6;
+    if (step.at) needle.style.rotate = `${Math.atan2(step.at.x - p.x, p.z - step.at.z)}rad`;
   }
 
   // -----------------------------------------------------------------------
@@ -2276,6 +2312,7 @@ export function createChapter(env: ChapterEnv) {
 
   /** The line at the foot of the screen: what is carried, and what E does here. */
   function prompt(): string | null {
+    promptOn = null;
     const c = carried();
     if (c) return `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}`;
     if (auto.on) return null;
@@ -2288,7 +2325,19 @@ export function createChapter(env: ChapterEnv) {
       if (own) return farm.driving && cartText(G.village) ? `${own} · ${cartText(G.village)}` : own;
       if (atGate() && !farm.modal && !farm.busy) return gate.open ? 'E · တံခါးပိတ်ရန် / Close gate' : 'E · ဝါးတံခါးဖွင့်ရန် / Open gate';
     }
+    promptOn = near;
     return hintFor(near);
+  }
+  /** What the line is about, when it can hang over it. */
+  let promptOn: Thing | null = null;
+  function hangPrompt() {
+    const c = promptOn?.pos();
+    if (!c) { ui.cargoAt(null); return; }
+    const q = tmp.set(c.x, c.y + 0.5, c.z).project(camera);
+    const x = (q.x + 1) / 2 * window.innerWidth, y = (1 - q.y) / 2 * window.innerHeight;
+    // never over the tracker and the bag at the right
+    const side = x > window.innerWidth - 520;
+    ui.cargoAt(q.z < 1 && x > 170 && x < window.innerWidth - 170 && !(side && ui.bagOpen) ? { x, y: Math.max(side ? 270 : 190, Math.min(window.innerHeight - 150, y)) } : null);
   }
 
   return {
@@ -2386,7 +2435,7 @@ export function createChapter(env: ChapterEnv) {
       if (uiTimer <= 0) {
         uiTimer = 0.15;
         const s = nextStep();
-        ui.next(s.my, s.en);
+        ui.next(s.my, s.en, s.at && dist(p, s.at) > 6 ? farText(dist(p, s.at)) : null);
         ui.top(G.money, G.minutes, G.player.timeWallet);
         ui.bag(G.player.bag, [...run.bag?.() ?? [], ...living.shops.rows()]);
         const pl = placeName();
@@ -2400,6 +2449,7 @@ export function createChapter(env: ChapterEnv) {
           ui.hover({ x: hoverAt.cx, y: hoverAt.cy, name: t.name, state: t.state });
         } else ui.hover(null);
       }
+      hangPrompt();
       drawMini(dt);
       saveTimer += dt;
       if (saveTimer > 10) { saveTimer = 0; persist(); }
@@ -2466,11 +2516,8 @@ export function createChapter(env: ChapterEnv) {
         const map: Record<string, string> = { Digit1: 'sit', Digit2: 'stand', Digit3: 'off', Digit4: 'music' };
         if (map[code]) { busPress(map[code]); return true; }
       }
-      if (code === 'KeyM') {
-        mapBig = !mapBig;
-        mini.classList.toggle('big', mapBig);
-        mini.width = mapBig ? WHOLE_SIZE.w : 400;
-        mini.height = mapBig ? WHOLE_SIZE.h : 400;
+      if (code === 'KeyM' || (atlas.isOpen && code === 'Escape')) {
+        if (atlas.isOpen) atlas.close(); else atlas.open();
         miniTimer = 0;
         return true;
       }
@@ -2533,7 +2580,7 @@ export function createChapter(env: ChapterEnv) {
     get seen() {
       const talking = beats.length > 0 || farm.talking;
       return {
-        goal: nextStep(), mapOpen: mapBig, journalOpen: living.journalOpen(),
+        goal: nextStep(), mapOpen: atlas.isOpen, journalOpen: living.journalOpen(),
         engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
         away: !talking && (asleep || !!run.alarm || !!run.scene || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
       };

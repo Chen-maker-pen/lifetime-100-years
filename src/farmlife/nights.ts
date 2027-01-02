@@ -184,18 +184,18 @@ export function createNights(host: MoodHost, s: FarmState, street: NightStreet, 
 
   let said: T2 = ['ဘာသောက်မလဲ။ အမြည်းလည်း ပူပူလေး ရှိတယ်။', 'What are you having? The skewers are just off the coals.'];
   function bar() {
-    const buy = (my: string, en: string, price: number, note: T2, then: () => void) => ({
-      my, en, price: `${price.toLocaleString('en-US')} Ks`, note, buttons: [{ label: ['ဝယ်', 'Buy'] as T2, off: G.money < price, go: () => { if (host.pay(price, [my, en])) { then(); bar(); } } }],
+    const buy = (pic: string, my: string, en: string, price: number, note: T2, then: () => void) => ({
+      pic, my, en, price: `${price.toLocaleString('en-US')} Ks`, note, buttons: [{ label: ['ဝယ်', 'Buy'] as T2, off: G.money < price, go: () => { if (host.pay(price, [my, en])) { then(); bar(); } } }],
     });
     o.counter.show({
       shop: ['ကျုံးဘေး ဘီယာဆိုင်', 'Moatside Beer Station'], keeper: ['ကိုဖြိုး', 'Ko Phyo'], says: said, money: `${G.money.toLocaleString('en-US')} Ks`,
       cards: [
         s.drunk >= ENOUGH
-          ? { my: 'စည်ဘီယာ', en: 'Draught beer', price: '—', note: ['တော်လောက်ပြီ', 'You have had enough'], buttons: [] }
-          : buy('စည်ဘီယာ', 'Draught beer', PRICE.beer, ['အေးစိမ့်နေ', 'Ice cold'], () => { drink(true); happy(); said = s.drunk >= ENOUGH ? ['တော်ပြီနော်။ ကားတော့ မမောင်းနဲ့၊ ကျွန်တော် ကားခေါ်ပေးမယ်။', 'That’s your last. No driving now. I’ll call you a car.'] : ['ချီးယားစ်!', 'Cheers!']; }),
-        buy('သံပရာဆိုဒါ', 'Lime soda', PRICE.lime, ['အရက်မပါ', 'No alcohol'], () => { drink(false); s.drunk = Math.max(0, s.drunk - 0.5); said = ['လန်းသွားမယ်။', 'That will clear your head.']; }),
-        buy('အကင်', 'Grilled skewers', PRICE.skewers, ['ဗိုက်ဖြည့်ပေး', 'Lines the stomach'], () => { drinking = 2.6; s.drunk = Math.max(0, s.drunk - 1); happy(); o.keep(); said = ['ငရုတ်ဆီလေးနဲ့ တို့စား။', 'Dip it in the chilli oil.']; }),
-        buy('အားလုံးကို တိုက်မယ်', 'A round for everyone', PRICE.round, ['စေတနာ +၃', 'Goodwill +3'], () => { host.goodwill(3); happy(); host.sound.chime(); said = ['ဒီည သူရဲကောင်းက ခင်ဗျားပဲ!', 'Tonight you are everybody’s hero!']; }),
+          ? { pic: 'beer', my: 'စည်ဘီယာ', en: 'Draught beer', price: '—', note: ['တော်လောက်ပြီ', 'You have had enough'], buttons: [] }
+          : buy('beer', 'စည်ဘီယာ', 'Draught beer', PRICE.beer, ['အေးစိမ့်နေ', 'Ice cold'], () => { drink(true); happy(); said = s.drunk >= ENOUGH ? ['တော်ပြီနော်။ ကားတော့ မမောင်းနဲ့၊ ကျွန်တော် ကားခေါ်ပေးမယ်။', 'That’s your last. No driving now. I’ll call you a car.'] : ['ချီးယားစ်!', 'Cheers!']; }),
+        buy('lime', 'သံပရာဆိုဒါ', 'Lime soda', PRICE.lime, ['အရက်မပါ', 'No alcohol'], () => { drink(false); s.drunk = Math.max(0, s.drunk - 0.5); said = ['လန်းသွားမယ်။', 'That will clear your head.']; }),
+        buy('skewers', 'အကင်', 'Grilled skewers', PRICE.skewers, ['ဗိုက်ဖြည့်ပေး', 'Lines the stomach'], () => { drinking = 2.6; s.drunk = Math.max(0, s.drunk - 1); happy(); o.keep(); said = ['ငရုတ်ဆီလေးနဲ့ တို့စား။', 'Dip it in the chilli oil.']; }),
+        buy('round', 'အားလုံးကို တိုက်မယ်', 'A round for everyone', PRICE.round, ['စေတနာ +၃', 'Goodwill +3'], () => { host.goodwill(3); happy(); host.sound.chime(); said = ['ဒီည သူရဲကောင်းက ခင်ဗျားပဲ!', 'Tonight you are everybody’s hero!']; }),
       ],
       asks: [
         { label: ['ဘာသတင်းထူးလဲ', 'What’s the talk?'], go: () => { said = o.gossip(); bar(); } },

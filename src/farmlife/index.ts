@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MoodHost, MoodRun, MoodThing } from '../mood/types';
 import type { T2 } from '../living/missions';
 import { Counter } from '../shops/panel';
+import { cropPic } from '../shops/pics';
 import { F, SPOT, toFarm, VILLAGE, type P2 } from '../trip/layout';
 import { currentStep } from '../thazin/farm/logic';
 import { MARKET, TARGETS } from '../thazin/farm/layout';
@@ -116,7 +117,7 @@ export function createFarmLife(host: MoodHost): MoodRun {
         const can = Math.min(rows.length, Math.floor(G.money / each));
         const worth = id === 'rice' ? 6 * 2800 - 500 : c.yield * priceOf(id, day(), 'village');
         return {
-          my: `${c.icon} ${c.name[0]}`, en: `${c.name[1]} · ripe in ${clock(c.grow)}`, price: `${ks(c.seed)} a row`,
+          pic: cropPic(id), my: c.name[0], en: `${c.name[1]} · ripe in ${clock(c.grow)}`, price: `${ks(c.seed)} a row`,
           note: id === 'rice' ? [`${myNum(1)} တင်း၊ ကြိတ်ပြီးရောင်း`, `1 basket, about ${ks(worth)} once milled`] as T2 : [`တစ်တန်း ${myNum(c.yield)} ${c.unit[0]}`, `${c.yield} ${c.unit[1]}, about ${ks(worth)} today`] as T2,
           buttons: [
             ...(rows.length > 1 ? [{ label: ['၁ တန်း', '1 row'] as T2, off: can < 1, go: plant(id, 1) }] : []),
@@ -307,8 +308,8 @@ export function createFarmLife(host: MoodHost): MoodRun {
       return false;
     },
     bag: () => [
-      ...CROP_IDS.filter((id) => s.store[id]).map((id) => ({ id: `crop-${id}`, n: `${myNum(s.store[id]!)} ${CROPS[id].unit[0]}`, my: `${CROPS[id].icon} ${CROPS[id].name[0]}`, en: `${CROPS[id].name[1]} · ${s.store[id]} ${CROPS[id].unit[1]}` })),
-      ...(s.basket ? [{ id: 'eggs', n: `${myNum(s.basket)} လုံး`, my: '🥚 ကြက်ဥ', en: 'Eggs' }] : []),
+      ...CROP_IDS.filter((id) => s.store[id]).map((id) => ({ id: `crop-${id}`, pic: cropPic(id), n: `${myNum(s.store[id]!)} ${CROPS[id].unit[0]}`, my: CROPS[id].name[0], en: `${CROPS[id].name[1]} · ${s.store[id]} ${CROPS[id].unit[1]}` })),
+      ...(s.basket ? [{ id: 'eggs', pic: 'eggs', n: `${myNum(s.basket)} လုံး`, my: 'ကြက်ဥ', en: 'Eggs' }] : []),
     ],
     journal() {
       const mine = PLOTS.filter((p) => s.land[p.id]);

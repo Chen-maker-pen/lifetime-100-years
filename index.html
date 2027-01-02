@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LIFETIME / 100 YEARS</title>
   <meta name="description" content="မြန်မာ့ရွာဘဝကို 3D နဲ့ နေကြည့်ပါ။ လယ်စိုက်၊ မန္တလေးသွား၊ ဇာတ်လမ်း ၅ မျိုး ကစား။ A free 3D game of Myanmar village life, in your browser.">
-  <meta name="theme-color" content="#16241c">
+  <meta name="theme-color" content="#1c0f12">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/icon-180.png" sizes="180x180" type="image/png">
   <link rel="apple-touch-icon" href="/icon-180.png">
@@ -22,17 +22,17 @@
   <meta name="twitter:card" content="summary_large_image">
   <style>
     /* The loading screen and the page for phones, here so that they show before anything else arrives. */
-    body { margin: 0; background: #16241c; }
-    #boot { position: fixed; inset: 0; z-index: 100; overflow: auto; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: linear-gradient(#0f1a14d9, #0f1a14f2), url(/moods/farm.jpg) center / cover #16241c; color: #f6ecd2; font-family: system-ui, -apple-system, 'Myanmar Sangam MN', 'Noto Sans Myanmar', 'Myanmar Text', sans-serif; text-align: center; line-height: 1.8; transition: opacity .6s; }
+    body { margin: 0; background: #1c0f12; }
+    #boot { position: fixed; inset: 0; z-index: 100; overflow: auto; display: grid; place-items: end center; padding: 24px 24px 11vh; box-sizing: border-box; background: linear-gradient(#1c0f1240, #1c0f1299 55%, #1c0f12f2), url(/moods/farm.jpg) center / cover #1c0f12; color: #fff4dd; font-family: system-ui, -apple-system, 'Myanmar Sangam MN', 'Noto Sans Myanmar', 'Myanmar Text', sans-serif; text-align: center; line-height: 1.8; transition: opacity .6s; }
     #boot.away { opacity: 0; pointer-events: none; }
-    #boot h1 { margin: 0; font-size: 1.5rem; letter-spacing: .14em; line-height: 1.4; }
-    #boot h1 span { color: #f0cf86; }
+    #boot h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); font-weight: 800; line-height: 1.1; }
+    #boot h1 span { color: #ffc533; }
     #boot .town { margin: 0 0 22px; opacity: .85; }
     #boot p { margin: 0; }
     #boot .en { font-size: .88rem; opacity: .8; }
     #boot .bar { width: min(340px, 74vw); height: 6px; margin: 0 auto 14px; border-radius: 3px; overflow: hidden; background: #ffffff26; }
-    #boot .bar i { display: block; height: 100%; background: #d9b96a; transform: scaleX(.03); transform-origin: 0 0; transition: transform 1.6s ease-out; }
-    #boot button { margin: 8px 4px 0; padding: 10px 18px; border: 1px solid #ffe2a0; border-radius: 9px; background: #d9b96a; color: #1b1610; font-family: inherit; font-size: 1rem; font-weight: 600; line-height: 1.5; cursor: pointer; }
+    #boot .bar i { display: block; height: 100%; background: #ffc533; transform: scaleX(.03); transform-origin: 0 0; transition: transform 1.6s ease-out; }
+    #boot button { margin: 8px 4px 0; padding: 10px 18px; border: 0; border-radius: 9px; background: #b3202e; color: #fff4dd; font-family: inherit; font-size: 1rem; font-weight: 600; line-height: 1.5; cursor: pointer; }
     #boot .anyway { background: none; border-color: #ffffff40; color: inherit; font-weight: 400; font-size: .88rem; }
     #boot .phone, #boot .retry, .handheld #boot .load { display: none; }
     #boot.failed .retry { display: inline-block; }
@@ -45,8 +45,8 @@
 <body class="trip">
   <div id="boot">
     <div>
-      <h1>LIFETIME <span>/ 100 YEARS</span></h1>
-      <p class="town">သဇင်ရွာ · Thazin Village</p>
+      <h1>LIFETIME <span>100 YEARS</span></h1>
+      <p class="town">မန္တလေးနဲ့ သဇင်ရွာ · Mandalay and Thazin Village</p>
       <div class="load" role="status">
         <div class="bar"><i></i></div>
         <p class="my">ဂိမ်းကို ဖွင့်နေတယ်… ပထမဆုံးအကြိမ်ဆို ခဏကြာတယ်</p>
@@ -65,26 +65,25 @@
   </div>
   <main id="world" aria-label="Thazin Village, five more villages, the river and Mandalay"></main>
   <div class="vignette" aria-hidden="true"></div>
-  <div class="hud-top">
-    <div class="pill kyat" title="Kyat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3" fill="#16241c"/></svg><span id="kyat">0 Ks</span></div>
-    <div class="pill clock" id="clock" title="Game time">Day 1 · 06:30</div>
-    <div class="pill wallet" title="Time Wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3l-4 6 4 6v3H7v-3l4-6-4-6z"/></svg><span class="label">Time Wallet</span><span id="wallet">80 နှစ်</span></div>
+  <header class="hud corner">
+    <button id="menu-btn" type="button" aria-label="မီနူး · Menu" title="မီနူး · Menu (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+    <div class="place"><div class="sub">သဇင်ရွာ</div><div class="name">Thazin Village</div></div>
+  </header>
+  <div class="hud hud-top">
+    <div class="pill kyat" title="Kyat"><span id="kyat">0 Ks</span></div>
+    <div class="when">
+      <span id="clock" title="Game time">Day 1 · 06:30</span>
+      <span class="wallet" title="Time Wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12M6 21h12M8 3v3l4 6-4 6v3M16 3v3l-4 6 4 6v3"/></svg><span id="wallet">80 နှစ်</span></span>
+    </div>
   </div>
-  <button id="mood" type="button">Game Mood <small></small> <kbd>N</kbd></button>
-  <button id="sleep" type="button">Sleep Mode <small>အိမ်ပြန်အိပ်မယ်</small> <kbd>K</kbd></button>
-  <div class="place">
-    <div class="brand">LIFETIME <span>/ 100 YEARS</span></div>
-    <div class="name">Thazin Village</div>
-    <div class="sub">သဇင်ရွာ</div>
-  </div>
-  <aside class="side">
-    <section class="activities" id="next" aria-live="polite"><h2>Activities · လုပ်ရန်</h2><p class="my"></p><p class="en"></p></section>
-    <section id="bag">
-      <h2><button id="bag-toggle" type="button">Bag · အိတ် <kbd>B</kbd></button></h2>
+  <aside class="hud side">
+    <section class="activities" id="next" aria-live="polite"><p class="my"></p><p class="en"></p><p class="far"></p></section>
+    <section id="bag" class="collapsed">
+      <h2>အိတ် · Bag <button id="bag-toggle" type="button"><kbd>B</kbd></button></h2>
       <ul id="bag-list"></ul>
     </section>
   </aside>
-  <div id="cargo" class="pill" role="status" hidden></div>
+  <div id="cargo" role="status" hidden></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="hover" hidden></div>
   <div id="ctxmenu" hidden role="menu"><p class="title"></p><ol></ol><p class="hint">နံပါတ် သို့မဟုတ် click နဲ့ ရွေး · Esc ပိတ် · WASD နဲ့ ရပ်</p></div>
@@ -104,17 +103,17 @@
     <ol></ol>
     <p class="hint"><kbd>1</kbd>–<kbd>5</kbd> ဝယ်ရန် · <kbd>Esc</kbd> ပိတ်ရန်</p>
   </div>
-  <div id="toolbar" hidden aria-label="Tools">
+  <div class="hud" id="toolbar" hidden aria-label="Tools">
     <button type="button" data-tool="hand"><kbd>1</kbd><span>လက်</span><small>Hand</small></button>
     <button type="button" data-tool="seedlings"><kbd>2</kbd><span>ပျိုး</span><small>Seedlings</small></button>
     <button type="button" data-tool="sickle"><kbd>3</kbd><span>တံစဉ်</span><small>Sickle</small></button>
     <button type="button" data-tool="hammer"><kbd>4</kbd><span>တူ</span><small>Hammer</small></button>
   </div>
-  <button id="drop-pots" type="button" hidden>ရေအိုးချ <small>Put pots down</small> <kbd>G</kbd></button>
-  <div id="land" hidden></div>
+  <button class="hud" id="drop-pots" type="button" hidden>ရေအိုးချ <small>Put pots down</small> <kbd>G</kbd></button>
+  <div class="hud" id="land" hidden></div>
   <div id="build" hidden>Build Mode · <span>ပြင်မယ့်နေရာကို ရွေးပြီး E နှိပ်ပါ</span> <kbd>Q</kbd> ထွက်ရန်</div>
   <div id="float-ks" aria-live="polite"></div>
-  <div id="auto" hidden>
+  <div id="auto" class="hud" hidden>
     <div class="picks" role="group" aria-label="What to sow"></div>
     <button type="button" class="main"><span class="my"></span><small></small><kbd>O</kbd></button>
     <div class="push">click သို့မဟုတ် Space နှိပ်လေ မြန်လေ · Click to work faster<b><i></i></b></div>
@@ -135,8 +134,9 @@
   <div id="slip" hidden><div class="body"></div><div class="actions"></div></div>
   <div id="fp-dot" aria-hidden="true" hidden></div>
   <div id="aim-reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
-  <canvas id="minimap" aria-label="Map"></canvas>
-  <div id="road" hidden><b></b><small></small></div>
+  <canvas class="hud" id="minimap" aria-label="Map"></canvas>
+  <div class="hud" id="mapring" aria-hidden="true"><i></i></div>
+  <div class="hud" id="road" hidden><b></b><small></small></div>
   <div id="sleeping" hidden role="status">
     <p class="my">အိမ်ပြန်ရောက်ပြီ။ အိပ်နေပြီ…</p>
     <p class="en">Home, and fast asleep</p>
@@ -146,22 +146,49 @@
   <div id="fade" aria-hidden="true"></div>
   <div id="stats" hidden></div>
   <div id="dev" hidden>Dev <button type="button" data-dev="chapter2">Own field start</button> <button type="button" data-dev="bus">Bus start</button> <button type="button" data-dev="ferry">Ferry start</button> <button type="button" data-dev="broker">At the brokerage</button> <button type="button" data-dev="sixhours">+6 h <kbd>T</kbd></button> <button type="button" data-dev="day">+1 day <kbd>⇧T</kbd></button> <button type="button" data-dev="fast">×8 time</button> <button type="button" data-dev="hour">Light +1 h</button> <button type="button" data-dev="weather">Weather: forecast</button></div>
-  <footer>
-    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk · Drag to look · Click a thing to act · <kbd>E</kbd> Use, talk</span>
-    <span><kbd>J</kbd> Journal · <kbd>M</kbd> Map · <kbd>B</kbd> Bag · <kbd>G</kbd> Put down</span>
-    <label>View <kbd>V</kbd> <select id="view"><option value="third">Third Person</option><option value="first">First Person</option></select></label>
-    <label>Light <kbd>L</kbd> <select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></label>
-    <label>ရာသီ · Season <select id="season"><option value="">အလှည့်ကျ · In turn</option><option value="hot">နွေ · Hot</option><option value="rainy">မိုး · Rainy</option><option value="snow">ဆောင်း · Snow</option></select></label>
-    <label>ရုပ်ထွက် · Graphics <select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-    <button id="guide" type="button">လမ်းညွှန် · Guide <kbd>/</kbd></button>
-    <button id="mute" type="button">Sound on</button>
-    <button id="voices" type="button">စကားသံ · Voices on</button>
-    <button id="save" type="button">Save</button>
-    <button id="load" type="button">Load</button>
-    <button id="new" type="button">New game</button>
-    <a href="/credits.html" target="_blank" rel="noopener">Credits</a>
-    <span id="saved"></span>
-  </footer>
+  <!-- everything else lives here: Esc, or the button at the top left -->
+  <section id="menu" hidden role="dialog" aria-label="မီနူး · Menu">
+    <div class="main">
+      <header><p class="brand">LIFETIME <span>100 YEARS</span></p>
+        <button type="button" data-go="resume" class="first"><span>ဆက်ကစား</span><small>Continue</small><kbd>Esc</kbd></button>
+      </header>
+      <nav>
+        <button type="button" data-go="KeyJ"><img src="/ui/items/mJournal.webp" alt="" loading="lazy"><span>မှတ်စုစာအုပ်</span><small>Journal</small><kbd>J</kbd></button>
+        <button type="button" data-go="KeyM"><img src="/ui/items/mMap.webp" alt="" loading="lazy"><span>မြေပုံ</span><small>Map</small><kbd>M</kbd></button>
+        <button type="button" data-go="KeyB"><img src="/ui/items/mBag.webp" alt="" loading="lazy"><span>အိတ်</span><small>Bag</small><kbd>B</kbd></button>
+        <button type="button" id="mood"><img src="/ui/items/mMood.webp" alt="" loading="lazy"><span>ဘဝပြောင်းမယ်</span><small>Game Mood</small><kbd>N</kbd></button>
+        <button type="button" id="sleep"><img src="/ui/items/mSleep.webp" alt="" loading="lazy"><span>အိမ်ပြန်အိပ်မယ်</span><small>Sleep</small><kbd>K</kbd></button>
+        <button type="button" id="guide"><img src="/ui/items/mGuide.webp" alt="" loading="lazy"><span>လမ်းညွှန်</span><small>Guide</small><kbd>/</kbd></button>
+        <button type="button" data-go="settings" aria-expanded="false"><img src="/ui/items/mSettings.webp" alt="" loading="lazy"><span>ဆက်တင်</span><small>Settings</small></button>
+      </nav>
+      <p id="saved" role="status"></p>
+    </div>
+    <div class="now">
+      <h2>အခု · Now</h2>
+      <p class="my"></p>
+      <p class="en"></p>
+      <dl>
+        <div><dt>ကျန်တဲ့ အသက် · Time Wallet</dt><dd class="years"></dd></div>
+        <div><dt>ငွေ · Kyat</dt><dd class="kyat"></dd></div>
+        <div><dt>အချိန် · Time</dt><dd class="clock"></dd></div>
+      </dl>
+    </div>
+    <div class="settings" hidden>
+      <h2>ဆက်တင် · Settings <button type="button" class="back">‹ ပြန် · Back</button></h2>
+      <div class="set"><label for="view">မြင်ကွင်း <small>View · V</small></label><select id="view"><option value="third">နောက်ကနေ · Third person</option><option value="first">မျက်လုံးနဲ့ · First person</option></select></div>
+      <div class="set"><label for="light">အလင်း <small>Light · L</small></label><select id="light"><option value="day">နေ့ · Day</option><option value="sunset">နေဝင် · Sunset</option><option value="night">ည · Night</option></select></div>
+      <div class="set"><label for="season">ရာသီ <small>Season</small></label><select id="season"><option value="">အလှည့်ကျ · In turn</option><option value="hot">နွေ · Hot</option><option value="rainy">မိုး · Rainy</option><option value="snow">ဆောင်း · Snow</option></select></div>
+      <div class="set"><label for="quality">ရုပ်ထွက် <small>Graphics</small></label><select id="quality"><option value="high">မြင့် · High</option><option value="medium">လယ် · Medium</option><option value="low">နိမ့် · Low</option></select></div>
+      <div class="set"><span>အသံ <small>Sound</small></span><button id="mute" type="button" role="switch" aria-checked="true" aria-label="အသံ · Sound"></button></div>
+      <div class="set"><span>စကားသံ <small>Voices</small></span><button id="voices" type="button" role="switch" aria-checked="true" aria-label="စကားသံ · Voices"></button></div>
+      <div class="files">
+        <button id="save" type="button">သိမ်းမယ် <small>Save</small></button>
+        <button id="load" type="button">နောက်ဆုံးသိမ်းတာ ပြန်ဖွင့် <small>Load</small></button>
+        <button id="new" type="button">အစကနေ ပြန်စ <small>New game</small></button>
+      </div>
+      <a href="/credits.html" target="_blank" rel="noopener">Credits</a>
+    </div>
+  </section>
   <script type="module" src="/src/start.ts"></script>
 </body>
 </html>

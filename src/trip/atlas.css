@@ -1,0 +1,38 @@
+/* The big map fills the screen: a table, and the sheet lying on it. */
+.atlas { position: fixed; inset: 0; z-index: 26; overflow: hidden; background: #1a0c08; animation: shade .25s ease-out; }
+.atlas[hidden] { display: none; }
+.atlas .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: center / 100% 100% no-repeat; }
+.atlas canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 45% 40%, transparent 55%, #1a0c0899 100%); }
+.atlas canvas:active { cursor: grabbing; }
+body.atlas-open :is(.hud, #cargo, #toasts ~ #hover, .guide-pin, #auto) { visibility: hidden; }
+.atlas .pin { position: absolute; left: 0; top: 0; display: grid; justify-items: center; width: max-content; margin: 0; padding: 0; border: 0; background: none; color: #2c1408; }
+.atlas .pin > * { translate: -50% -130%; padding: 0 9px; background: #f3dfae; box-shadow: 0 2px 5px #0006; }
+.atlas .pin span { grid-area: 1 / 1; font: 700 .88rem/1.75 var(--display); padding-bottom: 1px; border-radius: 4px; transition: background .15s, color .15s; }
+.atlas .pin small { grid-area: 2 / 1; margin-top: -4px; font: 600 .74rem/1.4 var(--text); border-radius: 0 0 4px 4px; display: none; }
+.atlas .pin::before { content: ''; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff2c0, #c8902c 55%, #6a3d10); box-shadow: 0 1px 3px #000a; }
+.atlas .pin:hover, .atlas .pin.on { z-index: 3; }
+.atlas .pin:hover span, .atlas .pin.on span { background: #9c1f2a; color: #fff4dd; }
+.atlas .pin:hover small, .atlas .pin.on small { display: block; }
+.atlas .pin.near { display: none; }
+.atlas.closer .pin.near { display: grid; }
+.atlas .pin.goal { z-index: 2; pointer-events: auto; }
+.atlas .pin.goal span { max-width: 17em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #ffc533; }
+.atlas .pin.goal:hover span { background: #ffd970; color: #2c1408; }
+.atlas .pin.goal::before { width: 16px; height: 16px; left: -8px; top: -8px; border-radius: 2px; rotate: 45deg; background: linear-gradient(135deg, #fff0b0, #ffb51f 60%, #b06a08); box-shadow: 0 0 14px #ffc533; animation: beat 1.4s ease-in-out infinite; }
+.atlas .pin.goal[hidden] { display: none; }
+@keyframes beat { 50% { scale: 1.3; } }
+.atlas .hint { position: absolute; left: 50%; top: 20px; translate: -50% 0; margin: 0; text-align: center; text-shadow: 0 1px 3px #000, 0 0 14px #000; pointer-events: none; }
+.atlas .hint span { display: block; font: 600 1rem/1.6 var(--display); }
+.atlas .hint small { font-size: .88rem; opacity: .85; }
+.atlas :is(.close, .go, .place-card button) { display: grid; justify-items: center; line-height: 1.4; }
+.atlas .close { position: absolute; right: 24px; top: 20px; }
+.atlas .place-card { position: absolute; left: 26px; bottom: 26px; width: 320px; padding: 16px 30px 18px; box-sizing: border-box; }
+.atlas .place-card[hidden] { display: none; }
+.atlas .place-card h3 { margin: 0; }
+.atlas .place-card h3 span { display: block; font: 700 1.3rem/1.65 var(--display); color: #7a1420; }
+.atlas .place-card h3 small { display: block; font: 600 .98rem/1.2 var(--text); }
+.atlas .place-card p { margin: 8px 0 0; line-height: 1.6; }
+.atlas .place-card p small { display: block; font-size: .88rem; line-height: 1.3; }
+.atlas .place-card .far span { font-weight: 700; }
+.atlas .place-card button { margin-top: 12px; }
+.atlas .place-card button:not(.go) { padding: 4px 18px; border: 1px solid #8a5524; border-radius: 8px; background: #fff6dc; color: inherit; cursor: pointer; }
