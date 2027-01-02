@@ -97,7 +97,7 @@ const SAID = {
   'curse/story.ts': { MUTTER: BOTH, GREET: BOTH, KNOWS: BOTH, THANKS: BOTH, JOINED: BOTH, greeting: BOTH },
   'living/index.ts': { greeting: BOTH, line: BOTH },
   'curse/crew.ts': { HELLO: BOTH },
-  'dreams/words.ts': { CROW: ['m'] },
+  'dreams/words.ts': { CROW: ['m'], GIVEN: ['m'], repaid: ['m'], said: ['m'], hello: ['m'], sold: ['m'] },
   'paint/people.ts': { CRIES: BOTH, OWN: ['m'] },
   'festival/throw.ts': { CRIES: BOTH },
   'farmlife/index.ts': { gossip: ['m'] },
