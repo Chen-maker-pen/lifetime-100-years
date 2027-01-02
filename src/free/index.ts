@@ -56,7 +56,8 @@ export function createFree(host: MoodHost): MoodRun {
 
   // ----- The list in the journal: pick one and be there
   const home = F(START.x, START.z);
-  const beside = () => { const t = host.boardGame()?.at; return t ? { ...host.clear({ x: t.x + 1.6, z: t.z + 1.6 }), h: Math.PI / 4 } : null; };
+  /** Behind the player's own seat, where nothing stands overhead. */
+  const beside = () => { const t = host.boardGame(); return t && { x: t.at.x - t.dir.x * 2.6, z: t.at.z - t.dir.z * 2.6, h: Math.atan2(-t.dir.x, -t.dir.z) }; };
   const LIST: { id: Doing; title: T2; text: T2; to: { x: number; z: number; h: number } | null; next(): { my: string; en: string; at?: P2 | null; who?: T2 } | null }[] = [
     { id: 'farm', title: ['🌾 လယ်စိုက်မယ်', 'Farm'], text: ['စပါးနဲ့ သီးနှံတွေ စိုက်၊ ရိတ်၊ လယ်မြေ ဝယ်', 'Plant and harvest, and buy land of your own'], to: { ...home, h: START.heading + Math.PI }, next: () => farm.next!() },
     { id: 'trade', title: ['🧺 ဈေးရောင်း ဈေးဝယ်မယ်', 'Trade'], text: ['မန္တလေးဈေးမှာ သီးနှံရောင်း၊ ပါဆယ်ပို့၊ ဆိုင်တွေမှာ ဝယ်', 'Sell crops in Mandalay, deliver parcels, and go round the shops'], to: { x: KYAW.x, z: KYAW.z + 2.5, h: 0 }, next: () => ({ my: 'ဦးကျော်ဆီမှာ သီးနှံရောင်းပါ။ ကိုသူရဆီမှာ ပါဆယ်ပို့တဲ့အလုပ် ရှိတယ်', en: 'Sell crops to U Kyaw. Ko Thura has parcels to deliver', at: KYAW }) },

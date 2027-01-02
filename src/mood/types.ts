@@ -102,7 +102,7 @@ export interface MoodHost {
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
   /** The nearest tea stall with a board to play chess or checkers at (src/board). */
-  boardGame(): { my: string; en: string; at: P2 } | null;
+  boardGame(): { my: string; en: string; at: P2; /** From the player's seat to the other one. */ dir: P2 } | null;
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
   readonly stakes?: Stakes;
