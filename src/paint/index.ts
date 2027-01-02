@@ -1,3 +1,4 @@
+import { PLAYER_LOOK } from '../thazin/looks';
 import * as THREE from 'three';
 import { audio, type Engine } from '../audio';
 import { voices } from '../audio/voices';
@@ -311,12 +312,12 @@ export function createPaint(host: MoodHost, guest?: PaintGuest): PaintRun {
   const pose = hold(() => pitchNow, () => Math.min(1, low), () => match.you.out);
   let pitchNow = 0, yawNow = 0;
   function dress(on: boolean) {
-    if (on) { clothes = me.clothes; me.wear({ shirt: TEAMS.blue.cloth, longyi: clothes?.longyi ?? '#3d5a46', hat: false, hair: clothes?.hair }); me.act = (rig) => {
+    if (on) { clothes = me.clothes; me.wear({ shirt: TEAMS.blue.cloth, longyi: clothes?.longyi ?? PLAYER_LOOK.longyi!, hat: false, hair: clothes?.hair, feet: clothes?.feet }); me.act = (rig) => {
         pose(rig);
         // in the saddle only the shoulders turn to what is aimed at
         if (drive.riding && !match.you.out) rig.upper.rotation.y = THREE.MathUtils.clamp(Math.atan2(Math.sin(yawNow - p.heading), Math.cos(yawNow - p.heading)), -1.5, 1.5);
       }; } else {
-      if (clothes) me.wear(clothes); else me.wear({ shirt: '#e9e2d0', longyi: '#3d5a46', hat: true });
+      if (clothes) me.wear(clothes); else me.wear({ shirt: PLAYER_LOOK.shirt!, longyi: PLAYER_LOOK.longyi!, hat: true });
       me.act = null;
       for (const g of Object.values(mine)) g.visible = false;
     }

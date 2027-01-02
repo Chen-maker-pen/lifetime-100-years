@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { openGame } from '../game';
 import { Avatar } from '../thazin/avatar';
 import { PLAYER_LOOK } from '../thazin/looks';
+import { changePlayer } from '../who';
 import { createAtmosphere } from '../sky/atmosphere';
 import { nextWeather, override, overrideFrom, pickSeason, seasonPicked, SEASONS, sky, type Season } from '../sky/state';
 import type { FarmHost } from '../thazin/farm/host';
@@ -379,6 +380,7 @@ const guide = new Guide({
   onOpen: () => keys.clear(),
 });
 press('#guide', () => guide.open());
+press('#who', () => void changePlayer(() => chapter.persist()));
 let sure = 0;
 press('#new', (b) => {
   if (performance.now() - sure < 4000) { game.restart(); return; }

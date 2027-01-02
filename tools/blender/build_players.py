@@ -1,9 +1,14 @@
 """
-Builds the player characters (public/models/player-*.glb), headless:
+Builds the people: the three players (public/models/player-*.glb), everybody
+they meet (folk-*.glb), and the still figures of the crowds (crowd-*.glb). Headless:
 
   pip install bpy numpy pillow scikit-image
-  python tools/blender/build_players.py built [--only boy]
+  python tools/blender/build_players.py built [--only boy,man] [--crowd]
   node tools/blender/pack.mjs built public/models
+
+The villagers' cloth is stored without a colour of its own, and the game dyes it;
+each of them brings more than one head of hair, whiskers, glasses and a hat, of
+which the game shows some (src/thazin/faces.ts).
 
 Sturdy little farmers with big heads, big eyes and round noses, in shirts and
 trousers. Each is made of soft solids (signed distances, as in
@@ -51,7 +56,7 @@ BONES = {  # name: (parent, head, tail)
     'root': (None, (0, 0.6, 0), (0, 0.66, 0)),
     'spine05': ('root', (0, 0.66, 0), (0, 0.72, 0)), 'spine04': ('spine05', (0, 0.72, 0), (0, 0.79, 0)),
     'spine03': ('spine04', (0, 0.79, 0), (0, 0.87, 0)), 'spine02': ('spine03', (0, 0.87, 0), (0, 1.04, 0)),
-    'head': ('spine02', (0, 1.07, -0.01), (0, 1.55, 0)), 'jaw': ('head', (0, 1.27, 0.02), (0, 1.16, 0.15)),
+    'head': ('spine02', (0, 1.07, -0.01), (0, 1.55, 0)), 'jaw': ('head', (0, 1.27, 0.02), (0, 1.16, 0.15)), 'nose': ('head', (0, 1.285, 0.17), (0, 1.285, 0.26)),
 }
 for _s, _x in (('L', 1), ('R', -1)):
     _m = A([_x, 1, 1])
@@ -233,7 +238,8 @@ def shut(f, v, n, reach=0.07, steps=4):
 
 
 class Player:
-    def __init__(self, look):
+    def __init__(self, look, rough=False):
+        self.rough = rough  # a figure for the crowds: few triangles
         self.look = look
         self.objects = []
         self.solids = []
@@ -302,6 +308,8 @@ class Player:
         return o
 
     def add(self, name, f, low, high, step, col, mat, weights, keep=0.4, uv=None, ao=None):
+        if self.rough:
+            step, keep = step * 1.55, keep * 0.42
         v, t = mesh(f, low, high, step)
         n = normals(f, v, 0.002)
         v = v - n * f(v)[:, None]
@@ -401,8 +409,10 @@ def folds(p, where, strength, f=75.0, slant=0.5):
     return strength * k * np.sin(p[..., 1] * f + np.sin(a * 2 + p[..., 0] * 9) * 1.6 + a * slant)
 
 
-def build(who, L):
-    P = Player(L)
+def build(who, L, rough=False):
+    P = Player(L, rough)
+    folk = L.get('folk', False)
+    big = 256 if rough else 512
     girl, stout = L.get('girl', False), L.get('stout', 0.0)
     SK = A([0.5, 0.5, 0.5])  # the game multiplies in the complexion
     skin = material('Body', 0.5)
@@ -467,15 +477,21 @@ def build(who, L):
         c = c * (1 - tip * 0.5) + red * tip * 0.5
         inside = ease(-slit(v), -0.002, 0.003) * (v[:, 1] > 1.1) * (v[:, 2] < head_front(v[:, 0]) - 0.006)
         c = mix(c, A([0.09, 0.012, 0.012]), inside)
-        if L.get('beard'):
-            shade = ease(-beard(v), -0.03, 0.0) * (v[:, 1] > 1.05)
-            c = mix(c, c * 0.5, shade * 0.6)
         if L.get('freckles'):
             rng = np.random.default_rng(2)
             for _ in range(16):
                 at = A([rng.uniform(0.045, 0.15), rng.uniform(1.25, 1.3), 0.2])
                 c = mix(c, c * A([0.62, 0.5, 0.42]), np.clip((0.0045 - np.hypot(v[:, 0] - at[0] * rng.choice([-1, 1]), v[:, 1] - at[1])) / 0.003, 0, 1) * (v[:, 2] > 0.05) * 0.8)
         return c
+
+    def beard(p):
+        q = both(p)
+        x, y = q[..., 0], p[..., 1]
+        a = np.sin(x * 190 + np.sin(y * 60) * 1.5) * 0.0022
+        over = meet(head(p) - 0.02, y - 1.168 - (x / 0.2) ** 2 * 0.15, 0.0 - p[..., 2], k=0.02)
+        over = melt(over, ball(p, (0, 1.115, 0.125), (0.088, 0.085, 0.066)), 0.05)
+        over = melt(over, ball(p, (0, 1.05, 0.13), (0.045, 0.06, 0.035)), 0.04)
+        return carve(over, ball(p, (0, 1.19, 0.2), (w * 1.05, 0.03, 0.09)), 0.015) + a
 
     zs = np.linspace(0.05, 0.3, 200)
 
@@ -629,39 +645,68 @@ def build(who, L):
         sheen = np.exp(-((n[:, 1] - 0.55) / 0.22) ** 2)
         return HAIR * (0.72 + 0.38 * k * k2 + 0.35 * sheen + 0.25 * ease(n[:, 1], -0.2, 1))[:, None]
 
-    def line_of_hair(p):
-        return p[..., 1] - (1.262 + (p[..., 2] + 0.2) * 0.56 + 0.012 * np.sin(np.arctan2(p[..., 0], p[..., 2]) * 9))
+    def line_of_hair(p, low=0.0):
+        return p[..., 1] - (1.262 - low * ease(-p[..., 2], -0.06, 0.04) + (p[..., 2] + 0.2) * 0.56 + 0.012 * np.sin(np.arctan2(p[..., 0], p[..., 2]) * 9))
 
-    def cap(p):
+    def cap(p, H):
         a = np.arctan2(p[..., 0], p[..., 2] + 0.02)
-        thick = 0.016 + 0.005 * np.sin(a * 17 + np.sin(p[..., 1] * 22) * 1.2)
-        d = np.maximum(skull(p) - thick, -line_of_hair(p) * 0.85)
+        thick = H.get('thick', 0.016) + 0.005 * np.sin(a * 17 + np.sin(p[..., 1] * 22) * 1.2)
+        d = np.maximum(skull(p) - thick, -line_of_hair(p, H.get('low', 0)) * 0.85)
         q = both(p)
-        return melt(d, rod(q, (0.208, 1.41, 0.02), (0.203, 1.315, 0.042), 0.022, 0.006), 0.02)
+        d = melt(d, rod(q, (0.208, 1.41, 0.02), (0.203, 1.315, 0.042), 0.022, 0.006), 0.02)
+        if H.get('bald'):  # only round the back and over the ears
+            d = carve(d, ball(p, (0, 1.62, 0.06), (0.2, 0.2, 0.3)), 0.03)
+        return d
 
-    def locks(p):
-        d = cap(p)
-        up = (p - HAT_AT) @ (rot('x', HAT_TILT) @ A([0, 1.0, 0])) if L.get('hat') else -1
-        d = np.maximum(d, up - 0.03)  # nothing comes through the hat
-        bits = 9.0
-        for pts, r in L['locks']:
-            line = curve(pts, 6)
-            bits = melt(bits, chain(p, line, 0.003 + r * np.sin(np.linspace(0.75, 3.05, len(line))) ** 0.9), 0.016)
-        return melt(d, np.maximum(bits, up + 0.02), 0.016)
-    P.add('Locks', locks, (-0.3, 1.05, -0.4), (0.3, 1.72, 0.32), 0.0078, strandy, material('Locks', 0.42), on('head'), 0.22)
+    def hair(H, under):
+        up_ = rot('x', HAT_TILT) @ A([0, 1.0, 0])
+        rng = np.random.default_rng(5)
+        curls = []
+        for _ in range(4000):
+            if len(curls) >= H.get('curls', 0):
+                break
+            d = rng.normal(0, 1, 3)
+            d /= np.linalg.norm(d)
+            c = A([0, 1.365, -0.012]) + d * A([0.226, 0.24, 0.216])
+            if line_of_hair(c[None])[0] > 0.004 and all(np.linalg.norm(c - o) > 0.05 for o in curls):
+                curls.append(c)
 
-    if L.get('beard') or L.get('moustache'):
-        def whisk(p):
-            d = 9.0
-            if L.get('beard'):
-                d = beard(p)
-            if L.get('moustache'):
-                q = both(p)
-                line = curve([(0.0, 1.235, 0.222), (0.045, 1.232, 0.222), (0.09, 1.213, 0.196), (0.125, 1.222, 0.165), (0.14, 1.243, 0.15)], 6)
-                a = np.sin(p[..., 1] * 480 + q[..., 0] * 90) * 0.0014
-                d = melt(d, chain(q, line, 0.004 + 0.0235 * np.sin(np.linspace(1.15, 3.05, len(line)))) + a, 0.012)
-            return d
-        P.add('Whiskers', whisk, (-0.27, 1.0, -0.05), (0.27, 1.36, 0.32), 0.006, strandy, material('Whiskers', 0.5), on('head'), 0.35)
+        def f(p):
+            up = (p - HAT_AT) @ up_ if under else -1
+            d = np.maximum(cap(p, H), up - 0.03)  # nothing comes through the hat
+            bits = 9.0
+            for pts, r in H.get('locks', ()):
+                line = curve(pts, 6)
+                bits = melt(bits, chain(p, line, 0.003 + r * np.sin(np.linspace(0.75, 3.05, len(line))) ** 0.9), 0.016)
+            for c, r in H.get('balls', ()):
+                e = p - A(c)
+                bits = melt(bits, np.linalg.norm(e, axis=-1) - r - 0.003 * np.sin(np.arctan2(e[..., 0], e[..., 1]) * 9 + np.linalg.norm(e, axis=-1) * 60), 0.012)
+            for c in curls:
+                e = p - c
+                bits = melt(bits, np.linalg.norm(e, axis=-1) - 0.036 - 0.003 * np.sin(np.arctan2(e[..., 1], e[..., 0]) * 3 + np.linalg.norm(e, axis=-1) * 260), 0.01)
+            return melt(d, np.maximum(bits, up + 0.02), 0.016)
+        return f
+    box = (-0.31, 1.0, -0.42), (0.31, 1.74, 0.32)
+    if not folk:
+        wigs = [('Locks', dict(locks=L['locks']), bool(L.get('hat')))]
+    else:
+        wigs = [('Hair' + (str(k + 1) if k else ''), H, False) for k, H in enumerate(L['hairs'][:1] if rough else L['hairs'])]
+        if rough:
+            wigs = [('Hair', L['under'], True)]  # some of them wear hats, and one head of hair has to do
+        else:
+            wigs.append(('HairUnder', L['under'], True))
+    for name, H, under in wigs:
+        P.add(name, hair(H, under), *box, 0.0078, strandy, material(name, 0.42), on('head'), 0.2)
+
+    def whisk(p):
+        q = both(p)
+        line = curve([(0.0, 1.235, 0.222), (0.045, 1.232, 0.222), (0.09, 1.213, 0.196), (0.125, 1.222, 0.165), (0.14, 1.243, 0.15)], 6)
+        a = np.sin(p[..., 1] * 480 + q[..., 0] * 90) * 0.0014
+        return chain(q, line, 0.004 + 0.0235 * np.sin(np.linspace(1.15, 3.05, len(line)))) + a
+    if L.get('moustache') and not rough:
+        P.add('Moustache' if folk else 'Whiskers', whisk, (-0.27, 1.0, -0.05), (0.27, 1.36, 0.32), 0.006, strandy, material('Whiskers', 0.5), on('head'), 0.3, ao=False)
+    if L.get('beard') and not rough:
+        P.add('Beard', beard, (-0.27, 0.94, -0.05), (0.27, 1.36, 0.32), 0.007, strandy, material('Beard', 0.5), on('head'), 0.25, ao=False)
 
     # brows: one thick stroke each
     bx = L.get('brow', 0.0125)
@@ -679,11 +724,27 @@ def build(who, L):
         under = np.clip((mouth(np.minimum(x, w)) - 0.004 - v[:, 1]) / 0.004, 0, 1) * (x < w) + ease(mouth(w) - v[:, 1], 0.0, 0.05) * (x >= w)
         jaw = under * ease(v[:, 2], 0.0, 0.1) * ease(v[:, 1], 1.09, 1.13) * (1 - ease(x, w, w + 0.06)) * up
         neck = ease(v[:, 1], 1.03, 1.11)
-        out = {'jaw': jaw, 'head': (1 - jaw) * neck * up, 'spine02': (1 - neck) * up}
+        tip = ease(0.062 - np.linalg.norm((v - A([0, 1.272, 0.235])) * [1, 1, 0.9], axis=1), 0.0, 0.028)
+        out = {'nose': tip, 'jaw': jaw * (1 - tip), 'head': (1 - jaw) * neck * up * (1 - tip), 'spine02': (1 - neck) * up}
         for n, k in sides(v, arm).items():
             out[n] = k * ~up
         return out
     P.add('Body', lambda p: np.minimum(face(p), arms(p)), (-0.48, 0.5, -0.27), (0.48, 1.65, 0.32), 0.0068, skin_tone, skin, on_skin, 0.2)
+
+    def glum(v):
+        """The smile gone: the corners of the mouth come down, and what is round them follows."""
+        x = np.abs(v[:, 0])
+        k = np.exp(-((v[:, 1] - mouth(np.minimum(x, w))) / 0.042) ** 2) * (1 - ease(x, w, w + 0.055)) * ease(v[:, 2], 0.03, 0.09)
+        return v - np.stack([0 * x, lift * 1.75 * (np.minimum(x, w * 1.15) / w) ** 2 * k, 0 * x], axis=1)
+
+    def key(o, fn):
+        o.shape_key_add(name='Basis')
+        k = o.shape_key_add(name='Glum')
+        co = np.empty(len(o.data.vertices) * 3)
+        o.data.vertices.foreach_get('co', co)
+        k.data.foreach_set('co', (fn(co.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1])[:, [0, 2, 1]] * [1, -1, 1]).ravel())
+    if not rough:
+        key(P.objects[-1], glum)
 
     # teeth, in an arc behind the lips
     rows = []
@@ -691,11 +752,13 @@ def build(who, L):
         rows.append([(x, mouth(x) * 0.6 + mouth(0) * 0.4 + y + 0.0015, head_front(x) - 0.012 - 0.25 * abs(x) * (abs(x) > 0.05)) for x in np.linspace(-w * 0.78, w * 0.78, 17)])
     v = A(rows[0] + rows[1])
     P.put('Teeth', v, [[k + 17, k + 18, k + 1, k] for k in range(16)], (0.82, 0.78, 0.7), material('Teeth', 0.3), on('head'), ao=False)
+    if not rough:
+        key(P.objects[-1], lambda v: v - np.stack([0 * v[:, 0], lift * 1.0 * (v[:, 0] / w) ** 2, 0 * v[:, 0]], axis=1))
 
     # ----- eyes and lids
     from build_animals import eye as _eye  # noqa: F401  (same eye as the animals have)
     for s, n in ((1, 'L'), (-1, 'R')):
-        nu, nv = 32, 20
+        nu, nv = (14, 9) if rough else (32, 20)
         u, k = np.meshgrid(np.linspace(0, 2 * math.pi, nu, endpoint=False), np.linspace(0, 1, nv) ** 1.2 * math.pi * 0.6)
         d = np.stack([np.sin(k) * np.cos(u), np.sin(k) * np.sin(u), np.cos(k)], axis=-1).reshape(-1, 3)
         t = [[a * nu + b, (a + 1) * nu + b, (a + 1) * nu + (b + 1) % nu, a * nu + (b + 1) % nu] for a in range(nv - 1) for b in range(nu)]
@@ -710,7 +773,7 @@ def build(who, L):
         c = mix(c, (0.006, 0.005, 0.005), (0.33 - r) / 0.05)
         c = mix(c, (1, 1, 1), (0.14 - np.hypot(x + 0.17, y - 0.2)) / 0.04)
         c = mix(c, (0.85, 0.83, 0.78), (0.065 - np.hypot(x - 0.17, y + 0.2)) / 0.04)
-        P.put(f'Eyes{n}', EYE * [s, 1, 1] + (d * eye_r) @ rot('y', 0.06 * s).T, t, c, material(f'Eyes{n}', 0.7), on(f'eye.{n}'), ao=False)
+        P.put(f'Eyes{n}', EYE * [s, 1, 1] + (d * eye_r) @ rot('y', 0.06 * s).T, t, c, material(f'Eyes{n}', 0.55), on(f'eye.{n}'), ao=False)
         # the eyes take the light from in front and above, or the brow and the sky turn the whites grey
         me = P.objects[-1].data
         n3 = d @ rot('y', 0.06 * s).T * 0.4 + A([0, 0.45, 0.6])
@@ -729,7 +792,7 @@ def build(who, L):
     edge_dark = lambda v, n: mix(np.broadcast_to(SK * A([0.98, 0.86, 0.82]), v.shape), (0.03, 0.015, 0.012), ease(0.0035 - ((both(v) - EYE) @ up_n - cut), -0.003, 0.002) * (0.95 if girl else 0.8))  # noqa: E731
     for nm, f, c, wt in (('BodyLids', upper, edge_dark, on_side('orbicularis03')), ('BodyUnder', lower, lambda v, n: np.broadcast_to(SK * A([1.0, 0.84, 0.8]), v.shape), on('head'))):
         P.add(nm, f, (-0.18, 1.26, 0.06), (0.18, 1.45, 0.25), 0.0038, c, material(nm, 0.5), wt, 0.13, ao=False)
-    if girl:
+    if girl and not rough:
         across = np.cross(up_n, A([0, 0, 1.0]))
         across *= np.sign(across[0])
         across /= np.linalg.norm(across)
@@ -746,10 +809,10 @@ def build(who, L):
                 P.line(f'Lash{n}{k}', pts, np.linspace(0.0036, 0.0006, len(pts)), (0.02, 0.01, 0.01), 0.7, on(f'orbicularis03.{n}'), 5, ao=False)
 
     # ----- clothes
-    cloth = woven(*L['shirt'])
+    cloth = woven(*L['shirt'], size=big)
     P.add('Top', shirt, (-0.36, 0.58, -0.2), (0.36, 1.06, 0.24), 0.0072, (1, 1, 1), material('Top', 0.85, cloth), on_shirt, 0.3, round_uv(L.get('tile', 0.14), sleeve))
     P.add('TopCollar', collar, (-0.15, 0.95, -0.13), (0.15, 1.08, 0.16), 0.0042, (1.0, 1.0, 1.0), material('TopCollar', 0.85, cloth), on('spine02'), 0.2, flat_uv(L.get('tile', 0.14)))
-    jean = woven(*L['trousers'])
+    jean = woven(*L['trousers'], size=big)
     light = L.get('turnup')
 
     def worn(v, n):
@@ -792,7 +855,8 @@ def build(who, L):
             d = trousers(s)
             s = s - (np.stack([np.sign(s[:, 0]) * d, 0 * d, 0 * d], axis=1) if side_on else np.stack([0 * d, 0 * d, d], axis=1)) * 0.7
         lay.append(s)
-    P.stitches('Thread', lay, trousers, lambda v: both_of(on_trousers(v), spine(v), ease(v[:, 1], 0.62, 0.68)), gold)
+    if not rough:
+        P.stitches('Thread', lay, trousers, lambda v: both_of(on_trousers(v), spine(v), ease(v[:, 1], 0.62, 0.68)), gold)
 
     # buttons
     def disc(name, at, r, col, rough, weights, f):
@@ -843,7 +907,7 @@ def build(who, L):
     if L.get('hat'):
         h = L['hat']
         tilt = rot('x', HAT_TILT)  # pushed back off the face
-        seg = 64
+        seg = 28 if rough else 64
         crown, brim = h.get('crown', 0.15), h.get('brim', 0.33)
         prof = [(0.001, crown - 0.02), (0.06, crown - 0.012), (0.115, crown), (0.15, crown - 0.016), (0.172, crown - 0.06), (0.195, 0.045), (0.213, 0.008), (0.235, -0.004), (0.27, -0.006), (brim - 0.02, 0.0), (brim, 0.006),
                 (brim + 0.003, 0.0), (brim, -0.006), (brim - 0.02, -0.011), (0.27, -0.016), (0.235, -0.014), (0.206, -0.004), (0.19, 0.04)]
@@ -882,7 +946,8 @@ def build(who, L):
         for rad, y in ((0.2135, 0.006), (0.2165, 0.01), (0.2035, 0.036), (0.2005, 0.041), (0.196, 0.04)):
             rows += [at + A([math.sin(a) * rad * 0.985, y, math.cos(a) * rad * 1.065]) @ tilt.T for a in np.linspace(0, 2 * math.pi, seg, endpoint=False)]
         t = [[i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k] for i in range(4) for k in range(seg)]
-        P.put('Band', A(rows), t, h['band'], material('Band', 0.6), on('head'), ao=False)
+        if not (rough and folk):
+            P.put('Band', A(rows), t, h['band'], material('Band', 0.6), on('head'), ao=False)
 
     if L.get('scarf'):
         # a kerchief tied over the hair, with a knot on top
@@ -901,11 +966,59 @@ def build(who, L):
             return melt(d, leaf, 0.012)
         mat = material('Kerchief', 0.75, woven(*L['scarf']), 0.5)
         P.add('Kerchief', lambda p: melt(kerchief(p), knot(p), 0.01), (-0.28, 1.1, -0.32), (0.28, 1.72, 0.28), 0.0068, (1, 1, 1), mat, on('head'), 0.3, round_uv(0.16), ao=False)
+    if L.get('waistcoat') and not rough:
+        def waistcoat(p):
+            q = both(p)
+            x, y = q[..., 0], p[..., 1]
+            front_ = p[..., 2] > 0
+            over = trunk(p) - 0.0185
+            open_ = np.where(front_, 0.012 + np.clip(y - 0.86, 0, None) * 0.5 - x, -1.0)  # a deep neck in front
+            hole = 0.058 - np.linalg.norm((q - A([0.19, 0.93, 0]))[..., :2] * [1, 0.72], axis=-1)
+            hem = 0.69 - np.where(front_, np.clip(0.05 - np.abs(x - 0.055), 0, None) * 0.5, 0) - y
+            return meet(over, -over - 0.012, open_, hole, hem, y - np.where(front_, 1.03, 1.0), k=0.006) - 0.002
+        P.add('Jacket', waistcoat, (-0.26, 0.62, -0.22), (0.26, 1.06, 0.26), 0.0058, (1, 1, 1), material('Jacket', 0.85, woven('plain', (1, 1, 1), size=big)), spine, 0.22, round_uv(0.1))
+    if folk and not rough:
+        black = (0.02, 0.012, 0.01)
+        ring = [(EYE[0] + math.cos(a) * 0.078, EYE[1] - 0.004 + math.sin(a) * 0.07, 0.243 - 0.018 * max(0, math.cos(a))) for a in np.linspace(0, 2 * math.pi, 25)]
+        for s in (1, -1):
+            P.line(f'Glasses{s}', A(ring) * [s, 1, 1], 0.0058, black, 0.3, on('head'), 6, ao=False)
+            P.line(f'Glasses{s}arm', A([(0.158, 1.355, 0.226), (0.205, 1.362, 0.15), (0.232, 1.365, 0.02)]) * [s, 1, 1], 0.005, black, 0.3, on('head'), 6, ao=False)
+        P.line('Glasses0', [(-0.012, 1.362, 0.24), (0, 1.368, 0.243), (0.012, 1.362, 0.24)], 0.005, black, 0.3, on('head'), 6, ao=False)
+        P.join('Glasses1', 'Glasses')
+
+        def flat_cap(p):  # a flat cap with a peak
+            e = (p - A([0, 1.5, -0.012])) @ rot('x', -0.22)
+            d = ball(e, (0, 0.03, -0.012), (0.25, 0.095, 0.25))
+            d = melt(d, skull(p) - 0.029, 0.03)
+            d = np.maximum(d, -e[..., 1] - 0.03)
+            return melt(d, ball(e, (0, -0.03, 0.2), (0.135, 0.011, 0.1), rot('x', 0.12)), 0.012)
+        P.add('Gaungbaung', flat_cap, (-0.3, 1.36, -0.32), (0.3, 1.7, 0.36), 0.0085, (1, 1, 1), material('Gaungbaung', 0.85, woven('plain', (0.9, 0.9, 0.9), size=256)), on('head'), 0.25, round_uv(0.1), ao=False)
+        if girl:
+            mid = A([0.212, 1.455, 0.075])
+
+            def bloom(p):
+                e = p - mid
+                u, v_, n = e @ A([-0.35, 0.1, 0.93]), e @ A([-0.2, 0.97, -0.1]), e @ A([0.91, 0.15, 0.33])
+                r_ = np.hypot(u, v_)
+                return np.maximum(r_ - 0.03 - 0.012 * np.cos(np.arctan2(v_, u) * 5), np.abs(n - r_ * 0.3) - 0.004) - 0.004
+            P.add('Flower', bloom, (0.14, 1.38, 0.0), (0.29, 1.53, 0.16), 0.0042, lambda v, n: mix(np.broadcast_to(A([0.95, 0.9, 0.82]), v.shape), (0.95, 0.5, 0.05), (0.016 - np.linalg.norm(v - mid, axis=1)) / 0.004),
+                  material('Flower', 0.6), on('head'), 0.4, ao=False)
+
     P.join('Body', 'BodyLids', 'BodyUnder')
-    P.join('Locks', 'Strokes', 'Whiskers')
-    P.join('EyesL', 'EyesR', 'Teeth')
+    P.join('Teeth', 'EyesL', 'EyesR')
     P.join('Top', 'TopCollar')
-    P.join('Boots', 'Belt', 'Buckle', 'Braces', 'Band', 'Thread', 'Brass', 'Button', 'Lash')
+    kit = ('Belt', 'Buckle', 'Braces', 'Thread', 'Brass', 'Button', 'Lash')
+    new = {'Teeth': 'Eyes', 'Top': 'Shirt', 'Trousers': 'Longyi', 'Glasses1': 'Glasses'}
+    if folk:
+        if rough:
+            P.join('Hair', 'Strokes')
+        P.join('Boots', *kit)
+        new |= {'Brimmed': 'Hat', 'Strokes': 'HairBrows', 'Band': 'HatBand'}
+    else:
+        P.join('Locks', 'Strokes', 'Whiskers')
+        P.join(next(o.name for o in P.objects if o.name.startswith(kit)), *kit, 'Band')
+    for o in P.objects:
+        o.name = new.get(o.name, 'Kit' if o.name.startswith(kit) else o.name)
     return P
 
 
@@ -936,14 +1049,106 @@ PLAYERS = {
                  turnup=0.017, boots=0.185, leather=(0.26, 0.1, 0.045), button=(0.95, 0.9, 0.8), scarf=('dots', (0.03, 0.27, 0.19))),
 }
 
+SWEEP = [([(-0.12, 1.55, 0.1), (-0.06, 1.6, 0.17), (0.05, 1.6, 0.16), (0.15, 1.53, 0.1)], 0.036), ([(-0.13, 1.53, 0.08), (-0.13, 1.53, 0.16), (-0.06, 1.555, 0.2), (0.04, 1.545, 0.19)], 0.03),
+         ([(-0.02, 1.6, 0.02), (0.07, 1.62, 0.02), (0.15, 1.57, -0.01)], 0.033), ([(-0.05, 1.6, -0.06), (0.05, 1.62, -0.07), (0.14, 1.56, -0.08)], 0.033)]
+TUFTS = YOUNG + [([(x, 1.57, z), (x * 1.25, 1.605, z + 0.03), (x * 1.7 + 0.01, 1.6, z + 0.085)], 0.03) for x, z in ((-0.08, 0.05), (0.0, 0.08), (0.08, 0.04), (-0.05, -0.05), (0.05, -0.06))]
+PART = [([(-0.03, 1.585, 0.12), (0.05, 1.575, 0.18), (0.13, 1.5, 0.165), (0.185, 1.4, 0.1)], 0.033), ([(-0.05, 1.58, 0.12), (-0.1, 1.55, 0.155), (-0.155, 1.47, 0.14), (-0.19, 1.39, 0.09)], 0.029)]
+BOB = PART + [([(s * 0.205, 1.43, z), (s * 0.235, 1.3, z), (s * 0.19, 1.16, z + 0.02)], 0.046) for s in (1, -1) for z in (0.03, -0.05)] + [
+    ([(x, 1.4, -0.19), (x * 1.1, 1.27, -0.215), (x, 1.15, -0.16)], 0.052) for x in (-0.13, -0.045, 0.045, 0.13)]
+LOOSE = [([(s * 0.17, 1.44, 0.11), (s * 0.2, 1.36, 0.09), (s * 0.19, 1.27, 0.085)], 0.016) for s in (1, -1)]
+BUN = [((0, 1.615, -0.14), 0.078)]
+NAPE = [((0, 1.37, -0.25), 0.082)]
+BLACK, GREY = (0.03, 0.02, 0.016), (0.42, 0.4, 0.38)
+WHITE, PALE = (1, 1, 1), (0.6, 0.6, 0.6)
+STRAW = dict(of='straw', tint=(1.5, 1.42, 1.25), band=(0.12, 0.05, 0.03), crown=0.155)
+# the game halves the dye for trousers to match this grey (WEAVE_MID in src/thazin/avatar.ts)
+_folk = dict(folk=True, eye=BROWN, trousers=('denim', (0.5, 0.5, 0.5)), leather=(0.2, 0.08, 0.035), button=(0.9, 0.86, 0.78), hat=STRAW)
+
+FOLK = {
+    'man': _folk | dict(nose=0.038, hair=BLACK, shirt=('gingham', PALE, WHITE), tile=0.16, hairs=[dict(locks=TUFTS), dict(locks=SWEEP), dict(curls=70)], under=dict(locks=YOUNG), moustache=True, beard=True, boots=0.17, turnup=0.017),
+    'farmer': _folk | dict(nose=0.05, stout=1.0, hair=(0.045, 0.028, 0.02), brow=0.017, wide=0.34, shirt=('plaid', WHITE, PALE), tile=0.17, hairs=[dict(locks=YOUNG), dict(thick=0.012)], under=dict(locks=YOUNG[1:4]),
+                           moustache=True, beard=True, boots=0.19, leather=(0.13, 0.055, 0.028)),
+    'elder': _folk | dict(nose=0.053, stout=0.6, hair=GREY, brow=0.019, wide=0.24, smile=0.08, shirt=('plain', WHITE), hairs=[dict(bald=True, thick=0.024)], under=dict(bald=True), moustache=True, beard=True, boots=0.13,
+                          leather=(0.1, 0.045, 0.028), waistcoat=True),
+    'woman': _folk | dict(girl=True, nose=0.027, smile=0.078, hair=BLACK, brow=0.01, wide=0.5, shirt=('plain', WHITE), hairs=[dict(locks=TAIL), dict(locks=BOB), dict(locks=PART + LOOSE, balls=BUN)], under=dict(locks=LOOSE + TAIL[:2]),
+                          turnup=0.015, boots=0.16),
+    'auntie': _folk | dict(girl=True, stout=0.75, nose=0.034, smile=0.088, hair=(0.04, 0.024, 0.018), brow=0.0115, wide=0.42, shirt=('dots', WHITE, PALE), hairs=[dict(locks=PART, balls=NAPE), dict(curls=75)],
+                           under=dict(locks=LOOSE, balls=NAPE), boots=0.12),
+    'grandmother': _folk | dict(girl=True, stout=0.55, nose=0.04, smile=0.07, hair=(0.5, 0.48, 0.46), brow=0.0115, wide=0.3, shirt=('dots', WHITE, (0.75, 0.75, 0.75)), tile=0.1, hairs=[dict(locks=PART, balls=BUN)],
+                                under=dict(locks=LOOSE), boots=0.12, leather=(0.12, 0.05, 0.03)),
+}
+
+
+def still(P, sit):
+    """Poses the figure for good, arms down or sitting, and writes in the colours' alpha which points are arm."""
+    def turned(v, at, axis, a):
+        return (v - at) @ rot(axis, a).T + at
+    move = {}
+    for s, x in (('L', 1), ('R', -1)):
+        m = A([x, 1, 1])
+        sh, el, hp, kn = SHOULDER * m, ELBOW * m, HIP * m, KNEE * m
+        if sit:
+            up = lambda v, sh=sh, x=x: turned(turned(v, sh, 'z', -x * (LEAN - 0.1)), sh, 'x', -0.55)  # noqa: E731
+            fore = lambda v, el=el, up=up: up(turned(v, el, 'x', -0.75))  # noqa: E731
+            th = lambda v, hp=hp: turned(v, hp, 'x', -1.45)  # noqa: E731
+            shin = lambda v, kn=kn, th=th: th(turned(v, kn, 'x', 1.4))  # noqa: E731
+        else:
+            up = lambda v, sh=sh, x=x: turned(v, sh, 'z', -x * (LEAN - 0.16))  # noqa: E731
+            fore = lambda v, el=el, up=up: up(turned(v, el, 'x', -0.18))  # noqa: E731
+            th = shin = lambda v: v  # noqa: E731
+        move |= {f'upperarm01.{s}': up, f'lowerarm01.{s}': fore, f'wrist.{s}': fore, f'upperleg01.{s}': th, f'lowerleg01.{s}': shin, f'foot.{s}': shin}
+    down = (0.5 - HIP[1]) if sit else 0
+    for o in P.objects:
+        me = o.data
+        v = np.empty(len(me.vertices) * 3)
+        me.vertices.foreach_get('co', v)
+        v = v.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]
+        names = {g.index: g.name for g in o.vertex_groups}
+        k = {n: np.zeros(len(v)) for n in names.values()}
+        for p in me.vertices:
+            for g in p.groups:
+                k[names[g.group]][p.index] = g.weight
+        out, limb, whole = np.zeros_like(v), np.zeros(len(v)), np.zeros(len(v))
+        for n, w in k.items():
+            out += (move[n](v) if n in move else v) * w[:, None]
+            whole += w
+            if 'arm' in n or 'wrist' in n:
+                limb += w
+        whole = np.maximum(whole, 1e-6)
+        out /= whole[:, None]
+        out[:, 1] += down
+        me.vertices.foreach_set('co', (out[:, [0, 2, 1]] * [1, -1, 1]).ravel())
+        col = me.color_attributes['Col'].data
+        c = np.empty(len(v) * 4, dtype=np.float32)
+        col.foreach_get('color', c)
+        c[3::4] = 1 - 0.5 * np.clip(limb / whole, 0, 1)
+        col.foreach_set('color', c)
+        o.modifiers.clear()
+        o.vertex_groups.clear()
+        o.parent = None
+        me.update()
+    bpy.data.objects.remove(P.rig)
+
+
 if __name__ == '__main__':
     out = sys.argv[1]
-    only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else PLAYERS
+    only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else [*PLAYERS, *FOLK]
     os.makedirs(out, exist_ok=True)
+    everyone = PLAYERS | FOLK
+    crowd = '--crowd' in sys.argv
     for who in only:
+        for sit in (False, True) if crowd else ():
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            P = build(who, everyone[who], True)
+            still(P, sit)
+            print('crowd', who, sum(len(p.vertices) - 2 for o in P.objects for p in o.data.polygons))
+            bpy.ops.export_scene.gltf(filepath=os.path.join(out, f"crowd-{'sit' if sit else 'stand'}-{who}.glb"), export_format='GLB', export_yup=True, export_skins=False, export_animations=False,
+                                      export_image_format='WEBP', export_image_quality=80, export_vertex_color='ACTIVE', export_all_vertex_colors=False)
+        if crowd:
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        P = build(who, PLAYERS[who])
+        P = build(who, everyone[who])
         tris = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in P.objects}
         print(who, sum(tris.values()), tris)
-        bpy.ops.export_scene.gltf(filepath=os.path.join(out, f'player-{who}.glb'), export_format='GLB', export_yup=True, export_skins=True, export_animations=False,
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, f"{'player' if who in PLAYERS else 'folk'}-{who}.glb"), export_format='GLB', export_yup=True, export_skins=True, export_animations=False,
                                   export_image_format='WEBP', export_image_quality=85, export_vertex_color='ACTIVE', export_all_vertex_colors=False)

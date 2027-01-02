@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { PAINTED } from './villager';
 
 // What people are made of. Skin lets light in and glows a little warm, in the
 // shade too, where plain shading turns it grey. And paint that hits somebody
@@ -60,15 +59,9 @@ export function makeFlesh(mat: THREE.MeshStandardMaterial, paint: Paint, rest: T
     // faces have to be read in the shade of an awning: people catch a little more of the sky than
     // things do, and what it lends their skin is warmed by the blood underneath
     f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= ${skin ? 'vec3( 1.68, 1.4, 1.2 )' : '1.25'};`);
-    // a painter runs a warm light round the edge of everybody
-    if (PAINTED) {
-      f = f.replace('#include <opaque_fragment>', `float edge = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );
-  outgoingLight += diffuseColor.rgb * edge * vec3( 1.0, 0.82, 0.6 ) * ( 0.25 + 0.75 * saturate( normal.y * 0.5 + 0.5 ) ) * dot( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3( 1.2 ) );
-  #include <opaque_fragment>`);
-    }
     s.fragmentShader = f;
   };
-  mat.customProgramCacheKey = () => (skin ? 'flesh-skin' : 'flesh') + (PAINTED ? '-painted' : '');
+  mat.customProgramCacheKey = () => (skin ? 'flesh-skin' : 'flesh');
 }
 
 /** A splash on someone, `side` radians round from the front and `height` metres up. Returns what washes it off. */

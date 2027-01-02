@@ -5,7 +5,7 @@ import { featuresOf, type Features } from './faces';
 import { makeFlesh, makePaint, splash } from './flesh';
 import { GESTURES, HEADS, type ArmPose } from './gestures';
 import { pickStance, STANCES } from './stance';
-import { PLAYER_MODELS, Retarget, whenVillager, type ModelName } from './villager';
+import { isPlayer, Retarget, SHORT_LEG, whenVillager, type ModelName } from './villager';
 
 // A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
 // skeleton of shaped parts (tapered limbs with elbows, knees and ankles, a
@@ -24,12 +24,18 @@ const UPPER_ARM = 0.29;
 const FOREARM = 0.25;
 /** How far resting arms stand off the body (ARM_OUT in tools/blender/build_villagers.py). */
 const ARM_REST = 0.15;
+/** The joints are laid out for a grown-up of ordinary build. The people are shorter: everything below the head, from the shoulders to the stride, by this much. */
+export const SMALL = SHORT_LEG / LEG;
 /** Upper eyelid travel of a blink, radians. */
 const LID = 0.55;
 /** The models' skin maps are stored as skin / mean skin times this (SKIN_MID in tools/blender/textures.py). */
 export const SKIN_MID = 0.5;
+/** The villagers' complexions were written down for older, darker models: this brings them to the players'. */
+export const FAIR = 1.42;
 /** The longyi weaves are stored at half brightness, so light threads can be lighter than the cloth's colour. */
 export const WEAVE_MID = 0.5;
+/** And these are dyed a little lighter than the cloth the colours were first chosen for. */
+export const DENIM = 1.5;
 
 /** What the curse does to skin, stored like the skin itself. */
 const DEAD = new THREE.Color('#5d7468').multiplyScalar(1 / SKIN_MID);
@@ -300,8 +306,8 @@ export class Avatar {
   private blend = 0;
   private cycle = 0;
   private stoop: number;
-  /** Hip to sole of the body that is worn: short legs take short steps. */
-  private leg = LEG;
+  /** Brings the joints down to the size of the body. */
+  private frame = new THREE.Group();
   bob = 0;
   /** The rigged body, once loaded, and what poses it. */
   model: THREE.Object3D | null = null;
@@ -310,7 +316,7 @@ export class Avatar {
   private lids: { angle: number }[] = [];
   private eyes: { angle: number; turn: number }[] = [];
   private glance = { yaw: 0, pitch: 0, next: 0 };
-  /** Meshes that carry the face, for smiles and surprise. */
+  /** Meshes whose smile can go. */
   private faces: THREE.Mesh[] = [];
   private smile = 0;
   private wow = 0;
@@ -322,7 +328,10 @@ export class Avatar {
   private life = Math.random() * 100;
   private nextBlink = 1 + Math.random() * 4;
 
-  constructor(look: Look = {}) {
+  /** One of the three the player can be, in clothes of their own. */
+  private own = false;
+
+  constructor(private look: Look = {}) {
     const outfit = look.outfit ?? 'farmer';
     const skinColor = look.skin ?? SKIN;
     const skin = bareMaterial({ color: '#ffffff', map: skinTexture(skinColor), roughness: 0.52 });
@@ -353,7 +362,9 @@ export class Avatar {
     };
     const ball = (r: number, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
 
-    this.root.add(this.body);
+    this.frame.scale.setScalar(SMALL);
+    this.root.add(this.frame);
+    this.frame.add(this.body);
     this.upper.position.y = HIP_Y;
     this.body.add(this.upper);
     const u = this.upper;
@@ -480,11 +491,13 @@ export class Avatar {
     const model = look.model === false ? null : pickModel(look);
     if (model) {
       const rest = this.restPose();
-      const mine = !look.hat && look.outfit === 'longyi';
-      this.features = { ...(look.face || look.outfit !== 'longyi' ? {} : featuresOf(model, identity(look))), sandals: mine, ...look.face };
+      this.features = { ...(look.face || look.outfit !== 'longyi' ? {} : featuresOf(model, identity(look))), ...look.face };
       this.kind = look.old ? 0 : model === 'woman' || model === 'auntie' ? 1 : 2;
       const tall = this.features.tall ?? 1, wide = tall * Math.pow(build, 0.6);
-      this.body.scale.set(wide, tall, wide);
+      this.frame.scale.set(wide, tall, wide).multiplyScalar(SMALL);
+      // the plain figure stands in only when the real one is long in coming
+      for (const m of this.builtIn) m.visible = false;
+      setTimeout(() => { if (!this.model) for (const m of this.builtIn) m.visible = true; }, 12000);
       whenVillager(model, (copy) => this.dress(copy, look, rest));
     }
   }
@@ -509,25 +522,41 @@ export class Avatar {
 
   /** The joints that worn things are fastened to. `chest` measures from the ground, like the body itself. */
   joints: { head: THREE.Group; wrist: THREE.Group; ankles: THREE.Group[]; chest: THREE.Group };
-  clothes: { shirt: string; longyi: string; hat: boolean; hair?: string } | null = null;
+  clothes: { shirt: string; longyi: string; hat: boolean; hair?: string; feet?: string } | null = null;
 
   /** Changes clothes: now, and on the rigged body when it arrives. */
-  wear(o: { shirt: string; longyi: string; hat: boolean; hair?: string }) {
+  wear(o: { shirt: string; longyi: string; hat: boolean; hair?: string; feet?: string }) {
     this.clothes = o;
+    const own = this.own;
     this.model?.traverse((n) => {
       const m = n as THREE.Mesh;
       if (!m.isMesh) return;
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (m.name.startsWith('Shirt')) mat.color.set(o.shirt);
-      if (m.name.startsWith('Longyi')) mat.color.set(o.longyi).multiplyScalar(1 / WEAVE_MID);
+      const dye = (colour: string, usual: string | undefined, lift: number) => {
+        if (!own) { mat.color.set(colour).multiplyScalar(lift); return; }
+        // the player's own clothes have their checks woven in; what is bought is of one colour
+        const first = (m.userData.cloth ??= mat.map) as THREE.Texture | null, map = colour === usual ? first : null;
+        if (mat.map !== map) { mat.map = map; mat.needsUpdate = true; }
+        mat.color.set(map ? '#ffffff' : colour).multiplyScalar(map ? 1 : 1.25);
+      };
+      if (m.name.startsWith('Shirt')) dye(o.shirt, this.look.shirt, 1);
+      if (m.name.startsWith('Longyi')) dye(o.longyi, this.look.longyi, DENIM / WEAVE_MID);
+      if (m.name === 'Boots' && own) {
+        if (o.feet) mat.color.set(o.feet).multiplyScalar(4).addScalar(0.1); else mat.color.set('#ffffff');
+      }
       if (m.name.startsWith('Hat')) m.visible = o.hat;
-      // dye lightens the painted strands as well as tinting them
-      if (m.name.startsWith('Hair')) {
-        const own = (m.userData.own ??= mat.color.clone()) as THREE.Color;
-        if (o.hair) mat.color.set(o.hair).multiplyScalar(3); else mat.color.copy(own);
+      if (!own && this.heads.includes(m.name)) m.visible = m.name === this.head1(o.hat);
+      if (/^(Hair|Locks|Beard|Moustache)/.test(m.name)) {
+        const was = (m.userData.own ??= mat.color.clone()) as THREE.Color;
+        if (o.hair) mat.color.set(o.hair).multiplyScalar(5); else mat.color.copy(was);
       }
     });
   }
+
+  /** The heads of hair a body has, of which it wears one. */
+  private heads = ['Hair', 'Hair2', 'Hair3', 'HairUnder'];
+  /** Which one: under a hat or a cap there is room for only the flattest. */
+  private head1(hat: boolean) { return hat || this.features.wrap ? 'HairUnder' : ['Hair', 'Hair', 'Hair2', 'Hair3'][this.features.hair ?? 1]; }
 
   private haunt = 0;
   /** 0 to 1: grey, sunken skin and eyes that glow red. */
@@ -542,8 +571,8 @@ export class Avatar {
       // two red points that show in the dark long before the face does
       this.embers = [-1, 1].map((side) => {
         const e = new THREE.Sprite(EMBER);
-        e.position.set(side * 0.031, 0.052, -0.135);
-        e.scale.setScalar(0.12);
+        e.position.set(side * 0.083, 0.285, -0.24);
+        e.scale.setScalar(0.2);
         this.joints.head.add(e);
         return e;
       });
@@ -569,11 +598,8 @@ export class Avatar {
     const skinTone = new THREE.Color(look.skin ?? TONES[(identity(look) >>> 3) % TONES.length]);
     const hatted = look.hat ?? (look.outfit ?? 'farmer') === 'farmer';
     model.rotation.y = Math.PI; // the model faces +z, the villager -z
-    const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles
-    const box = new THREE.Box3().setFromObject(feet);
-    const sturdy = (PLAYER_MODELS as Record<string, { leg: number } | undefined>)[look.model || ''];
-    if (sturdy) this.leg = sturdy.leg;
-    model.position.y = sturdy ? 0 : -box.min.y - (this.features.sandals ? -0.012 : 0.01);
+    model.scale.setScalar(1 / SMALL);
+    this.own = isPlayer(look.model || '');
     const whole: THREE.SkinnedMesh[] = [];
     const f = this.features;
     this.faces = [];
@@ -588,54 +614,36 @@ export class Avatar {
       const name = m.name.replace(/_\d+$/, '');
       // double-sided cloth would shadow itself in stripes; cast from the back faces only
       if (mat.side === THREE.DoubleSide) mat.shadowSide = THREE.BackSide;
-      if (name.startsWith('Body')) mat.color.copy(skinTone).multiplyScalar(1 / SKIN_MID);
+      if (name.startsWith('Body')) mat.color.copy(skinTone).multiplyScalar((this.own ? 1 : FAIR) / SKIN_MID);
+      if (this.own && /^(Shirt|Longyi)/.test(name)) return;
       if (name.startsWith('Shirt')) mat.color.set(look.shirt ?? '#e7dcc4');
       if (name.startsWith('Jacket')) mat.color.set(look.jacket ?? '#b49a6c');
-      if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f').multiplyScalar(1 / WEAVE_MID);
+      if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f').multiplyScalar(DENIM / WEAVE_MID);
       if (name.startsWith('Hat')) m.visible = !!hatted;
-      const own = { Hair: (f.hair ?? 1) === 1, Hair2: f.hair === 2, Hair3: f.hair === 3, Moustache: f.moustache, Beard: f.beard, Glasses: f.glasses, Gaungbaung: f.wrap, Flower: f.flower, Sandals: f.sandals }[name];
-      if (own !== undefined || ['Moustache', 'Beard', 'Glasses', 'Gaungbaung', 'Flower', 'Sandals'].includes(name)) m.visible = !!own;
+      if (m.morphTargetDictionary && 'Glum' in m.morphTargetDictionary) this.faces.push(m);
+      if (this.heads.includes(name)) m.visible = name === this.head1(!!hatted);
+      const has: Record<string, unknown> = { Moustache: f.moustache, Beard: f.beard, Glasses: f.glasses, Gaungbaung: f.wrap && !hatted, Flower: f.flower && !hatted && !f.wrap };
+      if (name in has) m.visible = !!has[name];
       if (name === 'Gaungbaung' && f.wrap) mat.color.set(f.wrap);
-      if (m.morphTargetDictionary) {
-        const at = m.morphTargetDictionary, k = m.morphTargetInfluences!;
-        k[at.Round] = f.round ?? 0;
-        k[at.Long] = f.long ?? 0;
-        k[at.Strong] = f.strong ?? 0;
-        this.faces.push(m);
-      }
-      if (name.startsWith('Hair') || name === 'Moustache' || name === 'Beard') {
-        // strands are cut out of the card, not blended, so they sort and cast shadows correctly
-        mat.transparent = false;
-        mat.alphaTest = 0.45;
-        // soft ends, where the screen is smoothed; the picture's own alpha is left alone, or the page shows through
-        mat.alphaToCoverage = true;
-        mat.blending = THREE.CustomBlending;
-        mat.blendSrc = THREE.OneFactor;
-        mat.blendDst = THREE.ZeroFactor;
-        mat.blendSrcAlpha = THREE.ZeroFactor;
-        mat.blendDstAlpha = THREE.OneFactor;
-        mat.depthWrite = true;
-      }
-      if (name.startsWith('Brows') || name.startsWith('Lashes')) {
-        mat.depthWrite = false;
-        m.castShadow = false;
-        m.renderOrder = 1;
-      }
-      if (name.startsWith('Eyes')) mat.envMapIntensity = sturdy ? 0.9 : 1.4;
-      if (name.startsWith('Teeth')) { mat.emissive.copy(mat.color); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.22; } // no light gets in there
+      if (name.startsWith('Eyes')) mat.envMapIntensity = 0.9;
     });
+    // faces differ by how round or long the head is, and by the nose
+    const shape = (bone: string, x: number, y: number, z: number) => model.getObjectByName(bone)?.scale.set(x, y, z);
+    const round = f.round ?? 0, long = f.long ?? 0, strong = f.strong ?? 0;
+    shape('head', 1 + round * 0.07 - long * 0.06 + strong * 0.02, 1 - round * 0.03 + long * 0.07, 1 + round * 0.03 - long * 0.03);
+    shape('nose', 0.92 + strong * 0.42 + round * 0.12 - long * 0.05, 0.92 + strong * 0.3 + long * 0.22, 0.94 + strong * 0.3 + long * 0.25);
     this.body.add(model);
     this.body.updateMatrixWorld(true);
     // packed models keep their true size in the bones, so the standing body is found through one of them
     const toBody = new THREE.Matrix4().copy(this.body.matrixWorld).invert();
     for (const m of whole) {
-      if (!m.isSkinnedMesh || /^(Brows|Lashes|Eyes|Teeth|Glasses)/.test(m.name)) continue;
-      const rest = new THREE.Matrix4().multiplyMatrices(toBody, m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
+      if (!m.isSkinnedMesh || /^(Eyes|Glasses)/.test(m.name)) continue;
+      const rest = new THREE.Matrix4().multiplyMatrices(toBody, m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix).premultiply(new THREE.Matrix4().makeScale(SMALL, SMALL, SMALL));
       makeFlesh(m.material as THREE.MeshStandardMaterial, this.paint, rest, m.name.startsWith('Body'));
     }
     // bones move the skin where the shape's own bounds do not follow, so a roomy ball
     // round the whole body says whether anyone is in view, standing, sitting or lying down
-    const middle = this.body.localToWorld(new THREE.Vector3(0, 0.8, 0));
+    const middle = this.body.localToWorld(new THREE.Vector3(0, 0.8 / SMALL, 0));
     for (const m of whole) m.boundingSphere = new THREE.Sphere(m.worldToLocal(middle.clone()), 2.2 / m.matrixWorld.getMaxScaleOnAxis());
     const side = (s: number) => (s < 0 ? 'L' : 'R');
     const pairs: ConstructorParameters<typeof Retarget>[3] = [
@@ -741,18 +749,15 @@ export class Avatar {
       : 0.28 + (this.features.cheer ?? 0) * 0.2 + this.gaze.k * 0.3 + Math.max(0, Math.sin(this.life * 0.37)) * 0.15;
     this.smile += ((grim ? 0 : glad) - this.smile) * Math.min(1, dt * 4);
     this.wow += ((!grim && on && g === 'startle' ? 1 : !grim && g === 'ask' ? 0.3 : 0) - this.wow) * Math.min(1, dt * 9);
-    for (const m of this.faces) {
-      const at = m.morphTargetDictionary!, k = m.morphTargetInfluences!;
-      k[at.Smile] = this.smile * (1 - this.wow);
-      k[at.Wow] = this.wow;
-    }
+    const glum = THREE.MathUtils.clamp(grim ? 1 : (0.3 - this.smile) * 3 - (this.features.cheer ?? 0) * 0.3, 0, 1);
+    for (const m of this.faces) m.morphTargetInfluences![m.morphTargetDictionary!.Glum] = glum;
 
     // ----- the eyes and head: to the speaker, or to the player when they are close
     const me = Avatar.me === this;
     const m = this.root.matrixWorld.elements;
     if (now && now.t <= now.long) {
       const floor = Avatar.floor?.by === this ? Avatar.floor : (Avatar.floor = { by: this, at: new THREE.Vector3(), until: 0 });
-      floor.at.set(m[12], m[13] + 1.55, m[14]);
+      floor.at.set(m[12], m[13] + 1.3, m[14]);
       floor.until = clock() + 0.7;
     }
     let want = 0;
@@ -760,7 +765,7 @@ export class Avatar {
     let pitch = 0;
     if (free && (this.who || me) && (this.work === 'none' || this.work === 'sit' || this.work === 'lead' || this.work === 'hand') && g !== 'away') {
       const look = (at: THREE.Vector3, reach: number) => {
-        const dx = at.x - m[12], dy = at.y - m[13] - (this.work === 'sit' ? 1.1 : 1.55), dz = at.z - m[14];
+        const dx = at.x - m[12], dy = at.y - m[13] - (this.work === 'sit' ? 0.85 : 1.3), dz = at.z - m[14];
         const flat = Math.hypot(dx, dz);
         if (flat > reach || flat < 0.25) return false;
         // the body's own right and front
@@ -870,7 +875,7 @@ export class Avatar {
     if (Math.abs(over) < 1e-4) { for (const l of this.legs) l.hip.rotation.z = 0; return; }
     // the feet stay where they are, and the free knee gives
     this.legs.forEach((l, i) => {
-      l.hip.rotation.z = -over / this.leg;
+      l.hip.rotation.z = -over / LEG;
       const free = Math.max(0, (i === 0 ? 1 : -1) * st.lean);
       l.hip.rotation.x += free * 0.12;
       l.knee.rotation.x -= free * 0.25;
@@ -888,8 +893,7 @@ export class Avatar {
     if (this.acted) this.straighten();
     const moving = speed > 0.15 && this.work !== 'sit';
     this.blend += ((moving ? 1 : 0) - this.blend) * Math.min(1, dt * 9);
-    const LEG = this.leg;
-    const stride = (speed > 2.8 ? 0.92 : speed < 1.1 ? 0.55 : 0.68) * (0.4 + 0.6 * LEG / 0.86); // step length in metres
+    const stride = speed > 2.8 ? 0.72 : speed < 1.1 ? 0.42 : 0.54; // step length in metres
     const planted: number[] = [];
     if (moving) {
       const advance = distance / (2 * stride);
@@ -902,6 +906,7 @@ export class Avatar {
       }
     }
     let lowest = 0;
+    const reach = stride / SMALL; // as the joints measure it
     const lift = stairs ? 1.8 : 1;
     this.legs.forEach((leg, i) => {
       const p = leg.phase;
@@ -909,12 +914,12 @@ export class Avatar {
       let knee = 0;
       let raise = 0;
       if (p < 0.5) {
-        x = stride / 2 - (p / 0.5) * stride;
+        x = reach / 2 - (p / 0.5) * reach;
         knee = 0.08;
       } else {
         const t = (p - 0.5) / 0.5;
         const s = t * t * (3 - 2 * t);
-        x = -stride / 2 + s * stride;
+        x = -reach / 2 + s * reach;
         knee = Math.sin(Math.PI * t) * 0.95 * lift;
         raise = Math.sin(Math.PI * t) * 0.3 * lift;
       }
@@ -982,7 +987,7 @@ export class Avatar {
         leg.knee.rotation.x += (0.25 - Math.cos(turn) * 0.32) * this.sit;
       }
     }
-    this.body.position.y -= 0.04 * this.bend + this.sit * (this.leg - 0.12);
+    this.body.position.y -= 0.04 * this.bend + this.sit * (LEG - 0.12);
     const [left, right] = this.arms;
     const set = (arm: Arm, shoulder: number, elbow: number, amount = 1) => {
       arm.shoulder.rotation.x = arm.shoulder.rotation.x * (1 - amount) + shoulder * amount;

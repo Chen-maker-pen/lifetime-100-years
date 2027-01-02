@@ -76,7 +76,7 @@ export class Fleet {
     });
     this.pools = inst(poolGeometry(), poolMaterial(), ROOM, false);
     this.pools.renderOrder = 3;
-    // simple riders: a shirt in anyone's colour over a longyi, skin and hair
+    // simple riders: a shirt in anyone's colour over trousers, skin and hair
     const f = parts(true, false);
     const tint = (g: THREE.BufferGeometry, hex: string) => {
       const flat = g.index ? g.toNonIndexed() : g;
@@ -90,7 +90,7 @@ export class Fleet {
       shirt: inst(f.shirt, bareMaterial({ roughness: 0.85 }), ROOM * 2, true),
       rest: inst(mergeGeometries([tint(f.cloth, LONGYIS[0]), tint(f.skin, SKINS[0]), tint(f.hair, '#14110e')])!, TRIM, ROOM * 2, true),
     };
-    this.helmets = inst(new THREE.SphereGeometry(0.142, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1, 1.02, 1.12), PAINT_PLAIN, ROOM * 2, true);
+    this.helmets = inst(new THREE.SphereGeometry(0.262, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(0.3).scale(1, 1, 1.02), PAINT_PLAIN, ROOM * 2, true);
     for (const [who, key] of [['man', 'sit-man'], ['woman', 'sit-woman']] as const) {
       loadBaked(key).then((b) => {
         if (!b) return;
@@ -173,7 +173,7 @@ export class Fleet {
       this.put(this.simple.rest, this.n);
     }
     if (helmet) {
-      this.n.makeTranslation(x, y + 1.235, z - 0.005).premultiply(this.m);
+      this.n.makeTranslation(x, y + 1.27, z + 0.01).premultiply(this.m);
       this.put(this.helmets, this.n, this.c.set(['#1b1c1f', '#e8e6e0', '#a8221c', '#1d3f7a', '#c9a02a'][look % 5]));
     }
   }

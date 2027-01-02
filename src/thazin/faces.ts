@@ -2,7 +2,7 @@ import type { ModelName } from './villager';
 
 // Whose face it is. Six bodies serve the whole country, so each is given a face
 // of its own from three shapes (round, long, strong), and its own hair,
-// whiskers, glasses or headwrap. The same clothes always give the same person.
+// whiskers, glasses or cap. The same clothes always give the same person.
 
 export interface Features {
   /** 0 to 1 each. */
@@ -10,11 +10,10 @@ export interface Features {
   /** Which of the model's heads of hair. */
   hair?: 1 | 2 | 3;
   moustache?: boolean; beard?: boolean; glasses?: boolean;
-  /** The silk headwrap (ခေါင်းပေါင်း), by its colour. */
+  /** A flat cap, by its colour. */
   wrap?: string;
   /** Jasmine in the hair. */
   flower?: boolean;
-  sandals?: boolean;
   /** Head to foot, 1 is usual. */
   tall?: number;
   /** -1 to 1: how readily they smile. */
