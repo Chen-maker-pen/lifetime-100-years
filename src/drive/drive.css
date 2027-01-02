@@ -11,6 +11,7 @@
 #drive .speed small { font-size: .9rem; line-height: 1; }
 #drive button { display: flex; align-items: center; gap: 7px; align-self: center; padding: 4px 12px 4px 6px; border: 0; border-radius: 18px; background: #1c0f12a6; text-shadow: none; line-height: 1.6; }
 #drive button:hover, #drive button:focus-visible { background: var(--ruby); }
+#drive button[aria-pressed='true'] { background: var(--padauk); color: #1c0f12; }
 /* the street's name moves up from beside the left door mirror, and nothing lies on the driver's buttons */
 body.at-wheel #road { top: 92px; bottom: auto; }
 body.at-wheel.racing #road { top: 232px; }

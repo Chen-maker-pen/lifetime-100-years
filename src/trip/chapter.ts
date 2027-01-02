@@ -1675,8 +1675,15 @@ export function createChapter(env: ChapterEnv) {
       } }];
     },
   });
+  function flipTaxi() {
+    if (run.scene || run.full || run.alarm) return;
+    living.taxi = !living.taxi;
+    miniTimer = 0;
+    if (living.taxi) ui.toast('Taxi ဖွင့်ပြီ။ ခရီးသည်တွေ ခေါ်လိမ့်မယ် · Taxi on: passengers will ask for a ride', true);
+    else ui.toast(living.hired ? 'Taxi ပိတ်ပြီ။ ဒီခရီးသည်ကိုတော့ ပို့ပေးပါ · Taxi off, after this passenger' : 'Taxi ပိတ်ပြီ။ ခရီးသည် မခေါ်တော့ဘူး · Taxi off: nobody will ask for a ride', true);
+  }
   drive.onRide = (v) => things.push(vehicleThing(v));
-  drive.hud.onPress = (b) => { if (b === 'off') drive.dismount(); else if (b === 'horn') drive.horn(); else if (b === 'radio') tuneRadio(); else drive.toggleView(); };
+  drive.hud.onPress = (b) => { if (b === 'off') drive.dismount(); else if (b === 'horn') drive.horn(); else if (b === 'radio') tuneRadio(); else if (b === 'taxi') flipTaxi(); else drive.toggleView(); };
   drive.onHorn((h) => {
     const name = h.kind === 'trishaw' ? 'bell.bicycle' : h.kind === 'moto' ? 'horn.motorbike' : h.kind === 'truck' ? 'horn.truck' : 'horn.car';
     audio.play(name, { x: h.x, y: p.y + 1, z: h.z });
@@ -1792,11 +1799,12 @@ export function createChapter(env: ChapterEnv) {
   // -----------------------------------------------------------------------
   // Next step: one line, the single thing to do now
 
-  function nextStep(): { my: string; en: string; at?: P2 | null } {
+  interface Todo { my: string; en: string; at?: P2 | null; who?: [string, string] }
+  function nextStep(): Todo {
     if (mark && phase === 'roam' && !auto.on) return { my: `${mark.my} ကို သွားမယ်`, en: `On the way to ${mark.en}`, at: mark };
     return storyStep();
   }
-  function storyStep(): { my: string; en: string; at?: P2 | null } {
+  function storyStep(): Todo {
     if (auto.on) return { my: auto.line[0], en: auto.line[1] };
     const n = (k: SackAt['on']) => count(k);
     switch (phase) {
@@ -2087,6 +2095,7 @@ export function createChapter(env: ChapterEnv) {
     else if (knock > 0) sound.thud(knock);
     // whoever did not get out of the way is thrown clear; the vehicle hardly slows
     drive.hired = living.hired;
+    drive.hud.taxi(run.scene || run.full || run.alarm ? null : living.taxi);
     const c = drive.striker;
     if (c && phase !== 'end') {
       const n = living.knock(c) + roam.folk.knock(c);
@@ -2146,28 +2155,74 @@ export function createChapter(env: ChapterEnv) {
     const way = d > 70 ? findWay(drive.net, p, mark) : null;
     markWay = [{ x: p.x, z: p.z }, ...(way?.line ?? []), { x: mark.x, z: mark.z }];
   }
+  /** The way by road to the next step, while it is a good walk or drive off and the player has not asked for another place. */
+  let lead: { to: P2; line: P2[] } | null = null;
+  let leadFrom: P2 = { x: 0, z: 0 };
+  let leadTimer = 0;
+  function followGoal(dt: number) {
+    if ((leadTimer -= dt) > 0) return;
+    leadTimer = 0.5;
+    const to = phase === 'roam' && !mark && !auto.on ? storyStep().at : null;
+    // close by, the arrow finds the way on foot
+    if (!to || dist(p, to) < (drive.riding ? 25 : 70)) { lead = null; return; }
+    if (lead && dist(lead.to, to) < 2 && dist(leadFrom, p) < 4) return;
+    leadFrom = { x: p.x, z: p.z };
+    const way = findWay(drive.net, { ...leadFrom, ...(drive.riding ? { h: p.heading } : {}) }, to);
+    lead = way && { to: { x: to.x, z: to.z }, line: [...way.line, { x: to.x, z: to.z }] };
+  }
+  /** A point of that way up to 25 m farther on than the player. */
+  function aheadOf(line: P2[]): P2 {
+    let i = 0;
+    line.forEach((q, k) => { if (dist(q, p) < dist(line[i], p)) i = k; });
+    const turn = (k: number) => Math.atan2(line[k + 1].x - line[k].x, line[k + 1].z - line[k].z);
+    // not past a corner until the player is at it, or it would point through the houses
+    const from = i < line.length - 1 ? turn(i) : 0;
+    while (i < line.length - 1 && dist(line[i], p) < 25 && (dist(line[i], p) < 9 || Math.cos(turn(i) - from) > 0.8)) i++;
+    return line[i];
+  }
+  /** What both maps draw. A passenger waiting at the kerb never takes the line from a place the player asked for. */
+  function mapped() {
+    const own = run.route?.() ?? null;
+    const way = living.route;
+    const s = storyStep();
+    const ride = way && { line: way.line, name: way.to.name, sure: way.aboard };
+    const led = !own && !way && !mark && !!lead;
+    const route = own ?? (way?.aboard ? ride : mark && markWay ? { line: markWay, name: [mark.my, mark.en] as [string, string], sure: true } : ride || (lead && led ? { line: lead.line, name: s.who ?? [s.my, s.en] as [string, string], sure: true } : null));
+    // someone the player is being led to has the map to themselves
+    const alone = !!s.who && !way && !mark;
+    return { s, led, route, near: !!way, dots: [...(alone ? [] : living.dots()), ...run.dots?.() ?? []], garage: alone ? [] : drive.owned() };
+  }
   const atlas = new Atlas({
     view() {
-      const way = living.route, own = run.route?.(), s = storyStep();
+      const { s, led, route: way, dots, garage } = mapped();
       return {
-        player: { x: p.x, z: p.z, heading: p.heading }, goal: s.at ? { x: s.at.x, z: s.at.z, my: s.my, en: s.en } : null, mark,
-        route: own?.line ?? way?.line ?? markWay, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(),
+        player: { x: p.x, z: p.z, heading: p.heading }, goal: s.at ? { x: s.at.x, z: s.at.z, my: s.who?.[0] ?? s.my, en: s.who?.[1] ?? s.en, ...(s.who ? { about: [s.my, s.en] as [string, string] } : {}) } : null, mark, led,
+        route: way?.line ?? null, dots, garage,
       };
     },
-    guide(to) { mark = to; markWay = null; markTimer = 0; followMark(0); },
+    guide(to) {
+      // the next step is led to anyway, once nothing else is asked for
+      const goal = storyStep().at;
+      mark = to && goal && phase === 'roam' && !auto.on && dist(to, goal) < 1 ? null : to;
+      markWay = null;
+      markTimer = leadTimer = 0;
+      followMark(0);
+      followGoal(0);
+    },
     close: () => { atlas.close(); miniTimer = 0; },
   });
   let miniTimer = 0;
   function drawMini(dt: number) {
     followMark(dt);
+    followGoal(dt);
     miniTimer -= dt;
     if (miniTimer > 0) return;
     miniTimer = 0.25;
     const road = roadAt(p.x, p.z, p.heading);
     ui.road(road ? [road.my, road.en] : null);
     const step = nextStep();
-    const way = living.route;
-    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots: [...living.dots(), ...run.dots?.() ?? []], garage: drive.owned(), zoom: way ? 2.4 : 3.2, route: run.route?.() ?? (way ? { line: way.line, name: way.to.name, sure: way.aboard } : markWay && mark ? { line: markWay, name: [mark.my, mark.en], sure: true } : null) });
+    const { route: way, near, dots, garage } = mapped();
+    drawMap(mini, { player: { x: p.x, z: p.z, heading: p.heading }, marker: step.at ?? null, dots, garage, zoom: near ? 2.4 : 3.2, route: way });
     // the gold pointer on the rim, towards what there is to do
     const d = step.at ? dist(p, step.at) : 0;
     needle.hidden = d < 6;
@@ -2509,6 +2564,7 @@ export function createChapter(env: ChapterEnv) {
       if (where() === 'farm' && !living.journalOpen() && farm.key(code)) return true;
       if (code === 'KeyE') return use();
       if (code === 'KeyK') { sleep(); return true; }
+      if (drive.riding && code === 'KeyT') { flipTaxi(); return true; }
       if (drive.riding && code === 'KeyH') { drive.horn(); return true; }
       if (drive.riding && code === 'KeyV') { drive.toggleView(); return true; }
       if (drive.riding?.kind === 'car' && code === 'Digit4') { tuneRadio(); return true; }
@@ -2580,7 +2636,7 @@ export function createChapter(env: ChapterEnv) {
     get seen() {
       const talking = beats.length > 0 || farm.talking;
       return {
-        goal: nextStep(), mapOpen: atlas.isOpen, journalOpen: living.journalOpen(),
+        goal: nextStep(), ahead: lead && !mark && !living.route ? aheadOf(lead.line) : null, mapOpen: atlas.isOpen, journalOpen: living.journalOpen(),
         engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
         away: !talking && (asleep || !!run.alarm || !!run.scene || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
       };
@@ -2631,6 +2687,8 @@ export function createChapter(env: ChapterEnv) {
       drive,
       get prompt() { return prompt(); },
       get step() { return nextStep(); },
+      get ahead() { return lead && aheadOf(lead.line); },
+      get mapped() { return mapped(); },
       use,
       ride: () => ride && { kind: ride.kind, sit: ride.sit },
       busPress,

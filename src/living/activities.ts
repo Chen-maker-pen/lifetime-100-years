@@ -53,7 +53,7 @@ const INFO: Record<Id, { title: T2; where: T2 }> = {
   gold: { title: ['ရွှေဆိုင်းခတ်', 'Beat gold leaf'], where: ['မန္တလေး ရွှေဆိုင်းတန်း', 'gold beaters’ street, Mandalay'] },
   chinlone: { title: ['ခြင်းလုံးခတ်', 'Play chinlone'], where: ['ရွာတိုင်းရဲ့ စေတီရင်ပြင်', 'on every village green'] },
   fish: { title: ['ငါးမျှား', 'Go fishing'], where: ['သဇင်ဆိပ်နဲ့ မြို့ဆိပ်ကမ်း', 'the jetties on both banks'] },
-  fares: { title: ['Taxi မောင်း', 'Drive a taxi'], where: ['မန္တလေးမြို့ထဲ ကား၊ ဆိုင်ကယ်၊ ဆိုက်ကားနဲ့', 'in Mandalay, by car, motorbike or trishaw'] },
+  fares: { title: ['Taxi မောင်း', 'Drive a taxi'], where: ['မန္တလေးမြို့ထဲ ကား၊ ဆိုင်ကယ်၊ ဆိုက်ကားနဲ့ (မောင်းရင်း T နှိပ်ပြီး Taxi ဖွင့်)', 'in Mandalay, by car, motorbike or trishaw (press T at the wheel)'] },
   run: { title: ['တံတားအသွားအပြန်', 'The bridge run'], where: ['ရွာသစ်က ကိုဇော်ဆီမှာ', 'ask Ko Zaw in Ywa Thit'] },
   lamp: { title: ['ဆီမီးပူဇော်', 'Offer a lamp'], where: ['ရွာတိုင်းရဲ့ စေတီ', 'at any village pagoda'] },
 };
@@ -274,6 +274,8 @@ export function createActivities(host: ActivityHost) {
   }
   let fare: Fare | null = null;
   let nextFare = 2;
+  /** Nobody asks for a ride until the driver has said they are carrying passengers. */
+  let taxi = false;
   const rate = { trishaw: 13, moto: 9, car: 12 };
   const pace = { trishaw: 3, moto: 6, car: 6 };
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
@@ -319,7 +321,7 @@ export function createActivities(host: ActivityHost) {
     alight(dt);
     if (!fare) {
       nextFare -= dt;
-      if (v && nextFare <= 0 && host.free() && !run) { nextFare = 6; hailFare(v); }
+      if (taxi && v && nextFare <= 0 && host.free() && !run) { nextFare = 6; hailFare(v); }
       return;
     }
     const x = fare;
@@ -495,6 +497,13 @@ export function createActivities(host: ActivityHost) {
     extras: (): Extra[] => [...(fare ? [fare.who] : []), ...(leaver ? [leaver.who] : [])],
     /** A passenger is aboard; and one has just got out and is paying. */
     get hired() { return fare?.is === 'aboard'; },
+    /** Carrying passengers, or driving for oneself. Whoever is already aboard is still taken where they are going. */
+    get taxi() { return taxi; },
+    set taxi(on: boolean) {
+      taxi = on;
+      if (on) nextFare = 0.5;
+      else if (fare && fare.is !== 'aboard') fare = null;
+    },
     get alighting() { return !!leaver && leaver.t < 3.2 && Math.abs(host.vehicle()?.speed ?? 9) < 1; },
     dots: () => (fare && fare.is !== 'aboard' ? [{ x: fare.from.at.x, z: fare.from.at.z, color: '#ff9a4a' }] : []),
     /** The line to draw on the map: to who is waiting, or on to where they want to go. */
@@ -511,6 +520,10 @@ export function createActivities(host: ActivityHost) {
       race(dt);
       if (run) clockFace(clock(run.t), `ဂိတ် ${run.i + 1}/${gates.length}`, run.t ? `Ko Zaw: ${clock(RUN_TARGET)}` : 'The clock starts when you pull away');
       else if (fare && host.vehicle()) fareFace(fare);
+      else if (taxi && host.vehicle() && host.free()) {
+        const inTown = corners.some((c) => dist(c.at, p) < 130);
+        clockFace('TAXI', inTown ? 'ခရီးသည် ရှာနေတယ် · T နှိပ်ရင် Taxi ပိတ်မယ်' : 'ခရီးသည်တွေက မန္တလေးမြို့ထဲမှာ ရှိတယ် · T နှိပ်ရင် Taxi ပိတ်မယ်', inTown ? 'Looking for a passenger · T: taxi off' : 'Passengers wait in Mandalay · T: taxi off');
+      }
       else hud.hidden = true;
 
       // the cane ball: idly round the circle, or in time with the game
