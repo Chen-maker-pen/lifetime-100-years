@@ -19,8 +19,8 @@ import './ghost.css';
 
 /** The fire, on the open side of the green. */
 const FIRE = F(33.2, 127.6);
-/** Where each lamp stands, in metres from it, in the order he thinks of them: always across the green. */
-const LAMPS: [number, number][] = [[8, 5], [-10, 6], [13, -3], [-13, 15], [4, 13]];
+/** Where each lamp stands, in metres from it, in the order he thinks of them: always across the green, and the first in plain sight. */
+const LAMPS: [number, number][] = [[4, 12], [-10, 6], [13, -3], [-13, 15], [8, 5]];
 /** Seconds beside a lamp before it burns. */
 const KINDLE = 1;
 const HEARTS = 3;
