@@ -244,6 +244,8 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
     const mid = { x: (view.x0 + view.x1) / 2, z: (view.z0 + view.z1) / 2 };
     // the corner map is round; the big one is square
     const reach = (view.x1 - view.x0) * 0.4;
+    // a name never lies over the line to follow
+    const covers = (x: number, z: number) => !!o.route?.line.some((q) => Math.hypot(q.x - x, q.z - z) < 9);
     for (const r of ROADS) {
       let best = Infinity, at = { x: 0, z: 0, turn: 0 };
       for (let i = 1; i < r.line.length; i++) {
@@ -252,7 +254,7 @@ export function drawMap(canvas: HTMLCanvasElement, o: MapOptions = {}) {
         for (let k = 0; k <= n; k++) {
           const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n;
           const d = Math.abs(Math.hypot(x - mid.x, z - mid.z) - reach * 0.45);
-          if (Math.hypot(x - mid.x, z - mid.z) < reach && d < best) {
+          if (Math.hypot(x - mid.x, z - mid.z) < reach && d < best && !covers(x, z)) {
             let turn = Math.atan2((b.z - a.z) * sz, (b.x - a.x) * sx);
             if (turn > Math.PI / 2 + 0.01) turn -= Math.PI; else if (turn <= -Math.PI / 2 + 0.01) turn += Math.PI;
             best = d;
