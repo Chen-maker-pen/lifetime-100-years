@@ -18,6 +18,19 @@ body.dreaming .hud-top, body.dreaming .place, body.dreaming .side, body.dreaming
 body.dreaming .race-guide { top: 7vh; }
 .dream-keys { position: fixed; right: 4vw; bottom: 8vh; z-index: 17; display: flex; gap: 16px; opacity: 0; transition: opacity .6s; color: var(--cream, #fff4dd); text-shadow: 0 1px 4px #000; pointer-events: none; }
 .dream-keys.on { opacity: 1; }
+.dream-goal { position: fixed; left: 50%; top: 24px; z-index: 17; display: grid; justify-items: center; width: max-content; max-width: min(620px, 60vw); padding: 8px 22px 12px; transform: translateX(-50%); border-radius: 12px; background: #1c0f12cc; color: var(--cream, #fff4dd); text-align: center; visibility: hidden; opacity: 0; transition: opacity .5s, background .3s; }
+.dream-goal.on { visibility: visible; opacity: 1; }
+.dream-goal.off { background: #8e1824f0; }
+.dream-goal > b { font-size: 1.15rem; line-height: 1.8; }
+.dream-goal > small { font-size: .92rem; line-height: 1.4; opacity: .88; }
+.dream-goal .acts { display: flex; gap: 10px; margin-top: 8px; }
+.dream-goal button { display: flex; align-items: center; gap: 8px; padding: 3px 12px; border: 0; border-radius: 8px; background: #fff4dd1f; color: inherit; font: inherit; font-size: .9rem; line-height: 1.7; cursor: pointer; }
+.dream-goal button:hover, .dream-goal button:focus-visible { background: #fff4dd40; }
+.dream-goal button small { opacity: .8; }
+.dream-goal.off button:first-child { background: #fff4dd; color: #7a1420; font-weight: 700; }
+/* the ride keeps the corner map, with the way to go on it */
+body.dreaming.dream-ride #minimap:not(.hidden), body.dreaming.dream-ride #mapring { display: block !important; }
+body.dreaming.dream-ride #minimap.hidden ~ #mapring { display: none !important; }
 .dream-keys kbd { margin-right: 7px; padding: 3px 9px; border-radius: 6px; background: #1c0f12b0; font-size: 1rem; }
 body.dreaming-page .hud-top, body.dreaming-page .place, body.dreaming-page .side, body.dreaming-page #mood, body.dreaming-page #sleep, body.dreaming-page footer, body.dreaming-page #minimap, body.dreaming-page #road, body.dreaming-page #drive, body.dreaming-page #dev, body.dreaming-page .race-home { display: none; }
 
