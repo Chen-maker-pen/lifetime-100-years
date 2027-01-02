@@ -663,8 +663,8 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
 
   function carry() {
     const f = me(), y = p.y - VILLAGE.y, sx = Math.sin(p.heading), sz = Math.cos(p.heading);
-    if (hand === 'sheaf') for (const o of sheafs) if (o.visible && o.userData.up) { const k = o.userData.up - 1; o.position.set(f.x + sz * (k - (load - 1) / 2) * 0.13, y + 1.6 + (k % 2) * 0.12, f.z - sx * (k - (load - 1) / 2) * 0.13); o.rotation.set(0, Math.atan2(-sz, sx), 0); }
-    if (hand === 'wood') sticks.forEach((o, i) => { const k = i - wood.length; if (k < 0 || k >= load) return; o.position.set(f.x + sx * 0.34, y + 1.02 + k * 0.055, f.z + sz * 0.34); o.rotation.set(Math.PI / 2, 0, -p.heading + k * 0.15 + Math.PI / 2); });
+    if (hand === 'sheaf') for (const o of sheafs) if (o.visible && o.userData.up) { const k = o.userData.up - 1; o.position.set(f.x + sz * (k - (load - 1) / 2) * 0.13, y + 1.7 + (k % 2) * 0.12, f.z - sx * (k - (load - 1) / 2) * 0.13); o.rotation.set(0, Math.atan2(-sz, sx), 0); }
+    if (hand === 'wood') sticks.forEach((o, i) => { const k = i - wood.length; if (k < 0 || k >= load) return; o.position.set(f.x + sx * 0.34, y + 0.8 + k * 0.055, f.z + sz * 0.34); o.rotation.set(Math.PI / 2, 0, -p.heading + k * 0.15 + Math.PI / 2); });
   }
 
   const eye = new THREE.Vector3(), look = new THREE.Vector3();

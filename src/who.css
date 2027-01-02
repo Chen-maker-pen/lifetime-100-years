@@ -1,4 +1,6 @@
-.who-page { position: fixed; inset: 0; z-index: 120; overflow: auto; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 20px 4vw; box-sizing: border-box; background: radial-gradient(ellipse at 50% 42%, #5a2a2f, #1c0f12 75%); color: #fff4dd; font-family: system-ui, -apple-system, 'Myanmar Sangam MN', 'Noto Sans Myanmar', 'Myanmar Text', sans-serif; text-align: center; }
+@import '@fontsource/noto-sans-myanmar/myanmar-400.css';
+@import '@fontsource/noto-sans-myanmar/myanmar-600.css';
+.who-page { position: fixed; inset: 0; z-index: 120; overflow: auto; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 20px 4vw; box-sizing: border-box; background: radial-gradient(ellipse at 50% 42%, #5a2a2f, #1c0f12 75%); color: #fff4dd; font-family: 'Noto Sans Myanmar', system-ui, -apple-system, 'Myanmar Sangam MN', 'Myanmar Text', sans-serif; text-align: center; }
 .who-page h2 { margin: 0; font-size: clamp(1.7rem, 3.6vw, 3rem); font-weight: 800; line-height: 1.6; }
 .who-page p { margin: 0; line-height: 1.7; }
 .who-page .en { font-size: 1.1rem; }
