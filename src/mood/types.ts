@@ -28,6 +28,10 @@ export interface MoodThing {
   pos(): THREE.Vector3 | null;
   /** For something wide and flat, such as a field: how far along the pointer's ray it is, or null. */
   hit?(ray: THREE.Ray): number | null;
+  /** Metres further off than it stands, where E is concerned: for something that follows at the player's heels. */
+  shy?(): number;
+  /** A click on it that needs no menu; x and z are where on the ground it fell. True when used. */
+  tap?(at: { x: number; z: number }): boolean;
   name(): string;
   state(): string;
   menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[];
@@ -102,9 +106,11 @@ export interface MoodHost {
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
   /** The nearest tea stall with a board to play chess or checkers at (src/board). */
-  boardGame(): { my: string; en: string; at: P2 } | null;
+  boardGame(): { my: string; en: string; at: P2; /** From the player's seat to the other one. */ dir: P2 } | null;
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
+  /** A scene of a mood built round this one has the player's hands and keys just now. */
+  held?(): boolean;
   readonly stakes?: Stakes;
   /** Clears this mood's save and starts it again from the beginning. */
   restart(): void;
@@ -135,6 +141,10 @@ export interface MoodRun {
   job?(): AutoJob | null;
   /** The player's hands are on this mood's field work. */
   readonly working?: boolean;
+  /** Whether the E key is the mood's own just now, so that nothing else near by offers itself for it. */
+  reaches?(): boolean;
+  /** Bits fly from under the player's hands while they work, though nothing goes by itself. */
+  readonly dusty?: boolean;
   /** Stops that work. */
   halt?(): void;
   /** What there is to choose for the Auto farm button's work. */
@@ -159,6 +169,8 @@ export interface MoodRun {
   readonly locked?: boolean;
   /** What the body is doing, over whatever the farm would show. */
   readonly pose?: Avatar['work'] | null;
+  /** What they are carrying, over the same. */
+  readonly hold?: Avatar['hold'] | null;
   /** The mood holds the player's feet off the ground. */
   readonly lifted?: boolean;
   /** Walking speed, 1 as usual. */

@@ -42,6 +42,7 @@ export function createFree(host: MoodHost): MoodRun {
     ...host,
     load: <T extends object>(f: () => T): T => ({ ...f(), ...s.farm as Partial<T> }),
     keep(f) { s.farm = f as FarmState; keep(); },
+    held: () => race.racing || paint.on,
   });
   const race = createRace({
     ...host,
@@ -56,9 +57,10 @@ export function createFree(host: MoodHost): MoodRun {
 
   // ----- The list in the journal: pick one and be there
   const home = F(START.x, START.z);
-  const beside = () => { const t = host.boardGame()?.at; return t ? { ...host.clear({ x: t.x + 1.6, z: t.z + 1.6 }), h: Math.PI / 4 } : null; };
+  /** Behind the player's own seat, where nothing stands overhead. */
+  const beside = () => { const t = host.boardGame(); return t && { x: t.at.x - t.dir.x * 2.6, z: t.at.z - t.dir.z * 2.6, h: Math.atan2(-t.dir.x, -t.dir.z) }; };
   const LIST: { id: Doing; title: T2; text: T2; to: { x: number; z: number; h: number } | null; next(): { my: string; en: string; at?: P2 | null; who?: T2 } | null }[] = [
-    { id: 'farm', title: ['🌾 လယ်စိုက်မယ်', 'Farm'], text: ['စပါးနဲ့ သီးနှံတွေ စိုက်၊ ရိတ်၊ လယ်မြေ ဝယ်', 'Plant and harvest, and buy land of your own'], to: { ...home, h: START.heading + Math.PI }, next: () => farm.next!() },
+    { id: 'farm', title: ['🌾 လယ်စိုက်မယ်', 'Farm'], text: ['စပါး၊ သီးနှံ၊ သစ်သီးပင် စိုက်၊ တိရစ္ဆာန် မွေး၊ လယ်မြေ ဝယ်', 'Grow rice, crops and fruit, raise animals, and buy land'], to: { ...home, h: START.heading + Math.PI }, next: () => farm.next!() },
     { id: 'trade', title: ['🧺 ဈေးရောင်း ဈေးဝယ်မယ်', 'Trade'], text: ['မန္တလေးဈေးမှာ သီးနှံရောင်း၊ ပါဆယ်ပို့၊ ဆိုင်တွေမှာ ဝယ်', 'Sell crops in Mandalay, deliver parcels, and go round the shops'], to: { x: KYAW.x, z: KYAW.z + 2.5, h: 0 }, next: () => ({ my: 'ဦးကျော်ဆီမှာ သီးနှံရောင်းပါ။ ကိုသူရဆီမှာ ပါဆယ်ပို့တဲ့အလုပ် ရှိတယ်', en: 'Sell crops to U Kyaw. Ko Thura has parcels to deliver', at: KYAW }) },
     { id: 'race', title: ['🏁 ကားပြိုင်မယ်', 'Race'], text: ['ဆိုင်ကယ် ဒါမှမဟုတ် ကားနဲ့ ကြိုက်တဲ့လမ်း ရွေးပြိုင်၊ ဆုကြေးယူ', 'By motorbike or car, on any course you like, for prize money'], to: FORECOURT, next: () => ({ my: 'သူငယ်ချင်းတွေနဲ့ စကားပြောပြီး လမ်းရွေးပါ', en: 'Talk to your friends and pick a course', at: TABLE }) },
     { id: 'carts', title: ['🐂 လှည်းပြိုင်မယ်', 'Race bullock carts'], text: ['သဇင်ရွာ ပွဲတော်ကွင်းမှာ', 'At Thazin’s festival field'], to: FAIR.arrive, next: () => ({ my: 'ဒေါ်စိန်မြဆီမှာ စာရင်းသွင်းပြီး ပြိုင်ပါ', en: 'Tell Daw Sein Mya you are ready to race', at: FAIR.daw }) },
@@ -70,6 +72,7 @@ export function createFree(host: MoodHost): MoodRun {
   const shut = () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })); };
   function go(d: (typeof LIST)[number]) {
     shut();
+    if (farm.lifted) { host.toast(['ကျွဲပေါ်က အရင်ဆင်းပါ', 'Get down first'], false); return; }
     const to = d.to;
     if (to && Math.hypot(host.p.x - to.x, host.p.z - to.z) > 40 && !host.travel(to)) return;
     s.doing = d.id;
@@ -83,7 +86,10 @@ export function createFree(host: MoodHost): MoodRun {
     job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
     keyUp(code) { farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
-    get lifted() { return paint.lifted; },
+    get lifted() { return paint.lifted || farm.lifted; },
+    get dusty() { return farm.dusty; },
+    get hold() { return farm.hold; },
+    reaches: () => !!farm.reaches?.(),
     get lite() { return paint.lite; },
     get working() { return !!farm.working; },
     get pose() { return farm.pose; },

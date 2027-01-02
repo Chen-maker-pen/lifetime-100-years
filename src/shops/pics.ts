@@ -12,4 +12,4 @@ export function pic(id: string, cls = 'pic') {
   return i;
 }
 /** What is grown goes by its crop; two of those share a name with something from a shop. */
-export const cropPic = (id: string) => ({ corn: 'cornCrop', sunflower: 'sunflowerCrop', rice: 'paddy' } as Record<string, string>)[id] ?? id;
+export const cropPic = (id: string) => ({ corn: 'cornCrop', sunflower: 'sunflowerCrop', rice: 'paddy', lime: 'limes' } as Record<string, string>)[id] ?? id;

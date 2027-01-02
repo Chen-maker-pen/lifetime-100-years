@@ -77,8 +77,12 @@ export function createDreams(base: MoodHost): MoodRun {
     ...host,
     load: <T extends object>(f: () => T): T => ({ ...f(), ...s.farm as Partial<T> }),
     keep(f) { s.farm = f as FarmState; keep(); },
+    held: () => s.stage !== 'free' || rice.on || bell.on || mud.on || ghost.on || feast.on || race.racing || paint.on,
   });
-  const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], () => !s.done.includes('rice'), () => {
+  const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], {
+    get: () => s.field,
+    set(f) { s.field = f; keep(); },
+  }, () => !s.done.includes('rice'), () => { rice.stop(); if (s.along) grandpa.follow(); else waitHere(); }, () => {
     s.along = true;
     keep();
     grandpa.follow();
@@ -113,7 +117,7 @@ export function createDreams(base: MoodHost): MoodRun {
   });
   const book = createNotebook({
     pick: (id) => dream(id),
-    begun: (id) => !s.done.includes(id) && ((id === 'bell' && bell.begun) || (id === 'mud' && mud.begun) || (id === 'ghost' && ghost.begun)),
+    begun: (id) => !s.done.includes(id) && ((id === 'rice' && rice.begun) || (id === 'bell' && bell.begun) || (id === 'mud' && mud.begun) || (id === 'ghost' && ghost.begun)),
     shut: () => { if (s.brought && !s.brought.told) { s.brought.told = true; keep(); host.toast(brought(s.brought.kyat), true); } },
     feast: { get due() { return feast.due; }, get owed() { return !!s.debt; }, start: () => feast.start() },
     far,
@@ -234,7 +238,7 @@ export function createDreams(base: MoodHost): MoodRun {
   const mine: MoodThing[] = [
     {
       id: 'dream-grandpa', r: 1.1,
-      pos: () => (s.stage !== 'free' || race.racing ? null : s.along || feast.home ? (grandpa.here && !grandpa.riding ? new THREE.Vector3(grandpa.at.x, grandpa.at.y + 1.2, grandpa.at.z) : null) : (() => { const m = race.garage.crew.get('thet')!; return new THREE.Vector3(m.x, m.y + 1, m.z); })()),
+      pos: () => (s.stage !== 'free' || race.racing || rice.on ? null : s.along || feast.home ? (grandpa.here && !grandpa.riding ? new THREE.Vector3(grandpa.at.x, grandpa.at.y + 1.2, grandpa.at.z) : null) : (() => { const m = race.garage.crew.get('thet')!; return new THREE.Vector3(m.x, m.y + 1, m.z); })()),
       name: () => FRIENDS.thet.name.join(' · '),
       state: () => FRIENDS.thet.role.join(' · '),
       menu: () => [
@@ -254,16 +258,19 @@ export function createDreams(base: MoodHost): MoodRun {
   const dreaming = (on: boolean) => document.body.classList.toggle('dreaming', on);
 
   return {
-    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!, ...paint.things!, years.thing, feast.pair, ...mine],
-    job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
-    keyUp(code) { farm.keyUp!(code); paint.keyUp!(code); },
+    things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!.map((q) => (q.id.startsWith('plot-') ? { ...q, pos: () => (rice.on && rice.holds(q.id) ? null : q.pos()), hit: (ray: THREE.Ray) => (rice.on ? null : q.hit!(ray)), menu: () => (rice.holds(q.id) ? [{ my: 'အဖိုးနဲ့ လယ်ဆက်လုပ်မယ်', en: 'Go on with the field, with Grandpa', ok: true, go: () => rice.start() }] : q.menu()) } : q)), ...paint.things!, years.thing, feast.pair, ...mine],
+    job: () => (rice.on ? null : farm.job!()), picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
+    keyUp(code) { rice.keyUp(code); farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
-    get lifted() { return paint.lifted; },
+    get lifted() { return paint.lifted || farm.lifted; },
+    get dusty() { return farm.dusty; },
+    reaches: () => !!farm.reaches?.(),
     get lite() { return paint.lite; },
     get working() { return !rice.on && !bell.on && !mud.on && !ghost.on && !feast.on && !!farm.working; },
     get pose() { return feast.on ? feast.pose : ghost.on ? ghost.pose : rice.on ? rice.pose ?? farm.pose : farm.pose; },
+    get hold() { return rice.on ? rice.hold : null; },
     get sway() { return farm.sway; },
-    get pace() { return paint.on ? paint.pace : farm.pace; },
+    get pace() { return paint.on ? paint.pace : rice.on ? rice.pace : farm.pace; },
     next() {
       if (opening.on) return { my: 'အဖိုးကို လက်ဖက်ရည်ဆိုင်ဆီ ပို့ပါ', en: 'Take Grandpa to the tea table', at: TABLE };
       if (paint.on || mud.on || ghost.on || feast.on) return null;
@@ -296,11 +303,7 @@ export function createDreams(base: MoodHost): MoodRun {
         // nobody is put down in the middle of the road
         return ['KeyE', 'KeyK', 'KeyJ', 'KeyB', 'KeyV'].includes(code);
       }
-      if (rice.on) {
-        if (['Space', 'Enter'].includes(code)) rice.press();
-        else if (code === 'Escape') { rice.stop(); if (s.along) grandpa.follow(); else waitHere(); }
-        return true;
-      }
+      if (rice.on) return rice.key(code);
       if (feast.on) return feast.key(code);
       if (ghost.on) return ghost.key(code);
       if (bell.on || mud.staged) return true;
@@ -312,8 +315,8 @@ export function createDreams(base: MoodHost): MoodRun {
       }
       return false;
     },
-    click: () => (feast.on ? (feast.click(), true) : opening.held ? opening.skip() : rice.on ? (rice.press(), true) : race.click!() || farm.click!()),
-    get locked() { return opening.held || book.isOpen || gaze || rice.on || bell.on || ghost.locked || feast.on || mud.staged || !!paint.locked || !!race.locked || !!farm.locked; },
+    click: () => (feast.on ? (feast.click(), true) : opening.held ? opening.skip() : rice.on ? (rice.click(), true) : race.click!() || farm.click!()),
+    get locked() { return opening.held || book.isOpen || gaze || rice.held || bell.on || ghost.locked || feast.on || mud.staged || !!paint.locked || !!race.locked || !!farm.locked; },
     get alarm() { return race.alarm || farm.alarm || paint.alarm || ghost.on; },
     get scene() { return opening.on || book.isOpen || gaze || rice.on || bell.on || mud.on || ghost.on || feast.on; },
     get full() { return s.along && !!grandpa.riding; },

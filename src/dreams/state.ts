@@ -1,6 +1,7 @@
 import type { Game } from '../game';
 import { keyFor, lifeOf, MOOD_IDS, type MoodId } from '../mood/slot';
 import type { FarmState } from '../farmlife/state';
+import type { FieldSave } from './field';
 import type { PaintState } from '../paint/state';
 import type { RaceState } from '../race/state';
 
@@ -27,6 +28,8 @@ export interface DreamState {
   race: Partial<RaceState>;
   /** The land that is part of this life. */
   farm: Partial<FarmState>;
+  /** The rice field as it was left, half way through the work. */
+  field?: FieldSave;
   /** The paint matches that are part of this life. */
   paint?: Partial<PaintState>;
   /** Years of life left, whole ones; unset until the story is first opened with them in it. */

@@ -154,7 +154,7 @@ export class ChapterScene {
     const scene = world.scene;
     const m = world.materials;
 
-    this.oxen = [new Ox('#dcd5c6'), new Ox('#c9bba4', 'rgba(80,62,45,0.6)')];
+    this.oxen = [new Ox(), new Ox('#eecfa6')];
     for (const o of this.oxen) scene.add(o.root);
     this.cart = new Cart(m);
     scene.add(this.cart.root);

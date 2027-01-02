@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Painted } from './herd';
 import { bareMaterial } from '../../sky/bare';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -50,172 +51,28 @@ export function fuse(root: THREE.Object3D, keep: THREE.Object3D[]) {
   }
 }
 
-/** Soft hide colour with darker knees, belly shading and a pale muzzle, painted once. */
-function hideTexture(base: string, shade: string) {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = base;
-  g.fillRect(0, 0, 256, 128);
-  const grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(0.6, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, shade);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = `rgba(${Math.random() < 0.5 ? '60,50,40' : '255,250,240'},${0.02 + Math.random() * 0.04})`;
-    g.fillRect(Math.random() * 256, Math.random() * 128, 1 + Math.random() * 3, 4 + Math.random() * 8);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
+/** An ox for the yoke: the painted cow of herd.ts without her udder, in a shade of its own. */
 export class Ox {
-  readonly root = new THREE.Group();
-  readonly neck = new THREE.Group();
-  private head = new THREE.Group();
-  private jaw = new THREE.Group();
-  private legs: { hip: THREE.Group; knee: THREE.Group; phase: number }[] = [];
-  private tail = new THREE.Group();
-  private bell: THREE.Mesh;
-  private phase = Math.random() * 6;
-  private graze = 0;
-  /** At a gallop the body rises and pitches; otherwise its place is the owner's to set. */
-  private bounding = false;
-  private time = Math.random() * 10;
+  private readonly body: Painted;
+  readonly root: THREE.Group;
+  /** Lies along the neck with −z towards the head. */
+  readonly neck: THREE.Group;
   /** World point of the bell, for the sound. */
   readonly bellWorld = new THREE.Vector3();
 
-  constructor(base = '#d8d0c0', shade = 'rgba(70,60,50,0.55)') {
-    const hide = bareMaterial({ map: hideTexture(base, shade), roughness: 0.88 });
-    const dark = bareMaterial({ color: '#3b332c', roughness: 0.7 });
-    const horn = bareMaterial({ color: '#4a4036', roughness: 0.45 });
-    const brass = bareMaterial({ color: '#b98a3c', roughness: 0.35, metalness: 0.7 });
-    const cord = bareMaterial({ color: '#8c2d22', roughness: 0.9 });
-    const r = this.root;
-
-    // barrel of the body, deeper at the chest
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.95, 6, 14), hide);
-    body.rotation.x = Math.PI / 2;
-    body.scale.set(1, 1, 1.15);
-    body.position.set(0, 0.98, 0.05);
-    body.castShadow = true;
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), hide);
-    chest.scale.set(0.95, 1.1, 1);
-    chest.position.set(0, 0.98, -0.45);
-    chest.castShadow = true;
-    const rump = new THREE.Mesh(new THREE.SphereGeometry(0.37, 14, 10), hide);
-    rump.position.set(0, 1.02, 0.55);
-    rump.castShadow = true;
-    // zebu hump over the shoulders, and a loose dewlap under the neck
-    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), hide);
-    hump.scale.set(0.75, 1.1, 1.1);
-    hump.position.set(0, 1.36, -0.5);
-    hump.castShadow = true;
-    r.add(body, chest, rump, hump);
-
-    this.neck.position.set(0, 1.12, -0.68);
-    r.add(this.neck);
-    const neckMesh = rod(hide, v3(0, 0, 0), v3(0, 0.05, -0.42), 0.22, 0.17, 12);
-    const dewlap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), hide);
-    dewlap.scale.set(0.35, 1, 1.2);
-    dewlap.position.set(0, -0.22, -0.18);
-    this.neck.add(neckMesh, dewlap);
-    // collar rope with a brass bell
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 6, 18), cord);
-    collar.position.set(0, 0.0, -0.2);
-    this.bell = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.1, 10), brass);
-    this.bell.position.set(0, -0.26, -0.22);
-    this.neck.add(collar, this.bell);
-
-    this.head.position.set(0, 0.05, -0.42);
-    this.neck.add(this.head);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), hide);
-    skull.scale.set(1, 1, 1.15);
-    const face = rod(hide, v3(0, 0, -0.05), v3(0, -0.12, -0.42), 0.13, 0.095, 12);
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), dark);
-    muzzle.scale.set(1.05, 0.85, 0.8);
-    muzzle.position.set(0, -0.13, -0.44);
-    this.jaw.position.set(0, -0.14, -0.2);
-    this.jaw.add(rod(hide, v3(0, 0, 0), v3(0, -0.02, -0.22), 0.07, 0.06, 8));
-    this.head.add(skull, face, muzzle, this.jaw);
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), dark);
-      eye.position.set(0.12 * side, 0.02, -0.12);
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), hide);
-      ear.scale.set(1.3, 0.35, 0.7);
-      ear.position.set(0.2 * side, 0.0, 0.02);
-      ear.rotation.z = -0.4 * side;
-      // short horns curving up and back
-      const curve = new THREE.QuadraticBezierCurve3(v3(0.08 * side, 0.1, 0.05), v3(0.2 * side, 0.18, 0.08), v3(0.2 * side, 0.32, 0.14));
-      const hornMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 6, 0.028, 6), horn);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.07, 6), horn);
-      tip.position.set(0.2 * side, 0.35, 0.15);
-      this.head.add(eye, ear, hornMesh, tip);
-    }
-
-    // legs: front pair under the chest, hind pair under the rump
-    const spots: [number, number, number, number][] = [[-0.2, -0.5, 0, 0], [0.2, -0.5, Math.PI, 0], [-0.2, 0.55, Math.PI, 1], [0.2, 0.55, 0, 1]];
-    for (const [x, z, phase, hind] of spots) {
-      const hip = new THREE.Group();
-      hip.position.set(x, 0.92, z);
-      const upper = rod(hide, v3(0, 0.08, 0), v3(0, -0.42, hind ? 0.06 : 0), hind ? 0.14 : 0.12, 0.075, 8);
-      const knee = new THREE.Group();
-      knee.position.set(0, -0.42, hind ? 0.06 : 0);
-      const lower = rod(hide, v3(0, 0, 0), v3(0, -0.42, hind ? -0.04 : 0), 0.06, 0.045, 7);
-      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 0.08, 8), dark);
-      hoof.position.set(0, -0.44, hind ? -0.04 : 0);
-      knee.add(lower, hoof);
-      hip.add(upper, knee);
-      r.add(hip);
-      this.legs.push({ hip, knee, phase });
-    }
-
-    this.tail.position.set(0, 1.18, 0.88);
-    const tailRod = rod(hide, v3(0, 0, 0), v3(0, -0.6, 0.06), 0.03, 0.018, 5);
-    const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.12, 3, 6), dark);
-    tuft.position.set(0, -0.68, 0.07);
-    this.tail.add(tailRod, tuft);
-    r.add(this.tail);
-    fuse(r, [this.bell]);
-    // hooves, eyes and rope are lost in the shadow of the parts they sit on
-    r.traverse((o) => { o.castShadow = [hide, horn].includes((o as THREE.Mesh).material as THREE.MeshStandardMaterial); });
+  constructor(tint = '#ffffff') {
+    // stood so that the yoke lies before the hump
+    this.body = new Painted('cow', { tint, ahead: 0.3, milk: false });
+    this.root = this.body.root;
+    this.neck = this.body.collar;
   }
-
   /** speed in m/s; grazing lowers the head to the grass and chews. `run` from 0 to 1 is how far a walk has become a gallop. */
   update(dt: number, speed: number, grazing: boolean, run = 0) {
-    this.time += dt;
-    this.phase += dt * (speed * 3.4 * (1 - run) + 15 * run);
-    const swing = Math.min(1, speed / 0.8);
-    for (const leg of this.legs) {
-      // at a gallop the fore legs reach out together as the hind legs gather
-      const at = this.phase + leg.phase * (1 - run) + run * (leg.hip.position.z > 0 ? 2.5 : 0) + run * (leg.hip.position.x > 0 ? 0.5 : 0);
-      const s = Math.sin(at);
-      leg.hip.rotation.x = s * (0.38 + run * 0.34) * swing;
-      leg.knee.rotation.x = Math.max(0, -Math.cos(at)) * (0.55 + run * 0.5) * swing;
-    }
-    this.graze += ((grazing ? 1 : 0) - this.graze) * Math.min(1, dt * 2.2);
-    this.neck.rotation.x = -0.15 + this.graze * -0.95 + Math.sin(this.phase * 2) * 0.03 * swing * (1 - run) + run * (0.05 + Math.sin(this.phase + 1) * 0.12);
-    if (run > 0 || this.bounding) {
-      this.root.rotation.x = run * Math.sin(this.phase) * 0.055;
-      this.root.position.y = run * Math.max(0, Math.cos(this.phase)) * 0.09;
-      this.bounding = run > 0;
-    }
-    this.head.rotation.x = this.graze * 0.35;
-    this.jaw.rotation.x = this.graze * Math.max(0, Math.sin(this.time * 7)) * 0.18;
-    this.tail.rotation.z = Math.sin(this.time * 1.7) * 0.25;
-    this.tail.rotation.x = 0.1 + Math.sin(this.time * 1.1) * 0.08;
-    this.bell.rotation.z = Math.sin(this.time * 9) * 0.25 * swing;
-    this.bell.getWorldPosition(this.bellWorld);
+    this.body.update(dt, speed, grazing, false, run);
+    this.body.throat(this.bellWorld);
   }
-
   /** World position of the muzzle, where a lead rope ties on. */
-  nose(target: THREE.Vector3) {
-    return this.head.localToWorld(target.set(0, -0.12, -0.38));
-  }
+  nose(target: THREE.Vector3) { return this.body.nose(target); }
 }
 
 /** The two-wheeled bullock cart with its yoke, seat board and cargo. */
