@@ -795,6 +795,7 @@ let shotCam: number[] | null = null;
   key: (code: string) => chapter.key(code),
   keyUp: (code: string) => chapter.keyUp(code),
   get player() { return { ...player }; },
+  me,
   get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
   hold(code: string, on: boolean) { if (on) keys.add(code); else keys.delete(code); },
   setPose,

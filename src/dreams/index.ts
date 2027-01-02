@@ -157,8 +157,8 @@ export function createDreams(base: MoodHost): MoodRun {
   scene.add(lady.root);
   // thazin in her hair, as on the photograph
   for (let i = 0; i < 9; i++) {
-    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014 + (i % 3) * 0.004, 1), new THREE.MeshStandardMaterial({ color: i % 4 ? '#fffaf0' : '#f4d98a', roughness: 0.6 }));
-    o.position.set(0.075 + Math.sin(i * 2.1) * 0.022, 0.045 - i * 0.011, 0.075 + Math.cos(i * 1.7) * 0.018);
+    const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022 + (i % 3) * 0.006, 1), new THREE.MeshStandardMaterial({ color: i % 4 ? '#fffaf0' : '#f4d98a', roughness: 0.6 }));
+    o.position.set(0.2 + Math.sin(i * 2.1) * 0.026, 0.4 - i * 0.016, 0.03 + Math.cos(i * 1.7) * 0.03);
     lady.joints.head.add(o);
   }
   const shade = new THREE.Group();

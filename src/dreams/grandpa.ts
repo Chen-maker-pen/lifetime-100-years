@@ -135,7 +135,7 @@ export function createGrandpa(host: MoodHost) {
       body.root.position.set(at.x, at.y, at.z);
       body.root.rotation.set(0, at.h, 0);
       body.update(dt, moved, moved / Math.max(dt, 1e-3), false);
-      if (bag.visible) { bag.position.set(at.x, at.y + 1.66 + body.bob * 0.5, at.z); bag.rotation.set(0, at.h, 0); }
+      if (bag.visible) { bag.position.set(at.x, at.y + 1.6 + body.bob * 0.5, at.z); bag.rotation.set(0, at.h, 0); }
     },
   };
 }

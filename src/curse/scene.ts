@@ -218,6 +218,7 @@ export function createScene(host: MoodHost) {
     plate.add(slat);
   }
   for (const y of [0.13, 0.37]) { const o = mesh(new THREE.TorusGeometry(0.2, 0.011, 5, 26).rotateX(Math.PI / 2), char, 0, y, 0); o.scale.z = 0.84; plate.add(o); }
+  plate.scale.set(1.3, 1.1, 1.42);
   plate.visible = false;
   host.me.upper.add(shadowed(plate));
 
