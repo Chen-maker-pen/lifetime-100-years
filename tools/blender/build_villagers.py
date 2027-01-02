@@ -585,8 +585,10 @@ class Person:
             x1, y0, y1 = 0.42, low - 0.1, nose
         else:
             chin = p[self.body_ids]
-            chin = chin[(np.abs(chin[:, 0]) < 0.1) & (chin[:, 2] > self.eye[2] - 0.25) & (chin[:, 1] < low) & (chin[:, 1] > low - 0.75)][:, 1].min()
-            x1, y0, y1 = 0.6, chin - 0.16, top + 0.12
+            chin = chin[(np.abs(chin[:, 0]) < 0.1) & (chin[:, 2] > self.eye[2] + 0.02) & (chin[:, 1] < low) & (chin[:, 1] > low - 0.75)][:, 1].min()
+            x1, y0, y1 = 0.6, chin - 0.1, top + 0.12
+            front = self.eye[2] - 0.5
+            grey = min(1, grey * 1.4)
         faces = [f for f in skin if (c := p[f].mean(axis=0))[2] > front and abs(c[0]) < x1 and y0 < c[1] < y1]
         # not the inside of the mouth
         mid = [f for f in faces if np.cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]])[2] > -0.002]

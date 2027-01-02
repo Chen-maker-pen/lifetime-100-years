@@ -1,8 +1,7 @@
 import type { ArmPose } from './gestures';
 
 // How people stand when they are only standing: on one leg more than the
-// other, hands on a hip or behind the back, and now and then a stretch or a
-// scratch of the head. An arm is written as in gestures.ts, left and right.
+// other, hands on a hip, folded, or behind the back. An arm is written as in gestures.ts, left and right.
 
 export interface Stance {
   left: ArmPose; right: ArmPose;

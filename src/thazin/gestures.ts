@@ -35,9 +35,6 @@ export const GESTURES: Record<Gesture, (t: number, open: number, at: number) => 
   self: (t, open) => ({ one: [0.46, 0.02, 0.72, 1.72 + open * 0.12, 0.25], other: [0.08, 0.14, 0.1, 0.4] }),
   wave: (t) => ({ one: [2.15, 0.3, 0, 0.95, 0, s(t * 9) * 0.5], other: [0.02, 0.14, 0, 0.15] }),
   startle: (t) => ({ both: [1.15 * lift(t, 0.15), 0.35, 0.15, 1.35, -0.6] }),
-  // arms up and back after standing too long
-  stretch: (t) => { const k = Math.sin(Math.min(1, t / 2.4) * Math.PI); return { one: [0.3 + 2.45 * k, 0.15 + 0.25 * k, 0, 1.3 - 0.9 * k], other: [0.3 + 2.3 * k, 0.15 + 0.3 * k, 0, 1.4 - 0.9 * k], exact: true }; },
-  scratch: (t) => ({ one: [2.1, 0.42, 0.35, 2.05 + s(t * 15) * 0.07, 0.2, s(t * 15) * 0.2], other: [0.02, 0.14, 0, 0.2] }),
   away: () => ({ both: [0.42, -0.02, 0.95, 1.5] }),
 };
 
@@ -57,7 +54,5 @@ export const HEADS: Partial<Record<Gesture, (t: number) => [number, number, numb
   self: () => [-0.05, 0, 0.06],
   wave: () => [0.05, 0, 0.08],
   startle: (t) => [0.12, 0, 0, 0.16 * lift(t, 0.15)],
-  stretch: (t) => [0.3 * Math.sin(Math.min(1, t / 2.4) * Math.PI), 0, 0, 0.12 * Math.sin(Math.min(1, t / 2.4) * Math.PI)],
-  scratch: () => [-0.1, -0.12, -0.14],
   away: () => [0.05, 0.85, 0],
 };

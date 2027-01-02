@@ -54,10 +54,11 @@ export function makeFlesh(mat: THREE.MeshStandardMaterial, paint: Paint, rest: T
         // light goes in on the bright side and comes out red just past the edge of the shadow
         .replace('#include <lights_physical_pars_fragment>', () => THREE.ShaderChunk.lights_physical_pars_fragment.replace(
           'vec3 irradiance = dotNL * directLight.color;',
-          'float turned = dot( geometryNormal, directLight.direction );\n\tvec3 irradiance = saturate( ( vec3( turned ) + vec3( 0.3, 0.1, 0.05 ) ) / vec3( 1.3, 1.1, 1.05 ) ) * directLight.color;'))
-        // and what the sky lends it is warmed by the blood underneath
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vec3( 1.2, 1.05, 0.95 );');
+          'float turned = dot( geometryNormal, directLight.direction );\n\tvec3 irradiance = saturate( ( vec3( turned ) + vec3( 0.3, 0.1, 0.05 ) ) / vec3( 1.3, 1.1, 1.05 ) ) * directLight.color;'));
     }
+    // faces have to be read in the shade of an awning: people catch a little more of the sky than
+    // things do, and what it lends their skin is warmed by the blood underneath
+    f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= ${skin ? 'vec3( 1.68, 1.4, 1.2 )' : '1.25'};`);
     s.fragmentShader = f;
   };
   mat.customProgramCacheKey = () => (skin ? 'flesh-skin' : 'flesh');

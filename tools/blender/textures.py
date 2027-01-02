@@ -144,8 +144,8 @@ def whiskers(beard, lip_top, lip_low, seed):
     y, x = np.mgrid[0:h, 0:w]
     u, v = x / w * 2 - 1, 1 - y / h
     if beard:
-        edge = lip_low - 0.1 + 0.1 * (1 - np.abs(u)) * 0
-        shape = np.clip((edge + 0.35 * np.clip(np.abs(u) - 0.5, 0, 1) - v) / 0.1, 0, 1) * np.clip((0.86 - np.abs(u)) / 0.2, 0, 1)
+        edge = lip_low - 0.01
+        shape = np.clip((edge + 0.5 * np.clip(np.abs(u) - 0.45, 0, 1) - v) / 0.07, 0, 1) * np.clip((0.86 - np.abs(u)) / 0.2, 0, 1)
     else:
         arch = lip_top + 0.16 - 0.3 * np.abs(u) ** 1.6
         shape = np.clip(1.5 - np.abs(v - arch) / (0.11 * (1.15 - 0.8 * np.abs(u)) + 1e-3), 0, 1) * np.clip((0.95 - np.abs(u)) / 0.1, 0, 1) * np.clip(np.abs(u) / 0.05 + 0.35, 0, 1)

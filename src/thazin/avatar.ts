@@ -789,10 +789,10 @@ export class Avatar {
     if ((gl.next -= dt) < 0) {
       const held = z.k > 0.5;
       gl.next = 0.5 + Math.random() * (held ? 2.5 : 2);
-      gl.yaw = (Math.random() - 0.5) * (held ? 0.1 : 0.55);
+      gl.yaw = (Math.random() - 0.5) * (held ? 0.1 : 0.4);
       gl.pitch = (Math.random() - 0.6) * (held ? 0.06 : 0.2);
     }
-    const ahead = want ? THREE.MathUtils.clamp((yaw - z.yaw * z.k) * 0.7 + z.yaw * z.k * 0.05, -0.45, 0.45) : 0;
+    const ahead = want ? THREE.MathUtils.clamp((yaw - z.yaw * z.k) * 0.7 + z.yaw * z.k * 0.05, -0.3, 0.3) : 0;
     for (const eye of this.eyes) {
       const q = Math.min(1, dt * 28);
       eye.turn += ((grim ? 0 : ahead + gl.yaw) - eye.turn) * q;
@@ -847,10 +847,15 @@ export class Avatar {
     // one way of standing is left before the next is taken up
     const leaving = !still || st.left < 0 || st.now < 0;
     st.k = Math.max(0, Math.min(1, st.k + (leaving ? -dt * 1.8 : dt * 1.3)));
-    if (still && leaving && st.k <= 0) {
+    if (st.now < 0 && still) { // met already standing about
+      st.now = pickStance(this.kind, -1);
+      st.k = 1;
+      st.left = 4 + Math.random() * 11;
+      st.lean = STANCES[st.now].lean;
+    } else if (still && leaving && st.k <= 0) {
       st.now = pickStance(this.kind, st.now);
       st.left = 7 + Math.random() * 11;
-      if (Math.random() < 0.2 && !this.once) this.react(Math.random() < 0.5 ? 'stretch' : 'scratch', 2.6);
+      if (Math.random() < 0.2 && !this.once) this.react('think', 2.6);
     }
     const s = STANCES[st.now];
     const e = st.k * st.k * (3 - 2 * st.k);
