@@ -109,6 +109,8 @@ interface Thing {
   yields?: true;
   /** Pointing at something wide and flat; see MoodThing. */
   hit?(ray: THREE.Ray): number | null;
+  shy?(): number;
+  tap?(at: { x: number; z: number }): boolean;
   name(): string;
   state(): string;
   menu(): Choice[];
@@ -183,7 +185,7 @@ export function createChapter(env: ChapterEnv) {
   // Cart and oxen
   const cart = new Cart(world.materials);
   scene.add(cart.root);
-  const oxen = [new Ox(), new Ox('#cfc6b4')];
+  const oxen = [new Ox(), new Ox('#efe0c4')];
   for (const o of oxen) scene.add(o.root);
   const cartHome = { x: SPOT.cart.x, z: SPOT.cart.z, heading: along(CART_TO_BUS, 0.1).heading, path: null as P2[] | null, s: 0, speed: 0 };
   const cartState = { ...cartHome };
@@ -353,7 +355,7 @@ export function createChapter(env: ChapterEnv) {
       else if (name === 'bell') audio.play('bell.small', at ?? null);
       else if (name === 'gold') audio.play('bell.small', at ?? null, { level: 0.35, rate: 2.4 });
       else if (name === 'door') sound.door();
-      else sound.thud(name === 'kick' ? 0.35 : 0.2);
+      else sound.thud(name === 'kick' ? 0.35 : name === 'tap' ? 0.12 : 0.2);
     },
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
@@ -1731,7 +1733,7 @@ export function createChapter(env: ChapterEnv) {
     const hit = pick(x, y);
     const own = where() === 'farm' && !run.alarm ? farm.look(x, y) : null;
     if (own && (!hit || own.distance < hit.d)) return { name: own.title, state: own.state, open: own.open };
-    return hit && { name: hit.t.name(), state: hit.t.state(), open: () => { menuFor(hit.t, x, y); } };
+    return hit && { name: hit.t.name(), state: hit.t.state(), open: () => { if (!hit.t.tap?.(ray.ray.at(hit.d, tmp))) menuFor(hit.t, x, y); } };
   }
 
   /** Where the story that is being followed wants the player to go next. */
@@ -1748,7 +1750,7 @@ export function createChapter(env: ChapterEnv) {
       if (t.id === 'self' || shunned(t)) continue;
       const c = t.pos();
       if (!c || Math.abs(c.y - p.y) > 4.5) continue;
-      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0) - (run.before?.(t.id) ? 0.8 : 0);
+      const k = Math.hypot(c.x - p.x, c.z - p.z) - t.r + (t.yields ? 1.2 : 0) + (t.shy?.() ?? 0) - (run.before?.(t.id) ? 0.8 : 0);
       // whoever the story sends the player to comes before the people standing by
       const sought = isGoal(c, goal);
       if (k >= (sought ? 2.3 : 1.7)) continue;
@@ -2368,7 +2370,7 @@ export function createChapter(env: ChapterEnv) {
     promptOn = null;
     const c = carried();
     if (c) return `ဆန်အိတ် ${myNum(c.n + 1)} ထမ်းထား · Carrying sack ${c.n + 1}`;
-    if (auto.on) return null;
+    if (auto.on || run.reaches?.()) return null;
     if (plan.length) return `→ ${planLabel} · WASD ရပ်`;
     if (roam.bike) return 'E · စက်ဘီးပေါ်က ဆင်း · Get off the bicycle';
     if (drive.riding) return null;
@@ -2455,8 +2457,9 @@ export function createChapter(env: ChapterEnv) {
       world.farmyard.visible = yard;
       farm.update(dt, where(), !yard);
       if (run.pose) me.work = run.pose;
-      dust.update(dt, p, run.working || farm.busy ? me.work : 'none', tempo.value);
+      dust.update(dt, p, run.working || run.dusty || farm.busy ? me.work : 'none', tempo.value);
       if (carried()) me.hold = 'shoulder';
+      if (run.hold) me.hold = run.hold;
       // one cart, one pair of oxen and one U Ba Hla: the farm's own, or the trip's
       const trip = tripOn();
       cart.root.visible = trip;
@@ -2537,7 +2540,7 @@ export function createChapter(env: ChapterEnv) {
         return farm.key(code);
       }
       if (!beats.length && !ui.routeOpen && !ui.slipOpen && !busy() && !living.journalOpen() && !farm.modal && !run.locked) {
-        if (code === 'KeyO' && (auto.on || (playing.stories !== 'none' && onFoot() && where() === 'farm'))) { if (auto.on) auto.halt(); else auto.start(); return true; }
+        if (code === 'KeyO' && (auto.on || (playing.stories !== 'none' && onFoot() && !run.scene && where() === 'farm'))) { if (auto.on) auto.halt(); else auto.start(); return true; }
         if (code === 'Space' && auto.tap()) return true;
         if (auto.on && (code === 'Escape' || /^(Key[WASD]|Arrow(Up|Down))$/.test(code))) { auto.halt(); return code === 'Escape'; }
       }
@@ -2593,7 +2596,7 @@ export function createChapter(env: ChapterEnv) {
 
     camera(): CameraMode {
       if (inBed) return bedside;
-      const looking = showroom?.camera() ?? estate?.camera();
+      const looking = showroom?.camera() ?? estate?.camera() ?? living.camera();
       if (looking) return looking;
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);

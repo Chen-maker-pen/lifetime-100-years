@@ -8,7 +8,7 @@ import type { T2 } from '../living/missions';
 import { CROP_IDS, CROPS, type CropId } from './crops';
 import { plant } from './plants';
 import type { FarmState, Row, Stage } from './state';
-import { ROWS } from './state';
+import { PIECES, ROWS } from './state';
 
 // The land that can be bought: the seven paddy bays along the village path.
 // A bay that is bought is drained and filled, its rice goes with the old
@@ -45,16 +45,36 @@ export const weedable = (row: Row, now: number) => { const g = growth(row, now);
 /** A row being worked: this side of `x` it is already `to`. */
 export interface Front { plot: number; row: number; x: number; dir: number; to: Stage | 'weeded'; crop?: CropId; }
 
+/** What a piece of ground worked by hand has come to (src/dreams/field.ts). */
+export const RAW = 0, TILLED = 1, PLANTED = 2, CUT = 3;
+/** A plot worked by hand, wherever the player happens to go over it, and not in whole rows. */
+export interface Patch {
+  plot: number;
+  /** Its first corner, how many pieces each way, and how wide one is. */
+  x0: number; z0: number; nx: number; nz: number; size: number;
+  s: Uint8Array;
+  /** 0 just planted, 1 ripe. */
+  g: Float32Array;
+  /** Water standing on it, 0 to 1. */
+  wet: number;
+}
+
 const EARTH: Record<Stage | 'wet', THREE.Color> = {
   raw: new THREE.Color('#b59a6e'), ploughed: new THREE.Color('#8d6546'), sown: new THREE.Color('#916a4a'), growing: new THREE.Color('#6d4a33'), wet: new THREE.Color('#523625'),
 };
-const COLS = 36;
+/** Which piece of a row this is in, and the middle of one. */
+export const pieceAt = (x: number) => Math.floor((x - ROW_X[0]) / (ROW_X[1] - ROW_X[0]) * PIECES);
+export const pieceX = (i: number) => ROW_X[0] + (i + 0.5) * (ROW_X[1] - ROW_X[0]) / PIECES;
+/** Whether the hands have already been over this place in the row. */
+const handled = (row: Row, x: number) => !!row.part && !!(row.part.on & 1 << Math.max(0, Math.min(PIECES - 1, pieceAt(x))));
+const COLS = 44;
 const DEEP = 120;
 
 export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
   const group = new THREE.Group();
   yard.add(group);
   const fronts = new Set<Front>();
+  let patch: Patch | null = null;
 
   // -----------------------------------------------------------------------
   // Earth
@@ -79,7 +99,15 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
     shape(p);
   }
 
-  const tint = new THREE.Color();
+  /** How far the ground is broken at this point of the patch, 0 to 1, soft at its edges. */
+  function broken(q: Patch, x: number, z: number) {
+    const u = (x - q.x0) / q.size - 0.5, v = (z - q.z0) / q.size - 0.5;
+    const i = Math.floor(u), k = Math.floor(v), a = u - i, b = v - k;
+    const at = (ix: number, iz: number) => (ix < 0 || iz < 0 || ix >= q.nx || iz >= q.nz || q.s[iz * q.nx + ix] === RAW ? 0 : 1);
+    return at(i, k) * (1 - a) * (1 - b) + at(i + 1, k) * a * (1 - b) + at(i, k + 1) * (1 - a) * b + at(i + 1, k + 1) * a * b;
+  }
+
+  const tint = new THREE.Color(), soaked = new THREE.Color();
   /** Lays the furrows and colours of one plot as its rows now are. */
   function shape(p: Plot) {
     const mesh = soils.get(p.id);
@@ -96,9 +124,15 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       let y = BED_Y + Math.sin(x * 2.3 + z * 1.1) * 0.012 + Math.sin(z * 3.7 - x) * 0.008;
       tint.copy(EARTH.raw);
       const row = rows[k];
-      if (row && off < 1.05 && x > ROW_X[0] - 0.6 && x < ROW_X[1] + 0.7) {
+      if (patch?.plot === p.id) {
+        const in01 = smooth(0.25, 0.75, broken(patch, x, z));
+        y += in01 * (0.05 + 0.055 * Math.cos((z - p.z) / 0.6 * Math.PI * 2) + Math.sin(x * 9 + z * 4) * 0.014);
+        tint.lerp(soaked.copy(EARTH.growing).lerp(EARTH.wet, Math.min(1, patch.wet * 1.6)).multiplyScalar(0.86 + 0.16 * Math.cos((z - p.z) / 0.6 * Math.PI * 2)), in01);
+        if (patch.wet > 0.05) tint.lerp(EARTH.wet, patch.wet * 0.35);
+      } else if (row && off < 1.05 && x > ROW_X[0] - 0.6 && x < ROW_X[1] + 0.7) {
         let stage: Stage = row.s;
         for (const f of fronts) if (f.plot === p.id && f.row === k && f.to !== 'weeded' && (x - f.x) * f.dir < 0) stage = f.to;
+        if (row.part && row.part.to !== 'weeded' && handled(row, x)) stage = row.part.to;
         if (stage !== 'raw') {
           const in01 = smooth(1.05, 0.85, off);
           y += in01 * (0.05 + 0.055 * Math.cos((z - rowZ(p, k)) / 0.6 * Math.PI * 2)) + Math.sin(x * 9 + z * 4) * 0.012 * in01;
@@ -137,14 +171,45 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
     }
     return b;
   }
-  const weeds = new THREE.InstancedMesh(clumpGeometry(6, 0.3, 0.7, '#6d7a35', '#a9b45e', 9), material(1), PLOTS.length * ROWS * 40);
+  const weeds = new THREE.InstancedMesh(clumpGeometry(6, 0.3, 0.7, '#6d7a35', '#a9b45e', 9), material(1), PLOTS.length * ROWS * 40 + 400);
   weeds.count = 0;
   weeds.receiveShadow = true;
   weeds.frustumCulled = false;
   group.add(weeds);
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
-  const colour = new THREE.Color();
+  const colour = new THREE.Color(), dry = new THREE.Color('#d8c07a');
+  /** The plants of a patch, each in its own piece of ground: weeds, rice, or what the sickle left. */
+  function strew(bay: Patch, w: number, count: Map<CropId, [number, number]>) {
+    const b = bed('rice'), tally = count.get('rice') ?? [0, 0];
+    count.set('rice', tally);
+    for (let i = 0; i < bay.s.length; i++) {
+      const r = random(i * 53 + 11), what = bay.s[i], g = bay.g[i];
+      const x = bay.x0 + (i % bay.nx) * bay.size, z = bay.z0 + Math.floor(i / bay.nx) * bay.size;
+      if (what === RAW) {
+        if (r() < 0.42) weeds.setMatrixAt(w++, m4.compose(at.set(x + r() * bay.size, BED_Y, z + r() * bay.size), q.setFromAxisAngle(up, r() * 6), size.setScalar(0.5 + r() * 0.7)));
+        continue;
+      }
+      if (what === TILLED) continue;
+      for (let k = 0; k < 4; k++) {
+        const own = 0.86 + r() * 0.28;
+        at.set(x + (k % 2 + 0.3 + r() * 0.4) * bay.size / 2, BED_Y + 0.05, z + ((k >> 1) + 0.3 + r() * 0.4) * bay.size / 2);
+        q.setFromAxisAngle(up, r() * 6.28);
+        if (what === CUT) { colour.setRGB(2.1, 1.35, 0.9); size.set(0.55, 0.15 * own, 0.55); } else {
+          // thirsty ones turn pale
+          colour.set('#ffffff').lerp(b.ripe, smooth(0.72, 1, g));
+          if (bay.wet < 0.12 && g < 0.9) colour.lerp(dry, 0.45);
+          size.setScalar((0.35 + 0.65 * smooth(0, 0.8, g)) * own);
+        }
+        m4.compose(at, q, size);
+        b.leaves.setMatrixAt(tally[0], m4);
+        b.leaves.setColorAt(tally[0]++, colour);
+        const f = what === PLANTED ? smooth(0.55, 0.95, g) : 0;
+        if (b.fruit && f > 0.02) b.fruit.setMatrixAt(tally[1]++, m4.compose(at, q, size.multiplyScalar(0.55 + 0.45 * f)));
+      }
+    }
+    return w;
+  }
   /** Puts every plant where it stands and at the size it has grown to. */
   function dress() {
     const t = now();
@@ -153,9 +218,11 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
     for (const p of PLOTS) {
       const rows = s.land[p.id];
       if (!rows) continue;
+      if (patch?.plot === p.id) { w = strew(patch, w, count); continue; }
       rows.forEach((row, i) => {
         const front = [...fronts].find((f) => f.plot === p.id && f.row === i);
-        const passed = (x: number) => !!front && (x - front.x) * front.dir < 0;
+        const passed = (x: number) => (!!front && (x - front.x) * front.dir < 0) || handled(row, x);
+        const turning = front?.to ?? row.part?.to;
         const z = rowZ(p, i);
         const r = random(p.id * 97 + i * 13 + 5);
         const g = growth(row, t);
@@ -167,7 +234,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
           if (passed(x)) continue;
           weeds.setMatrixAt(w++, m4.compose(at.set(x, BED_Y, z + dz), q.setFromAxisAngle(up, r() * 6), size.setScalar(tall)));
         }
-        const sowing = front?.to === 'sown' ? front.crop : undefined;
+        const sowing = front?.to === 'sown' ? front.crop : row.part?.to === 'sown' ? row.part.crop : undefined;
         const id = row.crop ?? sowing;
         if (!id || (row.s !== 'sown' && row.s !== 'growing' && !sowing)) return;
         const c = CROPS[id], b = bed(id);
@@ -180,7 +247,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
           const x = ROW_X[0] + k * c.gap + (lean() - 0.5) * c.gap * 0.3;
           const dz = (l - (c.lines - 1) / 2) * (1.8 / c.lines) + (lean() - 0.5) * 0.08;
           const own = 0.86 + lean() * 0.28, turn = id === 'sunflower' ? (lean() - 0.5) * 0.5 : lean() * 6.28;
-          if (front && (front.to === 'sown' ? !passed(x) : front.to === 'raw' && passed(x))) continue;
+          if (turning === 'sown' ? !passed(x) : turning === 'raw' && passed(x)) continue;
           // seedlings are set out by hand; seed only shows once it is watered
           const h = (id === 'rice' ? 0.35 + 0.65 * smooth(0, 0.8, g) : 0.1 + 0.9 * smooth(0, 0.85, g)) * own;
           q.setFromAxisAngle(up, turn);
@@ -269,6 +336,9 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
   let dirty = true;
   return {
     open, fronts,
+    /** The one plot being worked by hand, if there is one. */
+    get patch() { return patch; },
+    set patch(q: Patch | null) { patch = q; dirty = true; },
     /** Something about the rows has changed. */
     touch() { dirty = true; },
     update(dt: number) {
@@ -276,7 +346,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       timer -= dt;
       slow -= dt;
       if (timer <= 0 && (dirty || fronts.size || slow <= 0)) {
-        timer = fronts.size ? 0.12 : 0;
+        timer = 0.12;
         const turning = new Set([...fronts].filter((f) => f.to !== 'weeded').map((f) => f.plot));
         for (const p of PLOTS) if (s.land[p.id] && (dirty || turning.has(p.id) || slow <= 0)) shape(p);
         dress();

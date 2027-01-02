@@ -7,10 +7,10 @@ import type { CropId } from './crops';
 // and what is picked from it. Colours are painted on the corners, so a whole
 // field is one draw call.
 
-type V = [number, number, number];
+export type V = [number, number, number];
 
 /** Plain colour, or shaded from the bottom to the top. */
-function paint(g: THREE.BufferGeometry, low: string, high = low) {
+export function paint(g: THREE.BufferGeometry, low: string, high = low) {
   g.computeBoundingBox();
   const { min, max } = g.boundingBox!;
   const p = g.attributes.position;
@@ -24,17 +24,17 @@ function paint(g: THREE.BufferGeometry, low: string, high = low) {
   return g;
 }
 
-function stem(a: V, b: V, r: number, colour: string) {
+export function stem(a: V, b: V, r: number, colour: string) {
   const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), d = to.clone().sub(from);
   const g = new THREE.CylinderGeometry(r * 0.7, r, d.length(), 5, 1, true);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
   return paint(g.translate(...from.add(to).multiplyScalar(0.5).toArray()), colour);
 }
 
-const ball = (at: V, size: V, low: string, high = low) => paint(new THREE.SphereGeometry(1, 9, 7).scale(...size).translate(...at), low, high);
+export const ball = (at: V, size: V, low: string, high = low) => paint(new THREE.SphereGeometry(1, 9, 7).scale(...size).translate(...at), low, high);
 
 /** A leaf that leaves `at` towards `turn`, rises, and droops at the tip; `belly` is where it is widest. */
-function leaf(at: V, turn: number, length: number, width: number, rise: number, droop: number, low: string, high: string, belly = 0.45) {
+export function leaf(at: V, turn: number, length: number, width: number, rise: number, droop: number, low: string, high: string, belly = 0.45) {
   const n = 5;
   const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
   const a = new THREE.Color(low), b = new THREE.Color(high), c = new THREE.Color();
@@ -58,10 +58,10 @@ function leaf(at: V, turn: number, length: number, width: number, rise: number, 
   return g;
 }
 
-const join = (list: THREE.BufferGeometry[]) => mergeGeometries(list)!;
+export const join = (list: THREE.BufferGeometry[]) => mergeGeometries(list)!;
 
 /** Leaves all round a stem, each a golden turn on from the last. */
-function whorl(n: number, r: () => number, one: (i: number, turn: number, t: number) => THREE.BufferGeometry) {
+export function whorl(n: number, r: () => number, one: (i: number, turn: number, t: number) => THREE.BufferGeometry) {
   return Array.from({ length: n }, (_, i) => one(i, i * 2.4 + r() * 0.5, i / Math.max(1, n - 1)));
 }
 
@@ -139,6 +139,41 @@ export function plant(id: CropId): Plant {
         return g;
       })(),
       ripe: '#f0ecb8', sway: 0.1,
+    };
+    case 'eggplant': return {
+      leaves: join([stem([0, 0, 0], [0, 0.6, 0], 0.018, '#5b4a5e'), ...whorl(15, r, (_, turn, t) => leaf([0, 0.14 + t * 0.48, 0], turn, 0.3 - t * 0.06, 0.1, 0.1, 0.14, '#3f6f3a', '#6f9a58', 0.5))]),
+      fruit: join(whorl(6, r, (_, turn, t) => join([ball([Math.cos(turn) * 0.18, 0.2 + t * 0.2, Math.sin(turn) * 0.18], [0.045, 0.1, 0.045], '#3a1747', '#6a2f80'), ball([Math.cos(turn) * 0.18, 0.3 + t * 0.2, Math.sin(turn) * 0.18], [0.035, 0.018, 0.035], '#4f7a3a')]))),
+      ripe: '#ffffff', sway: 0.25,
+    };
+    case 'cabbage': return {
+      leaves: join(whorl(12, r, (_, turn, t) => leaf([0, 0.02, 0], turn, 0.34 - t * 0.1, 0.16, 0.14 + t * 0.14, 0.1, '#b9d5a8', '#5c9a6a', 0.62))),
+      fruit: join([ball([0, 0.14, 0], [0.16, 0.14, 0.16], '#8fbf7a', '#d5ecb4'), ...whorl(5, r, (_, turn) => leaf([Math.cos(turn) * 0.06, 0.04, Math.sin(turn) * 0.06], turn, 0.13, 0.11, 0.24, 0.06, '#a5cf8c', '#d0e8b0', 0.7))]),
+      ripe: '#ffffff', sway: 0.1,
+    };
+    case 'roselle': return {
+      leaves: join([stem([0, 0, 0], [0, 0.75, 0], 0.014, '#a03a45'), ...whorl(20, r, (_, turn, t) => leaf([0, 0.1 + t * 0.62, 0], turn, 0.24 - t * 0.06, 0.06, 0.14, 0.06, '#5f8a35', '#8fbe52', 0.45))]),
+      fruit: join(whorl(7, r, (_, turn, t) => ball([Math.cos(turn) * 0.05, 0.3 + t * 0.44, Math.sin(turn) * 0.05], [0.026, 0.034, 0.026], '#9a1f35', '#d2405a'))),
+      ripe: '#ffffff', sway: 0.4,
+    };
+    case 'pumpkin': return {
+      leaves: join(whorl(26, r, (_, turn, t) => { const d = 0.12 + t * 0.55; return leaf([Math.cos(turn) * d, 0.08, Math.sin(turn) * d], turn + r(), 0.24, 0.13, 0.2, 0.14, '#47803a', '#79a94e', 0.5); })),
+      fruit: (() => {
+        const g = new THREE.SphereGeometry(1, 30, 12), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const k = 1 - 0.1 * Math.abs(Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 5)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * (1 - 0.18 * Math.exp(-(p.getX(i) ** 2 + p.getZ(i) ** 2) * 9)), p.getZ(i) * k); }
+        g.computeVertexNormals();
+        return join([paint(g.scale(0.25, 0.18, 0.25).translate(0.16, 0.17, 0.1), '#c9661a', '#f2a63a'), stem([0.16, 0.3, 0.1], [0.19, 0.4, 0.1], 0.022, '#6f7d3a')]);
+      })(),
+      ripe: '#f0ecb8', sway: 0.1,
+    };
+    case 'strawberry': return {
+      leaves: join(whorl(14, r, (_, turn, t) => leaf([0, 0.02, 0], turn, 0.24 - t * 0.06, 0.07, 0.2, 0.12, '#3c7a34', '#66a548', 0.68))),
+      fruit: join(whorl(7, r, (i, turn) => join([paint(new THREE.ConeGeometry(0.036, 0.075, 9).rotateX(Math.PI).translate(Math.cos(turn) * 0.19, 0.055, Math.sin(turn) * 0.19), '#c8141c', '#f0433a'), ball([Math.cos(turn) * 0.19, 0.094, Math.sin(turn) * 0.19], [0.036, 0.01, 0.036], i % 4 ? '#5da33c' : '#f6f2e6')]))),
+      ripe: '#ffffff', sway: 0.3,
+    };
+    case 'pineapple': return {
+      leaves: join(whorl(20, r, (_, turn, t) => leaf([0, 0.03, 0], turn, 0.5 - t * 0.14, 0.032, 0.3 + t * 0.24, 0.3, '#4d7a4c', '#8fb07a', 0.3))),
+      fruit: join([paint(new THREE.SphereGeometry(1, 11, 9).scale(0.095, 0.15, 0.095).translate(0, 0.42, 0), '#c47a1c', '#f0bb3c'), ...whorl(9, r, (_, turn, t) => leaf([0, 0.54 + t * 0.02, 0], turn, 0.09, 0.018, 0.2, 0.06, '#4d8a4c', '#8fbf6a', 0.3))]),
+      ripe: '#ffffff', sway: 0.15,
     };
   }
 }

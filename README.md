@@ -95,8 +95,17 @@ says so.
   the road and one stop for tea. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
   drift, **R** back on the road, **Esc** give up. U Sein Win sells better engines
   and tyres. After the story, start a new quarrel and race any course again.
+- **Farm with your own hands.** The first plot is yours from the start. Take the
+  plough from the waiting oxen with **E** and steer with WASD, or dig with the
+  hoe. Hold **Space** and the farmer does whatever the ground in front needs:
+  sow, water, weed, cut. **E** fills the can at the jar, **Q** changes the seed.
+  There are 15 crops, from rice and melons to strawberries and pineapples, and an
+  orchard for mango, banana, papaya, guava, lime and coconut by the river.
+- **Raise animals.** U Hpo Htaung, by the pens past the orchard, sells buffalo,
+  cows, pigs, dogs and cats. Cut grass for them, brush and stroke them, milk the
+  cow. Ride a grown buffalo or let it pull the plough. A puppy there has no home.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
-  plots along the village path and plough, sow, water, weed, and harvest nine
+  plots along the village path and plough, sow, water, weed, and harvest 15
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
@@ -118,6 +127,13 @@ says so.
 - **Go straight home with Sleep Mode.** Tired of playing, wherever you are? The
   **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
   game and wakes you at 06:00. Your own vehicle comes home with you.
+- **Play chess and ကျားကွက် (checkers).** Somebody waits at a board by Thazin's
+  market, at the tea stall of every village and at Mandalay's tea shop, in every
+  Game Mood. Four people to play, from Maung Toe, who has only just learned, to U
+  Ba Khet, champion of the tea stalls. Beating one pays once a day for each game;
+  the loser buys the tea. Checkers has house rules to agree on: must or free
+  capture, and how far a king goes. Leave a match at any time and go on with it
+  later. Click, or use the arrow keys and **Enter**.
 - **Explore Myanmar-inspired landscapes.** Walk the lanes of Thazin Village,
   and travel to Mandalay by road or by ferry. Switch between first-person and
   third-person cameras.
@@ -197,7 +213,7 @@ How the parts fit together:
   menu on **Esc**. Something shown while walking about gets the class `hud`, so
   that races, matches and stories can clear the screen at once.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
-  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life (`hands.ts` is the work by hand, `orchard.ts` the fruit trees, `animals.ts` the animals),
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
   roofs, which are there in every mood. Its levels are in `levels.ts` and its map
@@ -206,6 +222,11 @@ How the parts fit together:
   behind, and `extras.ts` has the zip lines and the things to pick up.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
+- `src/board/` is chess and checkers: `chess.ts` and `checkers.ts` hold the rules,
+  `play.ts` the thinking (in a worker), `foes.ts` the people, how well they play and
+  what they say, `panel.ts` the screen and `index.ts` the tables and the match.
+  `node tools/board/check.mjs` checks the rules against published move counts and
+  that each opponent beats the one before.
 - `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,
   `index.ts` watches the game (`chapter.seen`) and moves on when a thing has been
   done. It starts by itself only where nobody has played before; `?guide` starts it
@@ -284,6 +305,14 @@ controller is `story.ts`, the oxen, cart and plough models are in `rigs.ts`, and
 the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `./?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
+
+### The animals' models
+
+`public/models/herd-*.glb` come from `tools/blender/build_herd.py` (needs `bpy`,
+`numpy` and `scikit-image`), packed with `tools/blender/pack.mjs`. They hold no
+bones: `src/thazin/farm/herd.ts` bends them by where each point lies, for the oxen
+too. `tools/herd.html?who=cow,pig&speed=1` shows them moving. The pictures in the
+shops and the bag come from `tools/farm-pics`.
 
 ### The farm that works by itself
 
