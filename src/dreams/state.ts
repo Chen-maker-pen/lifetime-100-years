@@ -1,6 +1,7 @@
 import type { Game } from '../game';
 import { keyFor, MOOD_IDS, type MoodId } from '../mood/slot';
 import type { FarmState } from '../farmlife/state';
+import type { PaintState } from '../paint/state';
 import type { RaceState } from '../race/state';
 
 // What Grandpa's story writes down, and how a life that was lived in separate
@@ -23,6 +24,8 @@ export interface DreamState {
   race: Partial<RaceState>;
   /** The land that is part of this life. */
   farm: Partial<FarmState>;
+  /** The paint matches that are part of this life. */
+  paint?: Partial<PaintState>;
   /** Years of life left, whole ones; unset until the story is first opened with them in it. */
   years?: number;
   /** Years given to Grandpa, the year of his that is still owed, and how many have been bought in all. */
@@ -31,6 +34,8 @@ export interface DreamState {
   bought: number;
   /** Steps of the bell's story at which Grandpa has had his say. */
   bell: string[];
+  /** Times the mud fight has been lost; unset until the four have been met. */
+  mud?: number;
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }

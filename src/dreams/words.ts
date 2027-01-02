@@ -13,7 +13,10 @@ import type { DreamId } from './state';
 // one girl, Khin Lay, eighty years ago, and that she is watching.
 
 /** People of the villages and the town, who are not among the friends. */
-const OTHERS = { bahla: 'ဦးဘလှ · U Ba Hla', phoe: 'ဦးဖိုးသာ · U Phoe Thar', nay: 'ကိုနေလင်း · Ko Nay Lin' };
+const OTHERS = {
+  bahla: 'ဦးဘလှ · U Ba Hla', phoe: 'ဦးဖိုးသာ · U Phoe Thar', nay: 'ကိုနေလင်း · Ko Nay Lin',
+  myint: 'ဦးမြင့် · U Myint', kyi: 'ဦးအောင်ကြီး · U Aung Gyi', thaung: 'ဦးဘသောင်း · U Ba Thaung',
+};
 export type Who = Told[0] | keyof typeof OTHERS;
 export type Part = [who: Who, my: string, en: string];
 export const nameOf = (id: Who) => (id in OTHERS ? OTHERS[id as keyof typeof OTHERS] : called(id as Told[0]));
@@ -38,7 +41,7 @@ export interface Dream {
 export const DREAMS: Dream[] = [
   { id: 'rice', line: ['ကိုယ့်လယ်က ထမင်း စားချင်တယ်။', 'I want to eat rice from a field of my own.'], play: ['စိုက်၊ ရိတ်၊ ချက်', 'Plant, reap, cook'], open: true },
   { id: 'bell', line: ['အဖေ့ခေါင်းလောင်းသံ ပြန်ကြားချင်တယ်။', 'I want to hear my father’s bell again.'], play: ['ပျောက်နေတဲ့ ခေါင်းလောင်း ရှာ', 'Find the lost bell'], open: true },
-  { id: 'mud', line: ['ဟိုကောင်တွေကို တစ်ခါလောက် နိုင်ချင်တယ်။', 'I want to beat those rascals, just once.'], play: ['မှင်ရည်သေနတ်ပွဲ', 'A paint match'], open: false },
+  { id: 'mud', line: ['ဟိုကောင်တွေကို တစ်ခါလောက် နိုင်ချင်တယ်။', 'I want to beat those rascals, just once.'], play: ['မှင်ရည်သေနတ်ပွဲ', 'A paint match'], open: true },
   { id: 'moat', line: ['ကျုံးကို အမြန်ဆုံး ပတ်ချင်တယ်။', 'I want to be the fastest round the moat.'], play: ['ဆိုင်ကယ်ပြိုင်ပွဲ', 'A motorbike race'], open: true },
   { id: 'ghost', line: ['ကလေးတွေ ညအိပ်မပျော်အောင် သရဲပုံပြင် ပြောချင်တယ်။', 'I want to tell a ghost story that keeps the children awake.'], play: ['ပုံပြင်ထဲ ဝင်ကစား', 'Play inside the tale'], open: false },
 ];
@@ -52,6 +55,8 @@ export const PIECES: { what: T2; says: Part }[] = [
     says: ['thet', '“ပန်းက လှတယ်။ …ပန်းပြောတာနော်။”', '“Pretty. …The flowers, I mean.”'] },
   { what: ['ရွှံ့ပေနေတဲ့ ပုဆိုး။ သူ့အရိပ်က ဘေးကလူဘက်ကို ယိုင်နေတယ်။', 'A longyi covered in mud. His shadow leans towards whoever is beside him.'],
     says: ['thet', '“အရိပ်ဆိုတာ နေရောင်ပို့တဲ့ဘက် သွားတာ။ ငါနဲ့ မဆိုင်ဘူး။”', '“A shadow goes where the sun sends it. Nothing to do with me.”'] },
+  { what: ['ရိတ်ပြီးသားလယ်ပေါ်က အရိပ်ရှည်တစ်ခု။ ကောက်လှိုင်းကြီးကို မြှောက်ထားတယ်။ နောက်ကျောမှာ လက်ရေးနဲ့ — “၁၀၀ ပြည့်တဲ့နေ့ ပြန်တွေ့မယ်။ စာရင်းရှင်းမယ်။ ခ။”', 'A long shadow on the stubble, holding a great sheaf up high. On the back, by hand: “See you the day you turn a hundred. We’ll settle the score. K.”'],
+    says: ['', 'အဖိုး ဘာမှ မပြောဘူး။ အိတ်ထဲက ဘီးကို ထုတ်ပြီး ဆံပင် ဖြီးနေတယ်။', 'Grandpa says nothing at all. He takes out a comb and does his hair.'] },
 ];
 
 /** Said in the open, without anyone having to press a key: [who, Burmese, English]. */
@@ -154,16 +159,18 @@ export const MOAT: Chapter = {
 };
 
 /** Where a dream came true, and so who is standing by. */
-export type Place = 'town' | 'field' | 'green';
+export type Place = 'town' | 'field' | 'green' | 'yard';
 const ASKED: Part[] = [
   ['you', '“ဒီလက်က ဘယ်သူ့လက်လဲ အဖိုး။”', '“Whose hand is this, Grandpa?”'],
   ['you', '“ဒီပန်းကို ဘယ်သူ ပန်ထားတာလဲ အဖိုး။”', '“Who is wearing these flowers, Grandpa?”'],
   ['you', '“အရိပ်က ဘယ်သူ့ဆီ ယိုင်နေတာလဲ အဖိုး။”', '“Who is your shadow leaning towards, Grandpa?”'],
+  ['you', '“‘ခ’ ဆိုတာ ဘယ်သူလဲ အဖိုး။”', '“Who is K, Grandpa?”'],
 ];
 const BLUSH: Record<Place, [Part, Part]> = {
   town: [['chaw', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'], ['thet', '“နေပူလို့! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the sun! …Well, what’s next?”']],
   field: [['bahla', '“ခင်ဗျား မျက်နှာ နီနေတယ်။”', '“You’ve gone red, my friend.”'], ['thet', '“မီးဖိုကြောင့်! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the fire! …Well, what’s next?”']],
   green: [['phoe', '“အဖိုးကြီး မျက်နှာ နီနေပါလား။”', '“You’re blushing, old man.”'], ['thet', '“ဆီမီးရောင်ပါ! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“It’s the lamps! …Well, what’s next?”']],
+  yard: [['bobo', '“အဖိုး မျက်နှာ နီနေတယ်။”', '“Grandpa’s gone red.”'], ['thet', '“မှင်ပေတာ! …ကဲ၊ နောက်တစ်ခု ဘာလဲ။”', '“That’s paint! …Well, what’s next?”']],
 };
 /** After the piece of the photograph has been looked at. */
 export const pieced = (n: number, where: Place, then: () => void): TalkLine => chat([ASKED[n] ?? ASKED[0], (PIECES[n] ?? PIECES[0]).says, ...BLUSH[where]], then);
@@ -289,6 +296,78 @@ export const struck = (then: () => void): TalkLine => chat([
 ], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
 /** As she goes. */
 export const GREEN: Part[] = [['phoe', 'ဟိုမှာ… အနီရောင်ထီးနဲ့။ မိုးလည်း မရွာဘဲနဲ့။', 'There she goes… with a red umbrella. And it isn’t even raining.']];
+
+// ---------------------------------------------------------------------------
+// The dream of the mud fight. The four he lost to are people of the villages:
+// an elder, a bus driver, a stone carver and a dealer in old things.
+
+interface Fight { play(): void; later(): void; wager(): { risk: string; note: string; ok: boolean } | null }
+const fight = (c: Fight, my: string, en: string): TalkChoice => { const w = c.wager(); return { my: w ? `${my} · ${w.risk}` : my, en, note: w?.note, disabled: !!w && !w.ok, pick: () => { c.play(); return null; } }; };
+const later = (c: Fight): TalkChoice => ({ my: 'နောက်မှ ပြန်လာမယ်', en: 'We’ll come back later', pick: () => { c.later(); return null; } });
+
+export const FIGHT: { title: T2; sub: string; dance: Part[] } = {
+  title: ['ရှစ်ဆယ်နှစ်အကြွေး', 'An eighty-year-old score'],
+  sub: 'အဖိုး၊ ဘိုဘို၊ ချောစု နဲ့ မင်း · Grandpa, Bo Bo, Chaw Su and you',
+  dance: [
+    ['thet', 'ငါ နိုင်ပြီ! ငါ နိုင်ပြီ! ရှစ်ဆယ်နှစ် ကြာတယ်၊ ဒါပေမဲ့ ငါ နိုင်ပြီ!', 'I won! I won! It took eighty years, but I WON!'],
+    ['bobo', 'အဖိုး… ဒူး သတိထား!', 'Grandpa… mind your knees!'],
+  ],
+};
+
+/** Shouted by all four of them. */
+export const CROW: T2[] = [['ရှစ်နှစ်ဆက်!', 'Eight years running!'], ['ကိုးနှစ်ဆက်!', 'Nine years running!'], ['ဆယ်နှစ်ဆက်! …ရေတောင် မရေနိုင်တော့ဘူး!', 'Ten! …We’re losing count!']];
+
+/** Under the awning, the first time. */
+export const gathered = (c: Fight): TalkLine => chat([
+  ['thet', '“သင်္ဘောက ခွင့်ရတိုင်း ရွာကကလေးတွေနဲ့ ရွှံ့ပစ်တမ်း ကစားတယ်။ ခုနစ်နှစ်ဆက် ရှုံးတယ်။ ကလေးလေးယောက်ကို။”', '“Every leave from the ship, I had a mud fight with the village children. I lost seven years running. To four children.”'],
+  ['you', '“အဲဒီကလေးတွေ အခု ဘယ်မှာလဲ။”', '“Where are those children now?”'],
+  ['thet', '“မင်းရှေ့မှာလေ။”', '“Right in front of you.”'],
+  ['phoe', '“ရွာလူကြီးကို ‘ကလေး’ လို့ မခေါ်ပါနဲ့။ …ဦးလေးသက်ရှည်၊ ရှုံးဖို့ အသင့်ပဲလား။”', '“Kindly don’t call the village elder a child. …Well, Uncle Thet Shay, ready to lose?”'],
+  ['myint', '“ကျုပ်က ဆိုင်ကယ်ပေါ်က မဆင်းဘူး။ ဒူးနာလို့။ မှတ်တိုင်တိုင်း ရပ်မယ်။”', '“I’m not getting off the motorbike. Bad knees. But I’ll call at every stop.”'],
+  ['thaung', '“ကျုပ်က ပစ္စည်းဟောင်း ရောင်းတဲ့လူ။ အနိုင်ကိုလည်း ရောင်းတယ်။ ဈေးညှိလို့ ရတယ်။”', '“I deal in old things. I also sell victories. The price is open to discussion.”'],
+  ['bobo', '“အဲဒီ ကျောက်ရုပ်က ဘယ်ကလာတာလဲ။”', '“Where did that statue come from?”'],
+  ['kyi', '“…ကျောက်ရုပ် မဟုတ်ဘူး။”', '“…Not a statue.”'],
+  ['bobo', '“အား!!”', '“AAH!!”'],
+  ['chaw', '“ရွှံ့ မဟုတ်တော့ဘူး အဖိုး။ မှင်ရည်သေနတ်။ တစ်ချက်ထိရင် ထွက်၊ တစ်ဖက်လုံး ထွက်ရင် ရှုံး။”', '“It isn’t mud any more, Grandpa. It’s paint guns. One splash and you’re out; lose the whole team and you lose.”'],
+  ['thet', '“မြေး၊ ငါ့နောက် လိုက်ခဲ့။ …မဟုတ်ဘူး၊ ငါ မင်းနောက် လိုက်မယ်။”', '“Follow me, child. …No. I’ll follow you.”'],
+], [fight(c, 'စမယ် အဖိုး!', 'Let’s go, Grandpa!'), { my: 'ဘာကြောင့် ခုနစ်နှစ်လုံး ရှုံးတာလဲ', en: 'How did you lose seven years in a row?', pick: () => chat([
+  ['thet', '“ငါက လူကြီးလေ။ အားနာလို့ အနိုင်ပေးတာ။”', '“I was the grown-up. I let them win, out of kindness.”'],
+  ['phoe', '“တစ်နှစ်မှာ ခင်ဗျား နွားတင်းကုပ်ထဲ ဝင်ပုန်းတယ်လေ။”', '“One year you hid in the cowshed.”'],
+  ['thet', '“အားနာလို့ ဝင်ပုန်းတာ!”', '“Out of kindness!”'],
+], [fight(c, 'စမယ်!', 'Let’s go!'), later(c)]) }, later(c)]);
+/** When they meet again. */
+export const rematch = (c: Fight): TalkLine => chat([
+  ['thaung', '“ပြန်လာပြီလား။ ဒီနေ့ အနိုင်က လျှော့ဈေးနဲ့ ရှိတယ်။”', '“Back again? Victories are on sale today.”'],
+  ['thet', '“မဝယ်ဘူး! ကိုယ်တိုင် ယူမယ်!”', '“I’m not buying! I’ll take mine myself!”'],
+], [fight(c, 'စမယ်!', 'Let’s go!'), later(c)]);
+
+const LOST: Part[][] = [
+  [['phoe', '“ရှစ်နှစ်ဆက်နော် ဦးလေး။ စာရင်းမှတ်ထားတယ်။”', '“Eight in a row, Uncle. I’m keeping a record.”'], ['thet', '“ရှုံးတာ မဟုတ်ဘူး! သူတို့ ဘယ်လောက်မောပြီလဲ စမ်းကြည့်တာ!”', '“We didn’t lose! We were finding out how tired they are!”']],
+  [['myint', '“နောက်တစ်ပတ်လည်း ဒီမှတ်တိုင်မှာပဲ ရပ်မယ်။ …ဒါပေမဲ့ ခြေထောက် နည်းနည်း ညောင်းလာပြီ။”', '“Next time round I’ll stop right here again. …My legs are getting a bit stiff, though.”'], ['thet', '“ကြားလား! ညောင်းနေပြီ!”', '“Hear that? They’re stiff!”']],
+  [['thaung', '“အနိုင်တွေ များလာတော့ ဈေးကျတယ်။ …အသက်ရှူလို့တောင် မဝတော့ဘူး။”', '“With so many wins, the price is dropping. …I can hardly catch my breath.”'], ['thet', '“အခုပဲ! သူတို့ မောနေတုန်း!”', '“Now! While they’re puffed!”']],
+];
+export const lostAgain = (n: number, years: string, joined: boolean, c: Fight): TalkLine => {
+  const line = chat([...LOST[Math.min(LOST.length, Math.max(1, n)) - 1], ...(joined ? [] : [['chaw', '“မင်းလည်း ပစ်ပါဦး! မင်း မပစ်ရင် ငါတို့ မနိုင်ဘူး!”', '“You have to shoot too! We can’t win without you!”'] as Part])], [fight(c, 'ချက်ချင်း ပြန်ကစားမယ်!', 'Again, right now!'), later(c)]);
+  return years ? { who: '', my: years.split(' · ').slice(0, 2).join(' · '), en: years.split(' · ').slice(2).join(' · '), voice: null, choices: [{ my: 'ဆက်ရန်', en: 'Continue', pick: () => line }] } : line;
+};
+export const drawn = (c: Fight): TalkLine => chat([
+  ['kyi', '“…သရေ။”', '“…A draw.”'],
+  ['thet', '“သရေ ဆိုတာ ငါ့အတွက်တော့ အောင်ပွဲပဲ! …ဒါပေမဲ့ မလောက်သေးဘူး။”', '“For me a draw is a triumph! …But it isn’t enough.”'],
+], [fight(c, 'ပြန်ကစားမယ်!', 'Again!'), later(c)]);
+export const victory = (then: () => void): TalkLine => chat([
+  ['', 'အသက်ရှူ မဝတော့မှ အဖိုး ရပ်လိုက်တယ်။ ရယ်နေတုန်းပဲ။', 'Out of breath, Grandpa stops at last. He is still laughing.'],
+  ['phoe', '“…ကောင်းပါပြီ။ ခုနစ်နှစ်မှာ တစ်နှစ်။ ခင်ဗျား နိုင်တယ် ဦးလေး။”', '“…All right. Seven to one. You win this one, Uncle.”'],
+  ['thet', '“မင်းတို့ လက်တည့်တာ ဘယ်သူ သင်ပေးတာလဲ။ ငါ ရှစ်ဆယ်နှစ် စဉ်းစားနေတာ။”', '“Who taught you to throw like that? I’ve wondered for eighty years.”'],
+  ['myint', '“ဟို အစ်မကြီးလေ။ ခင်—”', '“That big girl, of course. Khin—”'],
+  ['thet', '“နာမည် မပြောနဲ့!! …ခုနစ်နှစ်လုံးလုံးလား။”', '“DON’T say the name!! …All seven years?”'],
+  ['kyi', '“…မုန့်ဖိုးတောင် ပေးသေးတယ်။”', '“…She even gave us pocket money.”'],
+  ['', 'အဖိုးက မျက်နှာကို လက်နဲ့ အုပ်ထားတယ်။ ပုခုံးတွေ လှုပ်နေတယ်။ ငိုတာလား၊ ရယ်တာလား မသိရဘူး။', 'Grandpa hides his face in his hands. His shoulders shake. It is hard to say whether he is laughing or crying.'],
+  ['thaung', '“အော်… အဘွားတစ်ယောက်က ဒါလေး ပေးခိုင်းသွားတယ်။ ‘သူ နိုင်မှ ပေးပါ’ တဲ့။ …၂,၀၀၀။”', '“Ah, an old lady left this for you. ‘Only if he wins,’ she said. …Two thousand.”'],
+  ['phoe', '“ဘသောင်း!”', '“Ba Thaung!”'],
+  ['thaung', '“…အလကားပါ။ အလကား။”', '“…It’s free. It’s free.”'],
+], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
+/** As she goes. */
+export const YARD: Part[] = [['bobo', 'ဟိုမှာ… အနီရောင်ထီးနဲ့။ ပွဲတစ်ပွဲလုံး ထိုင်ကြည့်သွားတာ။ လက်ခုပ်တောင် တီးတယ်။', 'There she goes… the red umbrella. She watched the whole match. She even clapped.']];
 
 // ---------------------------------------------------------------------------
 // Years of life

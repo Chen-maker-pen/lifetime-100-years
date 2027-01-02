@@ -19,6 +19,8 @@ export const GUNS: Record<GunKind, { speed: number; drop: number; wait: number; 
 };
 /** Splashes a car stands before nobody inside can see out. */
 export const CAR_STANDS = 5;
+/** Where the one who never stirs is to be found. */
+const STATUE: P2 = { x: 268, z: 28 };
 /** Seconds of a match, and of the last chance when it is level. */
 export const LENGTH = 300, EXTRA = 60;
 
@@ -46,7 +48,9 @@ interface Bot extends Player {
   strafe: number; turn: number; pop: number; duck: number;
   outFor: number; gone: boolean; mess: THREE.Group[];
   /** On a motorbike: the corner behind, the one ahead, and how long it has gone round. */
-  road: { a: number; b: number; t: number; v: number } | null;
+  road: { a: number; b: number; t: number; v: number; wait: number } | null;
+  /** Seconds of haggling left: nobody shoots while they are at it. Null until it has been tried. */
+  deal: number | null;
   want: 'sniper' | 'ride' | null; roofed: number; speed: number;
   /** So that no two of them look about in step. */
   eyeSeed: number;
@@ -70,6 +74,8 @@ export interface MatchEvents {
   sniper(who: Player | null): void;
   spotted(who: Bot): void;
   rode(who: Bot): void;
+  /** Has pulled up at a stop, or has something to sell. */
+  says(who: Bot, what: 'stop' | 'deal' | 'sold'): void;
 }
 
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -278,7 +284,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   // ----- What the friends see and hear
   function hear(c: Player, foe: Player) { if (!foe.out) known[c.team].set(foe, { x: foe.x + rnd(-3, 3), y: foe.y, z: foe.z + rnd(-3, 3), t: time }); }
   function look(c: Bot) {
-    const from = eyes(c), reach = c.gun === 'sniper' ? 130 : c.team === 'gold' ? level.sight : 52;
+    const from = eyes(c), reach = c.gun === 'sniper' ? 130 : Math.min(MATES[c.id].near ?? Infinity, c.team === 'gold' ? level.sight : 52);
     let best: Player | null = null, score = Infinity;
     for (const f of alive(other(c.team))) {
       const d = far(c, f);
@@ -305,6 +311,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   function plan(c: Bot) {
     c.stay = rnd(2.5, 6.5) * (MATES[c.id].habit === 'wait' ? 1.6 : 1);
     c.goal = null;
+    if (MATES[c.id].habit === 'still') { c.stay = Infinity; return; }
     const here: Spot = { x: c.x, z: c.z, y: c.y, on: c.on };
     const go = (to: Spot) => { const w = arena.way(here, to); if (!w || !w.length) return false; c.way = w; c.goal = to; c.from = { x: c.x, y: c.y, z: c.z }; return true; };
     if (c === seeker && !sniper.by) { c.want = 'sniper'; if (go({ ...sniper.at, on: sniper.on })) return; }
@@ -364,7 +371,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     const next = JOINED[d[0].i].slice().sort((a, b) => (seen ? dist(CORNERS[b], seen) - dist(CORNERS[a], seen) : Math.random() - 0.5))[0];
     // already on the road between the two nearest corners: go to the one that leaves less turning to do
     const between = JOINED[d[0].i].includes(d[1].i);
-    c.road = between ? { a: d[1].i, b: d[0].i, t: 0, v: 0 } : { a: d[0].i, b: next, t: 0, v: 0 };
+    c.road = between ? { a: d[1].i, b: d[0].i, t: 0, v: 0, wait: 0 } : { a: d[0].i, b: next, t: 0, v: 0, wait: 0 };
     c.body.work = 'sit';
     audio.play('bike.start', { x: c.x, y: c.y, z: c.z });
     on.rode(c);
@@ -390,13 +397,16 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     const off = A.x === 180 && B.x === 180 ? 1.2 : 2.5;
     const s = (b.x - A.x) * ux + (b.z - A.z) * uz;
     const scared = !!c.foe && far(c, c.foe) < 22 || c.duck > 0;
-    let want = scared ? 15 : 9.5;
+    const bus = MATES[c.id].bus;
+    let want = bus ? (scared ? 9 : 7) : scared ? 15 : 9.5;
+    if ((road.wait -= dt) > 0) want = 0;
     if (L - s < 14) want = Math.min(want, 6);
     if (L - s < 5.5) {
       const seen = lately(c, 8);
       const next = JOINED[road.b].filter((k) => k !== road.a).sort((p1, q1) => (seen && scared ? dist(CORNERS[q1], seen) - dist(CORNERS[p1], seen) : Math.random() - 0.5))[0];
       road.a = road.b;
       road.b = next;
+      if (bus) { road.wait = 2.8; on.says(c, 'stop'); }
     }
     const ahead = Math.min(L, s + 5 + b.v * 0.35);
     const tx = A.x + ux * ahead - uz * off, tz = A.z + uz * ahead + ux * off;
@@ -420,7 +430,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     c.y = r.y + 0.1;
     c.h = b.h;
     // round and round is no way to win: off again after a while
-    if (road.t > (alive(c.team).length === 1 ? 45 : 32) && !scared && b.v < 7) { offBike(c); c.stay = 0; c.want = null; }
+    if (!bus && road.t > (alive(c.team).length === 1 ? 45 : 32) && !scared && b.v < 7) { offBike(c); c.stay = 0; c.want = null; }
   }
 
   // ----- One of the friends, one frame
@@ -428,6 +438,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     c.wait -= dt;
     c.duck -= dt;
     c.think -= dt;
+    if (c.deal !== null && c.deal > 0 && (c.deal -= dt) <= 0) on.says(c, 'sold');
     if (c.think <= 0) { c.think = 0.2 + Math.random() * 0.1; look(c); }
     if (c.ride && taken(c.ride) === you) offBike(c); // the player has jumped on
     const engaged = !!c.foe && !c.foe.out;
@@ -439,7 +450,8 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       const climbing = c.y > GROUND + 0.45 && (!c.on || (c.way.length > 0 && c.goal?.on !== c.on));
       // a rusher keeps coming; the rest stop where they are to shoot
       const pushing = MATES[c.id].habit === 'rush' && c.foe && far(c, c.foe) > 11;
-      if (c.way.length && (!engaged || pushing || climbing || c.want)) walk(c, dt, (engaged ? 2.4 : c.speed) * (c.team === 'gold' ? level.run : 1));
+      if (c.deal !== null && c.deal > 0) c.h = c.yaw;
+      else if (c.way.length && (!engaged || pushing || climbing || c.want)) walk(c, dt, (engaged ? 2.4 : c.speed) * (c.team === 'gold' ? level.run : 1));
       else if (engaged) dodge(c, dt);
       else {
         c.stay -= dt;
@@ -456,7 +468,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     c.pop -= dt;
     if (c.pop < -1.6) c.pop = rnd(1, 2.2);
     const still = speed < 0.4 && !c.ride;
-    const down = still && !c.on && (c.duck > 0 || (engaged ? c.burst <= 0 && c.wait > 0.35 : c.pop > 0));
+    const down = still && !c.on && MATES[c.id].habit !== 'still' && !((c.deal ?? 0) > 0) && (c.duck > 0 || (engaged ? c.burst <= 0 && c.wait > 0.35 : c.pop > 0));
     c.low += ((down ? 1 : 0) - c.low) * Math.min(1, dt * 9);
   }
   function walk(c: Bot, dt: number, pace: number) {
@@ -477,6 +489,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
   }
   /** A step to either side, to be harder to hit. */
   function dodge(c: Bot, dt: number) {
+    if (MATES[c.id].habit === 'still') return;
     c.turn -= dt;
     if (c.turn <= 0) { c.turn = rnd(0.5, 1.4); c.strafe = Math.random() < 0.3 || c.gun === 'sniper' ? 0 : Math.random() < 0.5 ? -1 : 1; }
     if (!c.strafe || c.low > 0.4 || c.way.length && c.y > GROUND + 0.45) return;
@@ -511,7 +524,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     // early on the friends hang back a little, and leave some for the player
     const gold = c.team === 'gold';
     const react = (gold ? level.slow : level.n < 4 ? 0.9 : 0) + (c.gun === 'sniper' ? 1.5 : 0.65) + (1 - eye) * 0.7 + d * 0.014;
-    if (c.watch < react || c.wait > 0 || !live || Math.abs(angle(yaw - c.yaw)) > 0.09 || c.low > 0.5) return;
+    if ((c.deal ?? 0) > 0 || c.watch < react || c.wait > 0 || !live || Math.abs(angle(yaw - c.yaw)) > 0.09 || c.low > 0.5) return;
     if (c.burst <= 0) c.burst = c.gun === 'sniper' ? 1 : Math.floor(rnd(2, 6));
     if (!arena.sees(from, at)) { if (!arena.sees(from, eyes(f))) return; }
     // unsteady at first and on the move, steadier the longer they look
@@ -632,7 +645,11 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
       return near.find(({ s }) => from.every((f) => !arena.sees(f, { x: s.x, y: s.y + 0.75, z: s.z })))?.s ?? null;
     },
     /** What the player sees for themselves counts as known to the team. */
-    spot(f: Player) { known.blue.set(f, { x: f.x, y: f.y, z: f.z, t: time }); },
+    spot(f: Player) {
+      known.blue.set(f, { x: f.x, y: f.y, z: f.z, t: time });
+      const c = f as Bot;
+      if (f !== you && MATES[c.id].haggles && c.deal === null && far(f, you) < 20) { c.deal = 4.5; c.way = []; c.goal = null; c.stay = 1; c.foe = you; on.says(c, 'deal'); }
+    },
     put(who: Player, how: 'edge') { putOut(who, null, how); },
     /** Everyone to their places. */
     set(teams: Record<TeamId, MateId[]>, own: Ride[], next: Level) {
@@ -649,21 +666,27 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
         const base = BASES[team], body = bodyOf(id), look = MATES[id].look;
         const k = i + (team === 'blue' ? 1 : 0);
         const at = host.clear({ x: base.at.x + (team === 'blue' ? -1 : 1) * (k % 2) * 1.4, z: base.at.z + (k - 1) * 1.5 });
-        body.wear({ shirt: TEAMS[team].cloth, longyi: look.longyi ?? '#41513f', hat: false });
+        body.wear({ shirt: MATES[id].cloth ?? TEAMS[team].cloth, longyi: look.longyi ?? '#41513f', hat: false });
         const guns = { marker: makeGun('marker', TEAMS[team].color), sniper: makeGun('sniper', TEAMS[team].color) };
         for (const g of Object.values(guns)) { g.position.copy(HELD).setY(HELD.y - 0.9); body.upper.add(g); }
         guns.sniper.visible = false;
         const c: Bot = {
           id, team, x: at.x, y: world.surface(at.x, at.z, GROUND), z: at.z, h: base.h, vx: 0, vz: 0, low: 0, out: false, ride: null, got: 0, shots: 0, loud: -9,
           body, guns, gun: 'marker', yaw: base.h, pitch: 0, on: null, goal: null, way: [], from: { ...at, y: GROUND }, stay: rnd(0, 0.8), foe: null, watch: 0, think: Math.random() * 0.3, burst: 0, wait: 0, ammo: 30,
-          strafe: 0, turn: 0, pop: 0, duck: 0, outFor: 0, gone: false, mess: [], road: null, want: null, roofed: 0, speed: MATES[id].habit === 'rush' ? 4 : 3.4, eyeSeed: i * 2.1,
+          strafe: 0, turn: 0, pop: 0, duck: 0, outFor: 0, gone: false, mess: [], road: null, want: null, roofed: 0, speed: MATES[id].legs ?? (MATES[id].habit === 'rush' ? 4 : 3.4), deal: null, eyeSeed: i * 2.1,
         };
-        const pose = hold(() => c.pitch, () => c.low, () => c.out);
+        const pose = hold(() => c.pitch, () => c.low, () => c.out || (c.deal ?? 0) > 0);
         body.act = (rig, dt) => { pose(rig); if (c.ride && !c.out) rig.upper.rotation.y = Math.max(-1.5, Math.min(1.5, angle(c.yaw - c.ride.body.h))); };
         bots.push(c);
         draw(c, 0, c.x, c.z);
       });
       all = [you, ...bots];
+      for (const c of bots) {
+        const m = MATES[c.id];
+        if (m.bus) { const r = rides.filter((q) => q.kind === 'moto').sort((a, b) => dist(a.body, c) - dist(b.body, c))[0]; if (r) onBike(c, r); }
+        // somewhere out in the open, where a statue might well stand
+        if (m.habit === 'still') { const s = arena.spots.filter((q) => Math.abs(q.x - STATUE.x) < 14 && Math.abs(q.z - STATUE.z) < 12).sort((a, b) => dist(a, STATUE) - dist(b, STATUE))[0]; if (s) { c.x = s.x; c.z = s.z; c.y = world.surface(s.x, s.z, GROUND); c.h = c.yaw = Math.PI / 2; } c.stay = Infinity; draw(c, 0, c.x, c.z); }
+      }
       // somewhere up high, a longer gun than the rest
       const roofs = arena.climbs.filter((q) => q.id !== 'tower-1');
       const roof = roofs[Math.floor(Math.random() * roofs.length)], spots = arena.roofSpots(roof), s = spots[Math.floor(Math.random() * spots.length)];
