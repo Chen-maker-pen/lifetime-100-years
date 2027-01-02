@@ -1,0 +1,102 @@
+/* A board at the tea stall: teak round it, paper for what the other one says. */
+.boardgame { --frame: 40px; --side: max(232px, min(calc(100vh - 332px), calc(56vw - 84px), 720px)); position: fixed; z-index: 27; right: 26px; top: 50%; translate: 0 -50%; box-sizing: border-box; max-height: calc(100vh - 36px); max-width: calc(100vw - 52px); display: flex; flex-direction: column; gap: 8px; padding: 18px 24px 20px; isolation: isolate; background: linear-gradient(#1c0a06c9, #120604b0), url(/ui/teak.webp) center / 620px; color-scheme: dark; }
+.boardgame[hidden] { display: none; }
+.boardgame::before { content: ''; position: absolute; inset: calc(var(--frame) * -.45); z-index: -1; pointer-events: none; border: var(--frame) solid transparent; border-image: url(/ui/frame.webp) 100 / var(--frame) stretch; filter: drop-shadow(0 14px 30px #000b); }
+body.at-board :is(#next, #cargo, #auto, .guide-pin, #minimap, #mapring, #road, #toolbar, .hud-top) { visibility: hidden; }
+.boardgame header { display: flex; align-items: center; gap: 14px; }
+.boardgame h2 { flex: 1; margin: 0; font: 700 1.4rem/1.5 var(--display); color: #ffdc94; }
+.boardgame h2 small { margin-left: 10px; font: 500 1rem var(--text); color: var(--cream); }
+.boardgame h3 { margin: 10px 0 6px; font: 700 .95rem/1.6 var(--display); color: #ffdc94; }
+.boardgame button { font: inherit; color: var(--cream); cursor: pointer; }
+.boardgame :is(header, footer, .rule, .games) button:not(.pay) { padding: 3px 14px 5px; border: 1px solid #d6a84877; border-radius: 9px; background: #341a20e6; }
+.boardgame button span { display: block; font-size: .95rem; line-height: 1.6; }
+.boardgame button small { display: block; font-size: .78rem; line-height: 1.2; opacity: .85; }
+.boardgame :is(header, footer, .rule, .games, .foes) button:not(.pay):hover:not(:disabled) { background: #54262f; }
+.boardgame footer button:disabled { opacity: .45; cursor: default; }
+.boardgame footer button.sure { background: #b3202e; }
+.boardgame footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.boardgame footer p { flex: 1; margin: 0; font-size: .88rem; line-height: 1.6; }
+.boardgame footer .pay { padding: 0 14px; text-align: center; }
+.boardgame svg { display: block; }
+.boardgame svg :is(path, circle) { stroke-width: 1.5; stroke-linejoin: round; }
+.boardgame svg.white { fill: #fff3da; stroke: #3a1a0c; }
+.boardgame svg.black { fill: #2b1513; stroke: #f0c987; }
+.boardgame svg.black :is(path, circle) { stroke-width: 1.2; }
+.boardgame svg .line { fill: none; }
+.boardgame svg .in { stroke: none; fill: #3a1a0c; }
+.boardgame svg.black .in { fill: #f0c987; }
+.boardgame svg.checkers.white { fill: #e9dcc0; stroke: #6a4a2a; }
+.boardgame svg.checkers.black { fill: #8f1825; stroke: #2c0508; }
+.boardgame svg.checkers.white .top { fill: #fff8e8; }
+.boardgame svg.checkers.black .top { fill: #c22a38; }
+.boardgame svg.checkers .crown { fill: #ffc533; stroke: #5a3206; }
+
+/* choosing */
+.boardgame.setting { width: 560px; }
+.boardgame .choose { overflow: auto; min-height: 0; padding-right: 4px; scrollbar-color: #c8902c #0000; }
+.boardgame :is(.games, .rule) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.boardgame .rule + .rule { margin-top: 6px; }
+.boardgame .games i { display: flex; justify-content: center; }
+.boardgame .games svg { width: 46px; margin: 2px; }
+.boardgame .foes { display: grid; gap: 6px; }
+.boardgame .foes button { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 5px 14px 7px; text-align: left; border: 1px solid #d6a84877; border-radius: 9px; background: #341a20e6; }
+.boardgame .foes b { font-size: 1rem; line-height: 1.6; }
+.boardgame .foes span { grid-row: 2; font-size: .82rem; line-height: 1.5; }
+.boardgame .foes em { font-style: normal; font-size: .86rem; line-height: 1.9; color: #ffdc94; text-align: right; }
+.boardgame .foes small { grid-area: 2 / 2; white-space: pre; text-align: right; line-height: 1.6; }
+.boardgame.setting button[aria-pressed='true'] { background: #8a1c28 !important; border-color: var(--padauk) !important; }
+
+/* playing */
+.boardgame .table { display: grid; gap: 8px; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.boardgame.playing :is(.foe, .wood, footer) { width: calc(var(--side) + 30px); }
+.boardgame .who { display: flex; align-items: center; gap: 12px; min-height: 26px; }
+.boardgame .who b { font-size: 1rem; white-space: nowrap; }
+.boardgame .taken { display: flex; flex-wrap: wrap; }
+.boardgame .taken svg { width: 22px; margin-right: -7px; }
+.boardgame .foe p { margin: 0; box-sizing: border-box; min-height: 52px; padding: 5px 16px 7px; font-size: 1rem; font-weight: 600; line-height: 1.6; }
+.boardgame .foe p small { display: block; font-size: .85rem; font-weight: 400; line-height: 1.2; }
+.boardgame .mine { flex: 1; }
+.boardgame .mine .taken { min-height: 22px; }
+.boardgame .mine .taken svg { width: 19px; }
+.boardgame .status { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.5; color: #ffdc94; }
+.boardgame .status small { display: block; font-size: .84rem; font-weight: 400; line-height: 1.2; color: var(--cream); }
+.boardgame .wood { box-sizing: border-box; padding: 15px; border-radius: 6px; background: #5a2e16; box-shadow: inset 0 0 0 2px #d6a848aa, 0 6px 16px #000a; }
+.boardgame .grid { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); width: var(--side); height: var(--side); user-select: none; }
+.boardgame .grid > button { position: relative; padding: 0; border: 0; border-radius: 0; cursor: default; }
+.boardgame .grid .light { background: #ecd2a0; }
+.boardgame .grid .dark { background: #a8683c; }
+.boardgame .grid.checkers .dark { background: #6e4024; }
+.boardgame .grid > button i { position: absolute; z-index: 2; font: 700 .68rem/1 var(--text); pointer-events: none; color: #ffe9c4; }
+.boardgame .grid .file { left: 0; right: 0; bottom: -13px; }
+.boardgame .grid .rank { left: -11px; top: calc(50% - .34rem); }
+.boardgame .grid .last { box-shadow: inset 0 0 0 99px #ffc53352; }
+.boardgame .grid .way { box-shadow: inset 0 0 0 99px #4cc38a99; }
+.boardgame .grid .check { background: radial-gradient(#ff3b2f, #b3202e); }
+.boardgame .grid .can::before { content: ''; position: absolute; inset: 2px; border: 3px solid var(--padauk); border-radius: 50%; }
+.boardgame .grid .to { cursor: pointer; }
+.boardgame .grid .to::after { content: ''; position: absolute; z-index: 3; inset: 34%; border-radius: 50%; background: #1f9a5c; box-shadow: 0 0 0 2px #fff4ddcc; }
+.boardgame .grid .to.hit::after { inset: 4%; background: none; box-shadow: none; border: 4px solid #1f9a5c; }
+.boardgame .grid .to:hover { background: #7fc79a; }
+.boardgame .grid .cursor { outline: 3px solid var(--padauk); outline-offset: -3px; z-index: 3; }
+.boardgame .piece { position: absolute; left: 0; top: 0; z-index: 1; width: 12.5%; height: 12.5%; pointer-events: none; filter: drop-shadow(0 2px 2px #0007); }
+.boardgame .piece.going { z-index: 4; }
+.boardgame .piece svg { width: 94%; margin: 3%; }
+.boardgame .crowning { position: absolute; z-index: 6; inset: 34% 6% auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px 14px; border-radius: 10px; background: #1c0f12f2; box-shadow: 0 10px 30px #000c, inset 0 0 0 1px var(--padauk); }
+.boardgame .crowning p { grid-column: 1 / -1; margin: 0; text-align: center; }
+.boardgame .crowning button { border: 1px solid #d6a84877; border-radius: 9px; background: #a8683c; }
+.boardgame.over { --side: max(232px, min(calc(100vh - 416px), calc(56vw - 84px), 720px)); }
+.boardgame.over footer { flex-wrap: wrap; }
+.boardgame .end { flex: 0 0 100%; display: grid; line-height: 1.5; }
+.boardgame .end b { font: 700 1.1rem/1.5 var(--display); color: #ffdc94; }
+.boardgame .end.won b { color: #7fe0a8; }
+.boardgame .end span { font-size: .9rem; }
+.boardgame .end small { font-size: .82rem; }
+@media (max-height: 680px) {
+  .boardgame.over { --side: max(232px, min(calc(100vh - 368px), calc(56vw - 84px))); }
+  .boardgame { --side: max(232px, min(calc(100vh - 318px), calc(56vw - 84px))); gap: 4px; padding: 10px 24px 14px; }
+  .boardgame .table { gap: 4px; }
+  .boardgame .foe { display: flex; align-items: center; gap: 12px; }
+  .boardgame .foe p { flex: 1; min-height: 0; font-size: .85rem; padding: 2px 12px 4px; }
+  .boardgame .foe p small, .boardgame .foe .taken { display: none; }
+}
+@media (max-width: 900px) { .boardgame { --side: max(232px, min(calc(100vh - 332px), calc(100vw - 140px))); } .boardgame.setting { width: auto; } }
