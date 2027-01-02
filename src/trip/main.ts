@@ -670,6 +670,8 @@ function settle(now: number) {
 }
 
 function frame(now: number) {
+  // ready, and waiting behind the film: the machine is the film's until it ends
+  if (boot.ready && !boot.over) { last = undefined; return; }
   const raw = last === undefined ? 16.7 : now - last;
   last = now;
   const dt = Math.min(raw / 1000, 0.05);
