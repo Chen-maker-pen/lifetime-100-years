@@ -248,7 +248,8 @@ How the parts fit together:
 - `index.html` has the loading screen and the page for phones. `src/start.ts`
   decides between the two and brings in the game, and `src/boot.ts` moves the bar.
   `src/intro.ts` plays the short film (`public/opening/intro.mp4`) over the loading
-  screen, once for each new player and then on request. The game never waits for it
+  screen, once for each player (somebody new picks who they are first) and then on request.
+  A new film gets a new `SEEN` name there, so that everyone sees it. The game never waits for it
   to arrive, and Esc, Space or Enter leaves it. `?dev` keeps it away.
   `src/trip/quality.ts` is the Graphics menu.
 - `src/trip/main.ts` is the page: renderer, camera, walking and keys.
