@@ -92,6 +92,8 @@ export interface MoodHost {
   /** Fades out, does it, and fades in again. */
   behindFade(then: () => void): void;
   setPose(x: number, z: number, heading: number): void;
+  /** Puts down whatever they are doing and is there at once, behind a fade. Says why when it cannot be. */
+  travel(to: { x: number; z: number; h: number }): boolean;
   /** The nearest spot to this where a person can stand. */
   clear(at: P2): P2;
   /** The mood's own record, kept in its save. `load` gives what was kept, or `fresh()`. */
@@ -103,6 +105,8 @@ export interface MoodHost {
   tale: { ctx: Ctx; bell: { frame: P2; turn: number; ring(): void; stay(on: boolean): void } };
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
+  /** The nearest tea stall with a board to play chess or checkers at (src/board). */
+  boardGame(): { my: string; en: string; at: P2; /** From the player's seat to the other one. */ dir: P2 } | null;
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
   /** A scene of a mood built round this one has the player's hands and keys just now. */

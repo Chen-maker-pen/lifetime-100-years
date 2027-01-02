@@ -1113,6 +1113,22 @@ export function createChapter(env: ChapterEnv) {
     return null;
   }
 
+  function travel(to: { x: number; z: number; h: number }): boolean {
+    const why = asleep || fading || paused || !free() || ride ? 'လက်ရှိလုပ်နေတာ အရင်ပြီးအောင်လုပ်ပါ · Finish what you are doing first' : farm.laden ? LADEN : sleepless();
+    if (why) { ui.toast(why, false); return false; }
+    closeMenu();
+    cancelPlan(false);
+    behindFade(() => {
+      living.stopJobs();
+      farm.leaveOff();
+      offVehicle();
+      const at = living.clear(to);
+      env.setPose(at.x, at.z, to.h);
+      persist();
+    });
+    return true;
+  }
+
   let actBefore: Avatar['act'] = null;
   /** The hat comes off for the night. */
   let hats: THREE.Object3D[] = [];
@@ -1608,7 +1624,7 @@ export function createChapter(env: ChapterEnv) {
     say: (line) => say(lineBeat(line, () => {})),
     reading: () => beats.length > 0 || !!menuChoices || living.journalOpen() || busy() || ui.routeOpen || ui.slipOpen || farm.talking,
     dismount: offVehicle,
-    walkTo, pass: sleepThrough, behindFade, setPose: env.setPose, clear: living.clear,
+    walkTo, pass: sleepThrough, behindFade, setPose: env.setPose, travel, clear: living.clear,
     load: <T extends object>(fresh: () => T): T => {
       try { return { ...fresh(), ...JSON.parse(localStorage.getItem(MOOD_KEY) ?? '{}') as Partial<T> }; } catch { return fresh(); }
     },
@@ -1616,6 +1632,7 @@ export function createChapter(env: ChapterEnv) {
     persist, restart: () => G.restart(),
     tale: { ctx: living.ctx, bell: living.bell },
     auto: { get on() { return auto.on; }, start: () => auto.start() },
+    boardGame: () => living.boards.goal(),
     pop: (text) => farmUI.floatKs(text),
   };
   run = playing.create?.(moodHost) ?? {};

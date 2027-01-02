@@ -37,8 +37,15 @@ says so.
 - **Learn as you go.** A first-time player gets a short guide: one key at a time, a
   gold arrow that leads round houses to the place to go, and a page with every key.
   Skip it at any time; **/** or the **Guide** button brings it back.
+- **Play freely from the first minute.** A new game opens in *Free Play*: farm, race,
+  trade, play paint matches and earn money in any order, with nothing that has to be
+  done. The journal (**J**) lists what there is and takes you straight there. Want a
+  story? **Story** in the menu (**Esc**) begins *Grandpa's Five Dreams* in the same
+  life, with the same money and belongings, and **Free play** there leaves it again.
+  It waits where you left it.
 - **Pick a Game Mood.** The **Game Mood** button (or **N**) chooses the story
-  line to live in. Each mood has its own goals and its own save. *The Bell of
+  line to live in. Each mood has its own goals and its own save (Free Play and
+  Grandpa's story share one). *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
   villager; *The Cursed Village* is a zombie story.
 - **Buy land and a finished house.** Six plots are for sale round Thazin and
@@ -213,7 +220,10 @@ How the parts fit together:
   menu on **Esc**. Something shown while walking about gets the class `hud`, so
   that races, matches and stories can clear the screen at once.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
-  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life (`hands.ts` is the work by hand, `orchard.ts` the fruit trees, `animals.ts` the animals),
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life
+  (`hands.ts` is the work by hand, `orchard.ts` the fruit trees, `animals.ts` the animals),
+  `src/free/` is Free Play, which puts farming, racing and paint matches together in
+  the save of Grandpa's story (`src/dreams/`, see `lifeOf` in `src/mood/slot.ts`),
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
   roofs, which are there in every mood. Its levels are in `levels.ts` and its map

@@ -407,9 +407,9 @@ export function createBoards(host: BoardHost) {
     things, tables, panel,
     get isOpen() { return panel.isOpen; },
     /** Where to go for a game, for the journal and the gold ring. */
-    goal(): { my: string; en: string; at: P2 } | null {
+    goal(): { my: string; en: string; at: P2; /** From the player's seat to the other one. */ dir: P2 } | null {
       const t = nearest();
-      return t && { my: `စစ်တုရင်၊ ကျားကွက် · ${t.place[0]}`, en: `Chess and checkers, ${t.place[1]}`, at: t.at };
+      return t && { my: `စစ်တုရင်၊ ကျားကွက် · ${t.place[0]}`, en: `Chess and checkers, ${t.place[1]}`, at: t.at, dir: t.dir };
     },
     row(track: () => void, tracked: boolean): JournalRow[] {
       const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
