@@ -189,54 +189,152 @@ const WHOLE: Part[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// The dream of the rice
+// The dream of the rice. Nobody here is trying to be clever: U Ba Hla says
+// what a farmer would say to somebody new at it, and Grandpa what comes into
+// his head while he watches or helps.
 
-/** By the field, before the oxen are led in. */
-export const landed = (then: () => void): TalkLine => chat([
-  ['bahla', '“ဒီကွက်ကို ခင်ဗျား ဝယ်လိုက်တာလား။ ပိုက်ဆံက ငါးနံ့ နံနေတယ်။”', '“So it’s you who bought this plot? Your money smells of fish.”'],
-  ['thet', '“သင်္ဘောမီးဖိုချောင်ထဲမှာ နှစ်လေးဆယ် သိမ်းထားတာကိုး။”', '“I kept it forty years in a ship’s kitchen.”'],
-  ['bahla', '“လယ် လုပ်ဖူးလား။”', '“Ever worked a field?”'],
-  ['thet', '“မလုပ်ဖူးဘူး။ စားတော့ စားဖူးတယ်။”', '“No. But I have eaten.”'],
-], [
-  { my: 'နွားတွေ ဘယ်မှာလဲ။ စမယ်!', en: 'Where are the oxen? Let’s start!', pick: () => { then(); return null; } },
-  { my: 'အဖိုးကရော ဘာလုပ်မှာလဲ', en: 'And what will you do, Grandpa?', pick: () => chat([
-    ['thet', '“ငါက ထိုင်ကြည့်မယ်။ တစ်ယောက်ယောက်တော့ ကြည့်ရမယ်လေ။”', '“I’ll sit and watch. Somebody has to.”'],
-  ], [{ my: 'စမယ်', en: 'Let’s start', pick: () => { then(); return null; } }]) },
-]);
+/** By the field, before anything has been touched. */
+export const landed = (then: () => void): TalkLine => {
+  const go: TalkChoice = { my: 'ကိုယ့်ဘာသာ စမ်းကြည့်မယ်', en: 'Let me try it myself', pick: () => chat([
+    ['thet', '“အေး၊ စမ်းကြည့်။ အဖိုး ဒီနားမှာပဲ ရှိမယ်။”', '“All right, try it. I’ll be right here.”'],
+  ], then) };
+  return chat([
+    ['bahla', '“လာကြပြီလား။ ဒီကွက်ပဲ။ နွားတွေတော့ အစာကျွေးပြီးပြီ။”', '“There you are. This is the plot. The oxen have been fed.”'],
+    ['thet', '“ကျေးဇူးပါ ဦးဘလှ။ ငါ့မြေးက လယ်တော့ တစ်ခါမှ မလုပ်ဖူးဘူးနော်။”', '“Thank you, U Ba Hla. My grandchild has never worked a field, mind you.”'],
+    ['bahla', '“ရပါတယ်။ မှားလည်း ဘာမှ မဖြစ်ဘူး။ လုပ်ရင်း တတ်သွားမှာပေါ့။”', '“That’s fine. Nothing bad happens if you get it wrong. You pick it up as you go.”'],
+  ], [
+    go,
+    { my: 'ဘယ်ကနေ စရမလဲ', en: 'Where do I start?', pick: () => chat([
+      ['bahla', '“မြေအရင် ထွန်။ ပြီးရင် ရေသွင်းပြီး ပျိုးပင်စိုက်။ တစ်ကွက်လုံး မကုန်လည်း ရတယ်၊ လုပ်နိုင်သလောက်ပေါ့။”', '“Plough first. Then let the water in and plant. You don’t have to do the whole plot, just as much as you can.”'],
+      ['thet', '“ပင်ပန်းရင်လည်း နားလိုက်။ အလျင်မလိုဘူး။”', '“And rest when you’re tired. There’s no hurry.”'],
+    ], then) },
+  ]);
+};
 
-/** Before the seedlings go in. */
-export const seedlings = (then: (down: boolean) => void): TalkLine => chat([
-  ['thet', '“ပျိုးပင်ကို ဇောက်ထိုး စိုက်ရတယ် မဟုတ်လား။”', '“The seedlings go in upside down, don’t they?”'],
-  ['bahla', '“…ခင်ဗျား တကယ် ထမင်းစားဖူးတာ သေချာလား။”', '“…Are you quite sure you’ve eaten rice?”'],
-], [
-  { my: 'တစ်ပင်တော့ ဇောက်ထိုး စိုက်ကြည့်မယ်', en: 'Let’s try one of them upside down', pick: () => { then(true); return null; } },
-  { my: 'အမြစ်က အောက်မှာပါ အဖိုး', en: 'The roots go at the bottom, Grandpa', pick: () => { then(false); return null; } },
-]);
+/** What is said to somebody who comes over and asks. Which answers there are depends on the field. */
+export interface Asks { sit?: () => void; join?: () => void; enough?: () => void; home?: () => void }
+type Hint = 'plough' | 'water' | 'plant' | 'wait' | 'reap' | 'carry' | 'beat' | 'wood' | 'pot' | 'eat';
+const ADVICE: Record<Hint, { thet: Part; bahla: Part }> = {
+  plough: {
+    thet: ['thet', '“နွားတွေက အဆင်သင့်ပဲ။ သွားကိုင်ကြည့်လေ။”', '“The oxen are ready. Go and take hold of the plough.”'],
+    bahla: ['bahla', '“ထွန်လက်ကိုင်ကို ကိုင်ပြီး လျှောက်ရုံပဲ။ ကွေ့ချင်ရင် ဖြည်းဖြည်းကွေ့။”', '“Just hold the handle and walk. When you turn, turn slowly.”'],
+  },
+  water: {
+    thet: ['thet', '“မြေက ခြောက်နေတုန်းပဲနော်။ ရေက ဘယ်က သွင်းရတာလဲ။”', '“The ground’s still dry, isn’t it? Where does the water come in?”'],
+    bahla: ['bahla', '“ကန်သင်းပေါ်က ရေတံခါးလေး ဖွင့်လိုက်။ ရေပြည့်ရင် ပြန်ပိတ်။”', '“Open the little gate on the bund. Shut it again when there’s enough.”'],
+  },
+  plant: {
+    thet: ['thet', '“ပျိုးစည်းတွေ ကန်သင်းဘေးမှာ ချထားတယ်။ ကြိုက်တဲ့နေရာက စစိုက်လိုက်။”', '“The seedlings are there by the bund. Start wherever you like.”'],
+    bahla: ['bahla', '“ပျိုးတစ်စည်း ကိုင်သွား။ သုံးလေးပင်စီ ခွဲပြီး ထိုးစိုက်သွားရုံပဲ။”', '“Take a bundle. Push them in three or four at a time, that’s all.”'],
+  },
+  wait: {
+    thet: ['thet', '“အခုတော့ လုပ်စရာ မရှိတော့ဘူး။ လာထိုင်ပါဦး။”', '“There’s nothing more to do for now. Come and sit down.”'],
+    bahla: ['bahla', '“ကြီးအောင် စောင့်ရုံပဲ။ ရေမခန်းအောင်တော့ ကြည့်ပေး။”', '“Now it just has to grow. Only keep an eye on the water.”'],
+  },
+  reap: {
+    thet: ['thet', '“စပါးတွေ မှည့်နေပြီလေ။ တံစဉ်က ပျိုးစည်းထားတဲ့နားမှာ။”', '“The rice is ripe. The sickle’s over where the seedlings were.”'],
+    bahla: ['bahla', '“တံစဉ်ယူပြီး ရိတ်တော့။ ကြိုက်တဲ့ဘက်က စ။”', '“Take the sickle and cut. Start from whichever side you like.”'],
+  },
+  carry: {
+    thet: ['thet', '“ကောက်စည်းတွေ ကျန်နေသေးတယ်။ ဖျာပေါ် သယ်ရအောင်။”', '“The sheaves are still lying there. Let’s get them onto the mat.”'],
+    bahla: ['bahla', '“ကောက်စည်းကို ဖျာဆီ သယ်ခဲ့။ တစ်ခါတည်း သုံးစည်းလောက်ထိ ရတယ်။”', '“Bring the sheaves to the mat. You can manage three at a time.”'],
+  },
+  beat: {
+    thet: ['thet', '“ပျဉ်ပြားပေါ် ရိုက်ချရတာ မဟုတ်လား။ ငါ ငယ်ငယ်က မြင်ဖူးတယ်။”', '“You beat them on the board, don’t you? I saw it done when I was small.”'],
+    bahla: ['bahla', '“ကောက်စည်းကို ပျဉ်ပေါ် ရိုက်။ စပါးစေ့တွေ ကြွေကျလိမ့်မယ်။”', '“Beat the sheaf on the board. The grain drops off.”'],
+  },
+  wood: {
+    thet: ['thet', '“ထင်းလိုသေးတယ်။ ဒီနားတစ်ဝိုက်မှာ သစ်ကိုင်းခြောက်တွေ တွေ့တယ်။”', '“We need firewood. I saw some dry branches lying about.”'],
+    bahla: ['bahla', '“ထင်း သုံးချောင်းလောက် ကောက်ခဲ့။ ဖိုထဲ ထည့်ထား။”', '“Pick up three sticks or so and put them in the hearth.”'],
+  },
+  pot: {
+    thet: ['thet', '“ချက်ကြရအောင်။ ဗိုက်ဆာလာပြီ။”', '“Let’s cook. I’m getting hungry.”'],
+    bahla: ['bahla', '“ဆန်က ရပြီ။ အိုးတည်လိုက်တော့။”', '“The rice is ready for the pot. Put it on.”'],
+  },
+  eat: {
+    thet: ['thet', '“ထမင်း ကျက်ပြီလေ။ လာ၊ စားကြမယ်။”', '“The rice is done. Come on, let’s eat.”'],
+    bahla: ['bahla', '“ပူတုန်း စားကြပါ။”', '“Eat it while it’s hot.”'],
+  },
+};
+export type RiceHint = Hint;
+/** Somebody is spoken to in the middle of the work. */
+export function asked(who: 'thet' | 'bahla', about: Hint, can: Asks, helping: boolean): TalkLine {
+  const out: TalkChoice[] = [];
+  const shut = (f?: () => void) => () => { f?.(); return null; };
+  if (can.sit) out.push({ my: 'ခဏ ထိုင်မယ်', en: 'Sit down for a while', pick: shut(can.sit) });
+  if (can.join) out.push(who === 'thet'
+    ? { my: 'အဖိုးလည်း လာလုပ်ပါလား', en: 'Come and do some too, Grandpa', pick: () => chat([['thet', '“လုပ်မယ်လေ။ ဒါပေမဲ့ ငါ့ကို မစောင့်နဲ့နော်၊ ငါက နှေးတယ်။”', '“All right. Don’t wait for me, though. I’m slow.”']], can.join!) }
+    : { my: 'တစ်ဝက်လောက် ကူလုပ်ပေးပါလား', en: 'Could you do some of it with me?', pick: () => chat([['bahla', '“ကူမယ်လေ။ မင်းက ဟိုဘက်က လုပ်လာ၊ ကျုပ် ဒီဘက်က လုပ်မယ်။”', '“Sure. You work from that side and I’ll take this one.”']], can.join!) });
+  if (can.enough) out.push(who === 'thet'
+    ? { my: 'နားတော့ အဖိုး', en: 'Have a rest, Grandpa', pick: () => chat([['thet', '“အေး၊ ခါးလည်း တောင့်နေပြီ။”', '“Yes. My back’s gone stiff anyway.”']], can.enough!) }
+    : { my: 'ရပါပြီ၊ ကျန်တာ ကိုယ်တိုင် လုပ်မယ်', en: 'That’s plenty, I’ll do the rest', pick: () => chat([['bahla', '“အေးအေး။ လိုရင် ခေါ်လိုက်။”', '“Right you are. Call me if you need me.”']], can.enough!) });
+  if (can.home) out.push({ my: 'ဒီနေ့တော့ ဒီလောက်ပဲ', en: 'That’s enough for today', pick: () => chat([['thet', '“အေး၊ ပြန်ကြစို့။ လယ်က ဘယ်မှ မပြေးဘူး။ နောက်မှ ဆက်လုပ်တာပေါ့။”', '“Yes, let’s go. The field’s not going anywhere. We’ll carry on another time.”']], can.home!) });
+  out.push({ my: 'ဆက်လုပ်လိုက်ဦးမယ်', en: 'Back to work', pick: () => null });
+  const said: Part = helping && who === 'thet' ? ['thet', '“ငါ လုပ်တာ မှန်ရဲ့လား။ …တစ်ခုခု မှားရင် ပြော။”', '“Am I doing this right? …Tell me if I’m not.”'] : ADVICE[about][who];
+  return chat([said], out);
+}
+/** Before the pot goes on. */
+export const measured = (then: (water: -1 | 0 | 1) => void): TalkLine => {
+  const pour = (my: string, en: string, n: -1 | 0 | 1, say: Part): TalkChoice => ({ my, en, pick: () => chat([say], () => then(n)) });
+  return chat([['thet', '“ဆန်ဆေးပြီးပြီ။ ရေ ဘယ်လောက် ထည့်မလဲ။”', '“The rice is washed. How much water?”']], [
+    pour('လက်တစ်ဆစ်လောက်', 'Up to the first finger joint', 0, ['thet', '“အဲဒါ မှန်တယ်။ ငါ သင်္ဘောပေါ်မှာလည်း အဲဒီလိုပဲ တိုင်းတာ။”', '“That’s it. That’s how I always measured on the boat.”']),
+    pour('နည်းနည်းပဲ', 'Just a little', -1, ['thet', '“နည်းမနေဘူးလား။ …ထားပါ၊ မင်းချက်တာပဲ။”', '“Isn’t that too little? …Never mind, you’re the cook.”']),
+    pour('များများ', 'Plenty', 1, ['thet', '“ပျော့တော့ ပျော့မယ်။ ငါ့သွားနဲ့တော့ အဆင်ပြေတာပေါ့။”', '“It’ll come out soft. That suits my teeth.”']),
+  ]);
+};
 
-/** Said by the field, while the work goes on by itself. */
+export type RiceTaste = 'good' | 'burnt' | 'soft' | 'hard';
+/** Said out loud while the work goes on, each when there is a reason for it. */
 export const FIELD: Record<string, Part[]> = {
-  plough: [['thet', 'ဖြောင့်ဖြောင့်ထွန်! …နွားတွေကို ပြောတာ။ မင်းက သူတို့နောက် လိုက်ရုံပဲ။', 'Keep it straight! …I’m talking to the oxen. You just follow them.']],
-  plough2: [['bahla', 'ကျုပ်နွားတွေ သူ့စကား နားထောင်နေတယ်။ ကျုပ်စကားတောင် နားမထောင်တာ။', 'My oxen are listening to him. They don’t even listen to me.']],
-  sow: [['thet', 'တစ်ပင်၊ နှစ်ပင်၊ သုံးပင်… ငါ ရေနေတယ်။ တစ်ပင်မှ မပျောက်စေနဲ့!', 'One, two, three… I’m counting. Don’t lose a single one!']],
-  sow2: [['bahla', 'ခင်ဗျား နှစ်ခါ ပြန်ရေနေတာ။', 'You’ve counted those ones twice.'], ['thet', 'သူတို့က လှလို့ပါ။', 'Because they’re pretty.']],
-  rain: [['thet', 'မိုးရွာပြီ! ငါ မှာထားတာ! အချိန်မှန်တယ်!', 'Rain! I ordered that! Right on time!']],
-  grow: [['thet', 'မင်းအဖေ မွေးတုန်းက ငါ သင်္ဘောပေါ်မှာ။ လမ်းစလျှောက်တော့လည်း သင်္ဘောပေါ်မှာပဲ။', 'When your father was born, I was on the boat. When he learned to walk, I was on the boat.'], ['thet', 'ဒီတစ်ခါတော့ ကြီးလာတာကို ထိုင်ကြည့်ချင်တယ်။', 'This time I want to sit and watch something grow.']],
-  flip: [['bahla', 'ဟာ… ဇောက်ထိုးစိုက်တဲ့အပင်က အရှည်ဆုံးပဲ။', 'Well, now… The one you planted upside down is the tallest.'], ['thet', 'ငါ ပြောသားပဲ။', 'I told you so.']],
-  reap: [['thet', 'ဒီအနံ့! ဒီအနံ့ကို ဆိပ်ကမ်းတိုင်းမှာ လိုက်ရှာခဲ့တာ။', 'That smell! I looked for that smell in every port.']],
-  reap2: [['bahla', 'အဖိုးကြီး ငိုနေတာလား။', 'Are you crying, old man?'], ['thet', 'ဖုန်ဝင်တာ။ …နှစ်ဖက်လုံး။', 'It’s dust. …In both eyes.']],
-  fire: [['thet', 'မီးထိန်းတာက လူထိန်းတာနဲ့ အတူတူပဲ။ များလည်း မကောင်း၊ နည်းလည်း မကောင်း။', 'A fire is like a person. Too much is no good, and too little is no good.']],
-  low: [['thet', 'မီး အိပ်ပျော်တော့မယ်! ယပ်ခတ်!', 'The fire’s falling asleep! Fan it!']],
-  high: [['thet', 'များတယ်! များတယ်! …ငါလည်း တစ်ခါ သင်္ဘောကို မီးလောင်တော့မလို့။', 'Too much! Too much! …I nearly burned a ship down like that once.']],
-  done: [['thet', 'ရပြီ။ …ကြားလား။ ထမင်းအိုးက သီချင်းဆိုနေတယ်။', 'It’s ready. …Hear that? The pot is singing.']],
-  eat: [['thet', '…မီးနည်းနည်း များသွားတယ်။', '…The fire was a little too high.'], ['bahla', 'သုံးပန်းကန်မြောက်နော်။', 'That’s your third plate.'], ['thet', 'သေချာအောင် စစ်နေတာ။', 'I’m making sure.']],
-  own: [['thet', '၉၉ နှစ်။ …ကိုယ့်လယ်က ထမင်း။', 'Ninety-nine years. …Rice from my own field.']],
-  lady: [['bahla', 'ဟိုမှာ… အနီရောင်ထီးနဲ့ အဘွား။ တစ်နေ့လုံး ခင်ဗျားကို ကြည့်နေတာ။', 'There. The lady with the red umbrella. She’s been watching you all day.']],
+  hold: [['bahla', 'လက်ကိုင်ကို မြဲမြဲကိုင်ထား။ နွားတွေက သူတို့ဘာသာ သွားလိမ့်မယ်။', 'Keep a firm hold. The oxen will do the walking.']],
+  straight: [['bahla', 'ဖြောင့်သားပဲ။ အရင်က တကယ် မထွန်ဖူးဘူးလား။', 'That’s nice and straight. You’ve really never done this before?']],
+  crooked: [['thet', 'ကောက်သွားပြီ၊ ကောက်သွားပြီ။', 'It’s going crooked, it’s going crooked.'], ['bahla', 'ကောက်လည်း ရတယ်။ စပါးက ပေါက်တာပဲ။', 'Crooked’s fine. Rice comes up just the same.']],
+  hurry: [['bahla', 'ဟေ့ ဖြည်းဖြည်း။ သူတို့ မောနေပြီ။', 'Hey, easy. They’re getting tired.']],
+  some: [['bahla', 'ဒီလောက်ဆို စိုက်လို့ ရပြီ။ ဆက်ထွန်ချင်လည်း ထွန်ပေါ့။', 'That’s enough to start planting. Keep going if you want to.']],
+  whole: [['bahla', 'တစ်ကွက်လုံး ပြီးသွားပြီပဲ။ ရေသောက်ပါဦး။', 'You’ve done the whole plot. Have some water.']],
+  water: [['thet', 'ရေလာပြီ။ အေးနေတာပဲ။', 'Here comes the water. Oh, that’s cold.']],
+  full: [['bahla', 'ရေပြည့်ပြီ။ ပိတ်လို့ ရပြီ။', 'It’s full. You can shut it now.']],
+  hardground: [['bahla', 'မြေက မာနေသေးတယ်။ ရေအရင်သွင်းရင် စိုက်ရတာ ပိုလွယ်မယ်။', 'The ground’s still hard. It’s easier if you let the water in first.']],
+  plant: [['bahla', 'အဲဒီလိုပဲ။ အမြစ်လေး မြုပ်ရုံ။ အနက်ကြီး မစိုက်နဲ့။', 'Just like that. Only the roots go under. Not too deep.']],
+  back: [['thet', 'ခါးမနာဘူးလား။ ခဏဖြစ်ဖြစ် မတ်မတ်ရပ်ပါဦး။', 'Doesn’t your back hurt? Stand up straight for a minute.']],
+  pot: [['thet', 'ငါတို့ စားဖို့တော့ လောက်ပြီထင်တယ်။', 'I think that’s enough for the two of us.'], ['bahla', 'လောက်တယ်။ ပိုစိုက်ရင် ပိုတာ ရောင်းလို့ရတယ်။', 'It is. Plant more and you can sell what’s over.']],
+  thirsty: [['bahla', 'ပျိုးပင်တွေ ညှိုးနေပြီ။ ရေသွင်းပေးလိုက်ဦး။', 'The seedlings are wilting. Let some water in.']],
+  wait: [['bahla', 'ကျန်တာက စောင့်ရုံပဲ။ နားချင်နား၊ ရွာထဲ လျှောက်ချင်လည်း လျှောက်။', 'Now we just wait. Rest, or have a walk round the village if you like.']],
+  weeds: [['bahla', 'မြက်တွေ ထွက်လာပြီ။ အားရင် နုတ်ပေးလိုက်။', 'There are weeds coming up. Pull them if you have a moment.']],
+  clean: [['bahla', 'ရှင်းသွားပြီ။ တော်တယ်။', 'That’s them gone. Good.']],
+  birds: [['thet', 'ဟိုမှာ စာကလေးတွေ စပါး လာစားနေပြီ။ မောင်းလိုက်ဦး။', 'Look, the sparrows are at the rice. Go and chase them off.']],
+  flown: [['thet', 'ပြေးပြီ၊ ပြေးပြီ။ …ပြန်လာဦးမှာ။', 'There they go. …They’ll be back.']],
+  sit1: [['thet', 'သင်္ဘောပေါ်မှာ ထမင်းချက်လာတာ နှစ်လေးဆယ်ကျော်ပြီ။ ဆန်ကတော့ အမြဲ ဝယ်ရတာ။', 'I cooked rice on that boat for more than forty years. We always had to buy it.'], ['thet', 'ဘယ်သူစိုက်တာလဲလို့ တစ်ခါမှ မတွေးမိဘူး။', 'I never once thought about who grew it.']],
+  sit2: [['thet', 'မင်းအဖေ ငယ်ငယ်က လယ်ထဲဆင်းပြီး ငါးဖမ်းတာ ကြိုက်တယ်တဲ့။ စာထဲမှာ ရေးထားတာ။', 'Your father liked catching fish in the paddies when he was small. He wrote to me about it.'], ['thet', 'ငါကတော့ မမြင်လိုက်ရဘူး။', 'I never saw it myself.']],
+  sit3: [['thet', 'အခုလို ထိုင်ကြည့်ရတာ ကောင်းတယ်နော်။', 'It’s nice, sitting and looking at it like this.'], ['thet', 'မင်းလည်း လာခဲ့တာ ကောင်းတယ်။', 'I’m glad you came.']],
+  rain: [['thet', 'မိုးရွာပြီ။ အထဲမဝင်တော့ဘူးနော်၊ အေးအေးလေး ကောင်းတယ်။', 'It’s raining. Let’s not go in. It’s lovely and cool.']],
+  ripe: [['bahla', 'ကြည့်ဦး၊ ဝါနေပြီ။ ရိတ်လို့ ရပြီ။', 'Look at that, it’s turned yellow. You can cut it now.']],
+  drain: [['bahla', 'ရေ ဖောက်ချလိုက်ရင် ရိတ်ရတာ ပိုလွယ်တယ်။', 'It’s easier to cut if you let the water out.']],
+  reap: [['thet', 'တံစဉ်က ထက်တယ်။ လက်ကို သတိထား။', 'That sickle’s sharp. Mind your hand.']],
+  smell: [['thet', 'ဒီအနံ့ကို မှတ်မိတယ်။ ငါ့အမေ လယ်က ပြန်လာရင် ဒီအနံ့ပဲ။', 'I remember this smell. My mother smelled of it when she came home from the fields.']],
+  sheaf: [['bahla', 'တစ်စည်းရပြီ။ ဖျာပေါ် သယ်ခဲ့လို့ ရပြီ။', 'That’s one sheaf. You can bring it to the mat.']],
+  heavy: [['thet', 'လေးနေပြီ။ တစ်စည်းချင်း သယ်ပါလား။', 'That looks heavy. Why not take them one at a time?']],
+  beat: [['bahla', 'အား မစိုက်နဲ့။ ဖြည်းဖြည်းရိုက်လည်း ကြွေတယ်။', 'Don’t strain. It comes off even if you go gently.']],
+  grain: [['bahla', 'ဒီစပါးကို ကျုပ် ဆန်ဖွတ်ပေးမယ်။ ထင်းသာ သွားကောက်ထား။', 'I’ll husk this for you. You go and find some firewood.']],
+  lit: [['thet', 'မီးတောက်ပြီ။ …မီးခိုးက ငါ့ဘက်ချည်း လာနေတယ်။', 'It’s caught. …Why does the smoke always come my way?']],
+  low: [['thet', 'မီးငြိမ်းတော့မယ်။ ယပ်လေး ခတ်လိုက်ဦး။', 'The fire’s going out. Fan it a bit.']],
+  high: [['thet', 'မီးကြီးနေပြီ။ ခဏ မခတ်နဲ့ဦး။', 'The fire’s too big. Stop fanning for a moment.']],
+  nearly: [['thet', 'အနံ့ ထွက်လာပြီ။ သိပ်မကြာတော့ဘူး။', 'I can smell it. Not long now.']],
+  ready: [['thet', 'ကျက်လောက်ပြီ။ အိုးချလို့ ရပြီ။', 'That should be done. You can take it off.']],
+  burning: [['bahla', 'တူးနံ့ ထွက်နေပြီ! အိုးချ၊ အိုးချ!', 'It’s burning! Take it off, take it off!']],
+  raw: [['thet', 'မာနေသေးတယ်။ ခဏလောက် ပြန်တည်လိုက်။', 'It’s still hard. Put it back for a bit.']],
+  good: [['thet', '…ကောင်းတယ်။', '…It’s good.'], ['bahla', 'ဆန်သစ်ဆိုတော့ ချိုတယ်။ ဟင်းတောင် မလိုဘူး။', 'New rice is sweet. You don’t even need curry with it.'], ['thet', 'ထပ်ထည့်ပါဦး။', 'Give me some more.']],
+  burnt: [['thet', 'အောက်က နည်းနည်း တူးသွားတယ်။', 'It’s caught a little at the bottom.'], ['bahla', 'ကျုပ်က ထမင်းချိုး ကြိုက်တယ်။ ဒီဘက်ပေး။', 'I like the crust. Pass it here.'], ['thet', 'မပေးဘူး။ ငါလည်း ကြိုက်တယ်။', 'No. I like it too.']],
+  soft: [['thet', 'ပျော့တယ်။ ငါ့အတွက်တော့ အနေတော်ပဲ။', 'It’s soft. Just right for me.'], ['bahla', 'ဆန်ပြုတ်နဲ့ သိပ်မကွာဘူးနော်။', 'It’s not far off porridge, you know.'], ['thet', 'ပူပူလေး စားလို့ကောင်းပါတယ်။', 'It’s nice and hot. I like it.']],
+  hard: [['thet', 'နည်းနည်း မာတယ်။ …ဝါးနိုင်ပါသေးတယ်။', 'It’s a little hard. …I can still chew it.'], ['bahla', 'နောက်တစ်ခါ ရေ ပိုထည့်ပေါ့။', 'A bit more water next time.'], ['thet', 'ရပါတယ်။ မင်း ချက်ကျွေးတာပဲ။', 'It’s all right. You cooked it for me.']],
+  own: [['thet', 'ငါ ဒီလိုထမင်း တစ်ခါလောက် စားဖူးချင်နေတာ… ကြာပြီ။', 'I’ve wanted to eat rice like this, just once… for a long time.'], ['thet', 'ကျေးဇူးပဲ မြေးရယ်။', 'Thank you, my dear.']],
+  lady: [['bahla', 'ဟိုမှာ ထီးနီနဲ့ အဘွားတစ်ယောက်။ စောစောကတည်းက ရပ်ကြည့်နေတာ။ သိလား။', 'There’s an old lady over there with a red umbrella. She’s been standing there watching for a while. Do you know her?']],
 };
 
 /** After the plates are empty. */
 export const eaten = (then: () => void): TalkLine => chat([
-  ['thet', '“ဒီလယ်က မင်းလယ်။ ငါက ထမင်းပဲ လိုချင်တာ။”', '“The field is yours. I only wanted the rice.”'],
-  ['bahla', '“အော်… အဘွားတစ်ယောက်က ဒါလေး ပေးခိုင်းသွားတယ်။ ‘ထမင်းကျက်မှ ပေးပါ’ တဲ့။”', '“Oh, an old lady left this for you. ‘Only when the rice is cooked,’ she said.”'],
+  ['thet', '“ဒီလယ်ကို မင်း ယူထားလိုက်။ ငါက ထမင်းတစ်နပ် စားချင်ရုံပဲ။”', '“You keep the field. I only wanted the one meal.”'],
+  ['bahla', '“အော်၊ မေ့နေတာ။ အဘွားတစ်ယောက်က ဒါလေး ပေးခိုင်းသွားတယ်။ ခင်ဗျားတို့ ထမင်းစားပြီးမှ ပေးပါတဲ့။”', '“Oh, I nearly forgot. An old lady asked me to give you this. After you’d eaten, she said.”'],
 ], [{ my: 'ကြည့်မယ်', en: 'Let me see', pick: () => { then(); return null; } }]);
 
 // ---------------------------------------------------------------------------

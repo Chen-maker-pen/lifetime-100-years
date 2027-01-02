@@ -83,6 +83,10 @@ body.dreaming-page .hud-top, body.dreaming-page .place, body.dreaming-page .side
 .dream-hint, .dream-fire { position: fixed; z-index: 17; opacity: 0; transition: opacity .5s; pointer-events: none; color: var(--cream, #fff4dd); text-shadow: 0 1px 4px #000; }
 .dream-hint { right: 4vw; bottom: 8vh; font-size: 1.05rem; white-space: nowrap; }
 .dream-hint kbd { margin-right: 8px; padding: 3px 12px; border-radius: 6px; background: #1c0f12b0; }
+.dream-hint.rice-keys { bottom: 4vh; }
+body:has(.rice-keys.here) .dream-say { bottom: calc(5vh + 104px); }
+.rice-keys p { margin: 6px 0 0; text-align: right; }
+.rice-keys p[hidden] { display: none; }
 .dream-hint.on, .dream-fire.on { opacity: 1; }
 .dream-fire { left: 50%; top: 9vh; transform: translateX(-50%); width: min(430px, 76vw); }
 .dream-fire .track { position: relative; height: 18px; border-radius: 12px; background: linear-gradient(90deg, #3a4a66, #6b4a3c 34%, #f0b73c 42% 68%, #c8321e 78%, #7a1010); box-shadow: 0 2px 14px #0008, inset 0 0 0 2px #0005; }

@@ -2448,6 +2448,7 @@ export function createChapter(env: ChapterEnv) {
       if (run.pose) me.work = run.pose;
       dust.update(dt, p, run.working || farm.busy ? me.work : 'none', tempo.value);
       if (carried()) me.hold = 'shoulder';
+      if (run.hold) me.hold = run.hold;
       // one cart, one pair of oxen and one U Ba Hla: the farm's own, or the trip's
       const trip = tripOn();
       cart.root.visible = trip;
@@ -2528,7 +2529,7 @@ export function createChapter(env: ChapterEnv) {
         return farm.key(code);
       }
       if (!beats.length && !ui.routeOpen && !ui.slipOpen && !busy() && !living.journalOpen() && !farm.modal && !run.locked) {
-        if (code === 'KeyO' && (auto.on || (playing.stories !== 'none' && onFoot() && where() === 'farm'))) { if (auto.on) auto.halt(); else auto.start(); return true; }
+        if (code === 'KeyO' && (auto.on || (playing.stories !== 'none' && onFoot() && !run.scene && where() === 'farm'))) { if (auto.on) auto.halt(); else auto.start(); return true; }
         if (code === 'Space' && auto.tap()) return true;
         if (auto.on && (code === 'Escape' || /^(Key[WASD]|Arrow(Up|Down))$/.test(code))) { auto.halt(); return code === 'Escape'; }
       }

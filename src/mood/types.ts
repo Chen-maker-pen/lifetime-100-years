@@ -155,6 +155,8 @@ export interface MoodRun {
   readonly locked?: boolean;
   /** What the body is doing, over whatever the farm would show. */
   readonly pose?: Avatar['work'] | null;
+  /** What they are carrying, over the same. */
+  readonly hold?: Avatar['hold'] | null;
   /** The mood holds the player's feet off the ground. */
   readonly lifted?: boolean;
   /** Walking speed, 1 as usual. */
