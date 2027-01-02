@@ -178,6 +178,7 @@ purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
 | **V** | First Person / Third Person |
 | **F** or hold right-click | Aim (closer camera, thin reticle, minimap hidden) |
 | **J**, **M**, **B** | Journal, map, bag |
+| **T** | At the wheel: taxi mode on or off. Passengers ask for a ride only while it is on |
 | **K** | Sleep Mode: home and to bed from anywhere, and wake up again |
 | **L** | Light: by the clock, or held at day, sunset or night |
 | **Esc** | The menu: journal, map, bag, Game Mood, sleep, guide, settings and saves |
@@ -484,7 +485,7 @@ here is required and nothing closes the open world. Press **J** for the journal.
   says to their brother and to the village decides which of six ways it ends. It
   can be put down and taken up at any time.
 - **Things to do** (`activities.ts`): beat gold leaf, play chinlone on a village
-  green (15:00 to 18:30), fish from either jetty, carry passengers in town by
+  green (15:00 to 18:30), fish from either jetty, carry passengers in town (taxi mode, **T**) by
   trishaw, motorbike or car, race Ko Zaw's time over the bridge, offer a lamp at a
   pagoda. All but the last three use one timing game, `games.ts`.
 - **Side stories.** Told by the residents, each with a choice that has a consequence

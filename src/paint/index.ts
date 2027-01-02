@@ -681,7 +681,7 @@ export function createPaint(host: MoodHost, guest?: PaintGuest): PaintRun {
     before: (id) => id === 'paint-sniper' || id === 'paint-sein' || id.startsWith('paint-up') || id.startsWith('paint-down') || id.startsWith('paint-zip'),
     next() {
       if (m || (guest && !guest.open())) return null;
-      return { my: 'ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး မှင်သေနတ်ပွဲ ကစားပါ', en: 'Talk to U Sein Win and play a paint match', at: CAMP };
+      return { my: 'ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး မှင်သေနတ်ပွဲ ကစားပါ', en: 'Talk to U Sein Win and play a paint match', at: CAMP, who: ['ဦးစိန်ဝင်း', 'U Sein Win'] };
     },
     journal: () => [{ title: ['မှင်ရည်သေနတ် ပြိုင်ပွဲ', 'The paint match'], text: [`အောင်ပြီးတဲ့အဆင့် ${MY(s.beaten.length)}/၁၀။ ${s.matches} ပွဲ ကစား၊ ${s.wins} ပွဲ နိုင်။ မှင်စိုစေခဲ့တဲ့လူ ${s.got} ယောက်၊ တစ်ပွဲမှာ အများဆုံး ${s.best} ယောက်။`, `${s.beaten.length} of 10 levels won. ${s.matches} played, ${s.wins} won. ${s.got} painted in all, ${s.best} at most in one match.`], main: true }],
     dots() {

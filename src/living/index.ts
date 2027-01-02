@@ -653,6 +653,9 @@ export function createLiving(host: LivingHost) {
     knock: (c: Striker) => people.knock(c),
     /** A passenger is aboard; and one has just got out. */
     get hired() { return doing.hired; },
+    /** Whether passengers may ask the player for a ride. */
+    get taxi() { return doing.taxi; },
+    set taxi(on: boolean) { doing.taxi = on; },
     get alighting() { return doing.alighting; },
     /** The bell on the pagoda green, for a mood that tells more about it. */
     bell: { frame: bell.frame, turn: bell.turn, ring() { bell.swing(); sound('bigbell', bell.frameAt()); }, stay(on: boolean) { bell.stay(on); } },

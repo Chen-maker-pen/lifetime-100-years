@@ -11,13 +11,15 @@ import './atlas.css';
 // atlas.json is the lens it was taken with, so that anything in the world can be
 // pointed out on it. A click on a place shows the way there.
 
-export interface Place extends P2 { /** How near counts as being there; 12 m if it is not said. */ r?: number; my: string; en: string; }
+export interface Place extends P2 { /** How near counts as being there; 12 m if it is not said. */ r?: number; my: string; en: string; about?: [string, string]; }
 export interface AtlasView {
   player: P2 & { heading: number };
   /** The next step of the story, if it has a place. */
   goal: Place | null;
   /** The place the player has asked the way to. */
   mark: Place | null;
+  /** The way drawn already leads to the goal. */
+  led: boolean;
   route: P2[] | null;
   dots: (P2 & { color: string })[];
   garage: P2[];
@@ -112,7 +114,7 @@ export class Atlas {
     const wide = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 0.7, 0.12);
     const z = Math.min(2.4, 0.55 / wide);
     this.aim = z > 1.15 ? { zoom: z, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 } : null;
-    this.pick(v.mark);
+    this.pick(v.mark ?? (v.led ? v.goal : null));
     this.box.hidden = false;
     document.body.classList.add('atlas-open');
     cancelAnimationFrame(this.frame);
@@ -164,8 +166,9 @@ export class Atlas {
     const [my, en] = farText(Math.hypot(s.x - v.player.x, s.z - v.player.z));
     const go = pair(el('button', on ? '' : 'go'), on ? 'လမ်းပြတာ ရပ်' : 'လမ်းပြပါ', on ? 'Stop showing the way' : 'Show me the way');
     go.addEventListener('click', () => { this.host.guide(on ? null : s); this.pick(s); go.blur(); });
-    const about = (s as Spot).about;
-    this.card.replaceChildren(pair(el('h3'), s.my, s.en), ...(about ? [pair(el('p'), about[0], about[1])] : []), pair(el('p', 'far'), `ဒီကနေ ${my}`, `${en} from here`), go);
+    const led = v.led && v.goal?.x === s.x && v.goal.z === s.z;
+    const about = s.about;
+    this.card.replaceChildren(pair(el('h3'), s.my, s.en), ...(about ? [pair(el('p'), about[0], about[1])] : []), pair(el('p', 'far'), `ဒီကနေ ${my}`, `${en} from here`), led ? pair(el('p'), 'ရွှေရောင်လမ်းအတိုင်း သွားပါ', 'Follow the gold line') : go);
   }
 
   private draw(t: number) {
