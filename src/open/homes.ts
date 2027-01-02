@@ -74,7 +74,7 @@ function plasterMap() {
   });
 }
 
-interface Mats {
+export interface Mats {
   wood: THREE.Material; darkWood: THREE.Material; bamboo: THREE.Material; thatch: THREE.Material; stone: THREE.Material;
   weave: THREE.Material; planks: THREE.Material; plaster: THREE.Material; tin: THREE.Material; clay: THREE.Material;
   cloth: THREE.Material; blanket: THREE.Material; gold: THREE.Material; lamp: THREE.Material; leaf: THREE.Material; hay: THREE.Material; mat: THREE.Material;
@@ -103,10 +103,10 @@ function materials(tex: Textures): Mats {
   };
 }
 
-interface Hole { a: number; b: number; y0: number; y1: number; }
+export interface Hole { a: number; b: number; y0: number; y1: number; }
 
 /** A wall panel along x or z with openings cut out of it. */
-function wall(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, from: number, to: number, y0: number, y1: number, holes: Hole[], tile = 1.3, thick = 0.08) {
+export function wall(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, from: number, to: number, y0: number, y1: number, holes: Hole[], tile = 1.3, thick = 0.08) {
   const put = (a0: number, a1: number, h0: number, h1: number) => {
     if (a1 - a0 < 0.01 || h1 - h0 < 0.01) return;
     if (axis === 'x') addBox(b, m, (a0 + a1) / 2, (h0 + h1) / 2, at, a1 - a0, h1 - h0, thick, tile);
@@ -123,7 +123,7 @@ function wall(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, from: nu
 }
 
 /** Window frame, a sill and two shutters folded back against the wall. */
-function windowTrim(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, out: number, h: Hole) {
+export function windowTrim(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, out: number, h: Hole) {
   const mid = (h.a + h.b) / 2;
   const w = h.b - h.a;
   const H = h.y1 - h.y0;
@@ -141,7 +141,7 @@ function windowTrim(b: Batch, m: THREE.Material, axis: 'x' | 'z', at: number, ou
 }
 
 /** A gable roof, ridge front to back, with triangles of wall under it. */
-function gable(b: Batch, m: THREE.Material, wallM: THREE.Material, edge: THREE.Material, w: number, z0: number, z1: number, eave: number, ridge: number, thick: number, over: number, walls: number[], tile: number) {
+export function gable(b: Batch, m: THREE.Material, wallM: THREE.Material, edge: THREE.Material, w: number, z0: number, z1: number, eave: number, ridge: number, thick: number, over: number, walls: number[], tile: number) {
   const run = w / 2 + over;
   const rise = (ridge - eave) * run / (w / 2);
   const low = ridge - rise;
@@ -165,7 +165,7 @@ function gable(b: Batch, m: THREE.Material, wallM: THREE.Material, edge: THREE.M
 }
 
 /** Bed, mat, low table with a teapot, a water stand, a chest and a shrine shelf. */
-function furnish(b: Batch, M: Mats, w: number, d: number, porch: number, floor: number) {
+export function furnish(b: Batch, M: Mats, w: number, d: number, porch: number, floor: number) {
   const back = -d / 2;
   const left = -w / 2;
   // the sleeping platform along the back wall
@@ -206,7 +206,7 @@ function furnish(b: Batch, M: Mats, w: number, d: number, porch: number, floor: 
   void porch;
 }
 
-function rails(b: Batch, m: THREE.Material, w: number, z0: number, z1: number, floor: number, gap: number) {
+export function rails(b: Batch, m: THREE.Material, w: number, z0: number, z1: number, floor: number, gap: number) {
   const run = (a: THREE.Vector3, c: THREE.Vector3) => {
     const L = a.distanceTo(c);
     for (const y of [0.45, 0.88]) addRod(b, m, a.clone().setY(floor + y), c.clone().setY(floor + y), 0.03, 0.03, 0.4, 6);
@@ -222,15 +222,15 @@ function rails(b: Batch, m: THREE.Material, w: number, z0: number, z1: number, f
   run(v3(gap, 0, z1), v3(x, 0, z1));
 }
 
-function steps(b: Batch, kind: HomeKind, tread: THREE.Material, side: THREE.Material) {
+export function steps(b: Batch, kind: HomeKind, tread: THREE.Material, side: THREE.Material) {
   const s = SHAPES[kind];
   const z0 = frontZ(s);
   for (let k = 0; k < s.steps; k++) {
     const y = s.floor * (1 - (k + 1) / (s.steps + 1));
-    if (kind === 'brick') addBox(b, tread, 0, y / 2 - 0.15, z0 + (k + 0.5) * s.tread, s.stairHalf * 2, y + 0.3, s.tread, 0.8);
+    if (s.floor < 1) addBox(b, tread, 0, y / 2 - 0.15, z0 + (k + 0.5) * s.tread, s.stairHalf * 2, y + 0.3, s.tread, 0.8);
     else addBox(b, tread, 0, y - 0.025, z0 + (k + 0.5) * s.tread, s.stairHalf * 2, 0.05, s.tread + 0.03, 0.8);
   }
-  if (kind === 'brick') return;
+  if (s.floor < 1) return;
   const L = stairLength(s);
   for (const e of [-1, 1]) {
     const x = e * (s.stairHalf + 0.04);
@@ -253,7 +253,8 @@ function yardFence(b: Batch, kind: HomeKind, M: Mats) {
   }
 }
 
-function buildHouse(kind: HomeKind, M: Mats) {
+/** One of the three village houses, with its yard fence unless it goes on a plot of the player's own. */
+export function buildHouse(kind: HomeKind, M: Mats, fenced = true) {
   const b = new Batch();
   const s = SHAPES[kind];
   const { w, d, floor } = s;
@@ -323,11 +324,11 @@ function buildHouse(kind: HomeKind, M: Mats) {
     gable(b, M.tin, M.planks, M.darkWood, w, zb, zp, up, s.ridge, 0.05, 0.6, [zb, zf], 2.2);
     steps(b, kind, M.stone, M.stone);
   }
-  yardFence(b, kind, M);
+  if (fenced) yardFence(b, kind, M);
   return b;
 }
 
-function buildProp(prop: YardProp, M: Mats) {
+export function buildProp(prop: YardProp, M: Mats) {
   const b = new Batch();
   const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => b.add(g, m, new THREE.Matrix4().makeTranslation(x, y, z));
   if (prop === 'jars') {
@@ -372,7 +373,7 @@ type Part = { geometry: THREE.BufferGeometry; material: THREE.Material };
 const parts = (b: Batch): Part[] => b.build(new THREE.Group()).map((m) => ({ geometry: m.geometry as THREE.BufferGeometry, material: m.material as THREE.Material }));
 
 export class HomeBuilder {
-  private mats: Mats;
+  readonly mats: Mats;
   private houses = new Map<HomeKind, Part[]>();
   private props = new Map<YardProp, Part[]>();
 

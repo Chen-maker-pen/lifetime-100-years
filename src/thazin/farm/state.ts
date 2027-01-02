@@ -1,6 +1,7 @@
 import type { ItemId } from './rules';
 import { OWN, START_KYAT, START_MINUTES, START_YEARS } from './rules';
 import { LOT, PLOT } from './layout';
+import type { EstateState } from '../../estate/lots';
 
 // State is split the way a multiplayer server will hold it: one record per
 // player (what they carry and own), and one record for the shared village.
@@ -20,6 +21,8 @@ export interface PlayerState {
   tool: Tool;
   /** Pyi of rice out on the trip to Mandalay: neither in the bag nor on the cart until it is sold or brought back. */
   sacksOut?: number;
+  /** Land and houses bought (src/estate). */
+  estate?: EstateState;
 }
 
 export type Tool = 'hand' | 'seedlings' | 'sickle' | 'hammer';

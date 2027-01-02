@@ -1,8 +1,8 @@
-import * as THREE from 'three';
 import type { MoodHost } from '../mood/types';
 import { Avatar } from '../thazin/avatar';
 import { LOOKS } from '../thazin/looks';
-import { makePlough, makeYoke, Ox, PLOUGH } from '../thazin/farm/rigs';
+import { makeTeam } from '../dreams/ricekit';
+import { PLOUGH } from '../thazin/farm/rigs';
 import { groundHeight } from '../thazin/terrain';
 import { F, toFarm } from '../trip/layout';
 import type { T2 } from '../living/missions';
@@ -23,7 +23,7 @@ export const TASKS: Record<Task, { name: T2; doing: T2; pose: Avatar['work'] }> 
   weed: { name: ['ပေါင်းသင်', 'Weed'], doing: ['ပေါင်းသင်နေ', 'Weeding'], pose: 'bend' },
   harvest: { name: ['ရိတ်သိမ်း', 'Harvest'], doing: ['ရိတ်သိမ်းနေ', 'Harvesting'], pose: 'cut' },
 };
-const LEAVES: Record<Task, Front['to']> = { plough: 'ploughed', sow: 'sown', water: 'growing', weed: 'weeded', harvest: 'raw' };
+export const LEAVES: Record<Task, Front['to']> = { plough: 'ploughed', sow: 'sown', water: 'growing', weed: 'weeded', harvest: 'raw' };
 
 /** Kyat a neighbour takes for one row of anything. */
 export const HIRE = 700;
@@ -37,19 +37,6 @@ export function rowsFor(rows: Row[], task: Task, now: number) {
   return rows.flatMap((r, i) => (ready(r, task, now) ? [i] : []));
 }
 const ready = (r: Row, task: Task, now: number) => (task === 'plough' ? r.s === 'raw' : task === 'sow' ? r.s === 'ploughed' : task === 'water' ? r.s === 'sown' : task === 'weed' ? weedable(r, now) : ripe(r, now));
-
-/** Two oxen, a yoke and a plough, set out ahead of whoever holds the handle at 0,0. */
-function makeTeam(materials: { wood: THREE.Material; darkWood: THREE.Material }) {
-  const root = new THREE.Group();
-  const plough = makePlough(materials);
-  plough.position.z = -PLOUGH.grip;
-  const yoke = makeYoke(materials.wood);
-  yoke.position.set(0, 1.18, -PLOUGH.grip - PLOUGH.yoke);
-  const oxen = [new Ox(), new Ox('#b9a48c')];
-  oxen.forEach((o, i) => { o.root.position.set(i ? 0.48 : -0.48, 0, -PLOUGH.grip - PLOUGH.oxen); root.add(o.root); });
-  root.add(plough, yoke);
-  return { root, oxen };
-}
 
 interface Job {
   plot: Plot; task: Task; rows: number[]; crop?: CropId; done: number; total: number;
@@ -109,10 +96,11 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
         return true;
       }
       // seed and wages are paid row by row
-      const cost = j.labour ? 0 : (j.task === 'sow' && j.crop ? CROPS[j.crop].seed : 0) + (isMe ? 0 : HIRE);
+      const begun = row?.part?.to === 'sown' ? row.part.crop : undefined;
+      const cost = j.labour ? 0 : (j.task === 'sow' && j.crop && !begun ? CROPS[j.crop].seed : 0) + (isMe ? 0 : HIRE);
       if (host.game.money < cost) { host.toast(isMe ? ['မျိုးစေ့ဖိုး မလောက်တော့ဘူး', 'Not enough for more seed'] : ['လုပ်ခ မလောက်တော့လို့ ပြန်သွားပြီ', 'There is no money left for wages'], false); return false; }
       host.game.money -= cost;
-      j.front = { plot: j.plot.id, row: i, x: west ? ROW_X[0] : ROW_X[1], dir: west ? 1 : -1, to: LEAVES[j.task], crop: j.crop };
+      j.front = { plot: j.plot.id, row: i, x: west ? ROW_X[0] : ROW_X[1], dir: west ? 1 : -1, to: LEAVES[j.task], crop: begun ?? j.crop };
       if (!j.labour) land.fronts.add(j.front);
       return true;
     }
@@ -128,16 +116,21 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
     j.rows.shift();
     j.done++;
     if (j.labour) return j.rows.length > 0;
-    const row = s.land[j.plot.id][f.row];
-    const crop = row.crop;
-    if (j.task === 'plough') row.s = 'ploughed';
-    else if (j.task === 'sow') { row.s = 'sown'; row.crop = j.crop; row.weeded = false; delete row.at; }
-    else if (j.task === 'water') { row.s = 'growing'; row.at = o.now(); }
-    else if (j.task === 'weed') row.weeded = true;
-    o.finished(j.task, j.plot, row, crop, isMe);
-    if (j.task === 'harvest') { row.s = 'raw'; delete row.crop; delete row.at; delete row.weeded; }
-    land.touch();
+    complete(j.plot, f.row, j.task, f.crop, isMe);
     return j.rows.length > 0;
+  }
+  /** The whole of a row has been done. */
+  function complete(plot: Plot, i: number, task: Task, sown: CropId | undefined, isMe: boolean) {
+    const row = s.land[plot.id][i];
+    const crop = row.crop;
+    delete row.part;
+    if (task === 'plough') row.s = 'ploughed';
+    else if (task === 'sow') { row.s = 'sown'; row.crop = sown; row.weeded = false; delete row.at; }
+    else if (task === 'water') { row.s = 'growing'; row.at = o.now(); }
+    else if (task === 'weed') row.weeded = true;
+    o.finished(task, plot, row, crop, isMe);
+    if (task === 'harvest') { row.s = 'raw'; delete row.crop; delete row.at; delete row.weeded; }
+    land.touch();
   }
 
   function showTeam(k: number, j: Job | null, body: Body | null, dt: number) {
@@ -165,7 +158,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
     /** What the player is doing now, for the card on the right. */
     get mine() { return mine && { task: mine.task, done: mine.done, total: mine.total }; },
     get pose(): Avatar['work'] | null { return mine?.front ? TASKS[mine.task].pose : null; },
-    stop,
+    stop, complete,
     /** The player goes to the field and starts. */
     start(plot: Plot, task: Task, rows: number[], crop?: CropId, labour = false) {
       stop(true);

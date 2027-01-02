@@ -41,6 +41,10 @@ says so.
   line to live in. Each mood has its own goals and its own save. *The Bell of
   Thazin* is the village's main story; *Farming Life* is the everyday life of a
   villager; *The Cursed Village* is a zombie story.
+- **Buy land and a finished house.** Six plots are for sale round Thazin and
+  Mandalay, from 60,000 to 900,000 Ks. Choose one of seven finished houses at
+  Shwe Ein, in the village or in town, and it stands on your plot as soon as you
+  pay. Walk in, rest there until morning, change it for another or sell it back.
 - **Survive the Cursed Village mood.** A witch's curse turned everyone but you
   into zombies: neighbors by day, hunters after dark. The story runs in five
   chapters. Live through the first night; search by day for weapons, armor and
@@ -91,8 +95,17 @@ says so.
   the road and one stop for tea. **W** go, **Shift** flat out, **S** brake, **Space** in a bend to
   drift, **R** back on the road, **Esc** give up. U Sein Win sells better engines
   and tyres. After the story, start a new quarrel and race any course again.
+- **Farm with your own hands.** The first plot is yours from the start. Take the
+  plough from the waiting oxen with **E** and steer with WASD, or dig with the
+  hoe. Hold **Space** and the farmer does whatever the ground in front needs:
+  sow, water, weed, cut. **E** fills the can at the jar, **Q** changes the seed.
+  There are 15 crops, from rice and melons to strawberries and pineapples, and an
+  orchard for mango, banana, papaya, guava, lime and coconut by the river.
+- **Raise animals.** U Hpo Htaung, by the pens past the orchard, sells buffalo,
+  cows, pigs, dogs and cats. Cut grass for them, brush and stroke them, milk the
+  cow. Ride a grown buffalo or let it pull the plough. A puppy there has no home.
 - **Live the Farming Life mood.** Rice ripens in three minutes. Buy up to seven
-  plots along the village path and plough, sow, water, weed, and harvest nine
+  plots along the village path and plough, sow, water, weed, and harvest 15
   crops, alone or with hired neighbors. Sell in the village or for more in
   Mandalay, fill the day's order, keep hens, and sit at the toddy stall. After
   17:30, sing karaoke, have a beer, or dance by the palace moat in Mandalay.
@@ -200,7 +213,7 @@ How the parts fit together:
   menu on **Esc**. Something shown while walking about gets the class `hud`, so
   that races, matches and stories can clear the screen at once.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
-  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
+  `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life (`hands.ts` is the work by hand, `orchard.ts` the fruit trees, `animals.ts` the animals),
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
   `src/paint/` is the Paint Match, and `src/open/climbs.ts` has the stairs to the
   roofs, which are there in every mood. Its levels are in `levels.ts` and its map
@@ -292,6 +305,14 @@ controller is `story.ts`, the oxen, cart and plough models are in `rigs.ts`, and
 the field, drops and veranda board are drawn by `fieldscene.ts`. With `?dev`,
 **Chapter 2 start** (or `./?dev&chapter=2`) jumps straight to the
 chapter as if the tutorial were finished.
+
+### The animals' models
+
+`public/models/herd-*.glb` come from `tools/blender/build_herd.py` (needs `bpy`,
+`numpy` and `scikit-image`), packed with `tools/blender/pack.mjs`. They hold no
+bones: `src/thazin/farm/herd.ts` bends them by where each point lies, for the oxen
+too. `tools/herd.html?who=cow,pig&speed=1` shows them moving. The pictures in the
+shops and the bag come from `tools/farm-pics`.
 
 ### The farm that works by itself
 
@@ -476,6 +497,23 @@ choice of eight colours. A bought car waits on the forecourt and stays the playe
   vehicle of their own (kept in the browser), `state` is what they are driving,
   `engines(n)` and `onHorn(fn)` feed the sound, and functions pushed on
   `obstacles` name anyone else drivers must brake for.
+
+#### Land and houses
+
+`src/estate/` sells plots and the houses that stand on them. Nothing is built piece
+by piece: the house is there when it is paid for.
+
+- **Land** (`lots.ts`): six plots, each with its own price, fence, gate and name board.
+  Buy one at the board by its gate, or together with a house in a single payment.
+- **Shwe Ein** (`store.ts`, `panel.ts`): a branch beside Thazin and one by the palace
+  moat. The chosen house turns on a stand in front of the player. Seven houses from
+  50,000 to 2,400,000 Ks, in eight colours. An old house counts for half its price.
+- **Houses** (`houses.ts`): all can be entered. The three smaller ones are the villages' own
+  houses from `src/open/homes.ts`; walls and floors come from `SHAPES` in
+  `src/open/homefield.ts`.
+- **Saving**: what is owned is in the player's record (`PlayerState.estate`), one for
+  each save.
+- **Room for animals**: `PASTURE` in `lots.ts` is the part of every plot that stays empty.
 
 #### The living city
 

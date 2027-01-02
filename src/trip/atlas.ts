@@ -2,6 +2,7 @@ import { TEMPLES, SUMMIT, UBEIN, LAKE } from '../mandalay/places';
 import { MARKETS, TOWN_CLOCK, YANKIN_SUMMIT } from '../mandalay/east';
 import { HALFWAY, SUNSET_AT } from '../mandalay/riverside';
 import { SPOT, VILLAGES, type P2 } from './layout';
+import { LOTS, STORES } from '../estate/lots';
 import { myNum } from '../thazin/farm/logic';
 import LENS from './atlas.json';
 import './atlas.css';
@@ -46,6 +47,9 @@ const PLACES: Spot[] = [
   P(HALFWAY, 'လမ်းလယ် လက်ဖက်ရည်ဆိုင်', 'Halfway Tea House', ['ပုသိမ်ကြီးလမ်းပေါ်က နားစခန်း', 'A rest on the road to Pathein Gyi']),
   P(TOWN_CLOCK, 'ပုသိမ်ကြီး', 'Pathein Gyi', ['နာရီစင်ရှိတဲ့ မြို့လေး', 'The little town with the clock tower'], { h: 50 }),
   P(YANKIN_SUMMIT, 'ရန်ကင်းတောင်', 'Yankin Hill', ['ငါးလေးတွေနဲ့ ဘုရားရှိတဲ့တောင်', 'The hill with the pagoda of the fish'], { h: 110 }),
+  ...LOTS.map((l) => P(l, l.name[0], l.name[1], l.about, { near: true, r: 18 })),
+  // its pin stands tall, clear of the plot next door
+  ...STORES.map((s) => P(s, s.name[0], s.name[1], ['ခြံနဲ့ အဆင်သင့်အိမ်တွေ ဝယ်ရန်', 'Land, and finished houses to put on it'], { h: 42 })),
   ...VILLAGES.map((v) => P(v, v.my, v.en, ['ကားလမ်းဘေးက ရွာ', 'A village on the bus road'])),
 ];
 
