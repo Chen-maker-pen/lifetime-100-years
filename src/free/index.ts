@@ -31,7 +31,7 @@ let over: DreamState['brought'] = null;
 /** A new life, on the lane by the family house, with whatever the other moods have earned. */
 export function beginFree(game: Game) { over = gather(game); }
 
-type Doing = 'farm' | 'trade' | 'race' | 'carts' | 'paint';
+type Doing = 'farm' | 'trade' | 'race' | 'carts' | 'paint' | 'board';
 
 export function createFree(host: MoodHost): MoodRun {
   const s = host.load<DreamState>(fresh);
@@ -56,19 +56,22 @@ export function createFree(host: MoodHost): MoodRun {
 
   // ----- The list in the journal: pick one and be there
   const home = F(START.x, START.z);
-  const LIST: { id: Doing; title: T2; text: T2; to: { x: number; z: number; h: number }; next(): { my: string; en: string; at?: P2 | null; who?: T2 } | null }[] = [
+  const beside = () => { const t = host.boardGame()?.at; return t ? { ...host.clear({ x: t.x + 1.6, z: t.z + 1.6 }), h: Math.PI / 4 } : null; };
+  const LIST: { id: Doing; title: T2; text: T2; to: { x: number; z: number; h: number } | null; next(): { my: string; en: string; at?: P2 | null; who?: T2 } | null }[] = [
     { id: 'farm', title: ['🌾 လယ်စိုက်မယ်', 'Farm'], text: ['စပါးနဲ့ သီးနှံတွေ စိုက်၊ ရိတ်၊ လယ်မြေ ဝယ်', 'Plant and harvest, and buy land of your own'], to: { ...home, h: START.heading + Math.PI }, next: () => farm.next!() },
     { id: 'trade', title: ['🧺 ဈေးရောင်း ဈေးဝယ်မယ်', 'Trade'], text: ['မန္တလေးဈေးမှာ သီးနှံရောင်း၊ ပါဆယ်ပို့၊ ဆိုင်တွေမှာ ဝယ်', 'Sell crops in Mandalay, deliver parcels, and go round the shops'], to: { x: KYAW.x, z: KYAW.z + 2.5, h: 0 }, next: () => ({ my: 'ဦးကျော်ဆီမှာ သီးနှံရောင်းပါ။ ကိုသူရဆီမှာ ပါဆယ်ပို့တဲ့အလုပ် ရှိတယ်', en: 'Sell crops to U Kyaw. Ko Thura has parcels to deliver', at: KYAW }) },
     { id: 'race', title: ['🏁 ကားပြိုင်မယ်', 'Race'], text: ['ဆိုင်ကယ် ဒါမှမဟုတ် ကားနဲ့ ကြိုက်တဲ့လမ်း ရွေးပြိုင်၊ ဆုကြေးယူ', 'By motorbike or car, on any course you like, for prize money'], to: FORECOURT, next: () => ({ my: 'သူငယ်ချင်းတွေနဲ့ စကားပြောပြီး လမ်းရွေးပါ', en: 'Talk to your friends and pick a course', at: TABLE }) },
     { id: 'carts', title: ['🐂 လှည်းပြိုင်မယ်', 'Race bullock carts'], text: ['သဇင်ရွာ ပွဲတော်ကွင်းမှာ', 'At Thazin’s festival field'], to: FAIR.arrive, next: () => ({ my: 'ဒေါ်စိန်မြဆီမှာ စာရင်းသွင်းပြီး ပြိုင်ပါ', en: 'Tell Daw Sein Mya you are ready to race', at: FAIR.daw }) },
     { id: 'paint', title: ['🎨 မှင်သေနတ်ပစ်မယ်', 'Play a paint match'], text: ['သူငယ်ချင်းတွေနဲ့ အဖွဲ့ခွဲပြီး မန္တလေးမြို့ထဲမှာ', 'In teams with your friends, in the middle of Mandalay'], to: FRONT, next: () => paint.next!() },
+    { id: 'board', title: ['♟️ စစ်တုရင်၊ ကျားကွက် ကစားမယ်', 'Play chess or checkers'], text: ['လက်ဖက်ရည်ဆိုင်က စားပွဲမှာ ထိုင်ကစား', 'Sit down at a table by the tea stall'], get to() { return beside(); }, next: () => host.boardGame() },
   ];
   const doing = () => LIST.find((d) => d.id === s.doing);
   /** The journal opens and shuts with its own key. */
   const shut = () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })); };
   function go(d: (typeof LIST)[number]) {
     shut();
-    if (Math.hypot(host.p.x - d.to.x, host.p.z - d.to.z) > 40 && !host.travel(d.to)) return;
+    const to = d.to;
+    if (to && Math.hypot(host.p.x - to.x, host.p.z - to.z) > 40 && !host.travel(to)) return;
     s.doing = d.id;
     keep();
   }

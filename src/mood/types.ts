@@ -101,6 +101,8 @@ export interface MoodHost {
   tale: { ctx: Ctx; bell: { frame: P2; turn: number; ring(): void; stay(on: boolean): void } };
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
+  /** The nearest tea stall with a board to play chess or checkers at (src/board). */
+  boardGame(): { my: string; en: string; at: P2 } | null;
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
   readonly stakes?: Stakes;

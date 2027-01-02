@@ -1628,6 +1628,7 @@ export function createChapter(env: ChapterEnv) {
     persist, restart: () => G.restart(),
     tale: { ctx: living.ctx, bell: living.bell },
     auto: { get on() { return auto.on; }, start: () => auto.start() },
+    boardGame: () => living.boards.goal(),
     pop: (text) => farmUI.floatKs(text),
   };
   run = playing.create?.(moodHost) ?? {};
