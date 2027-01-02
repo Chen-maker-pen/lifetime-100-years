@@ -37,7 +37,7 @@ export function createCaptions() {
   let onDone: (() => void) | null = null;
   const show = ([id, a, b]: Part) => {
     who.textContent = nameOf(id).split(' · ')[0];
-    who.style.color = id === 'you' || id === 'bahla' || !id ? '' : `color-mix(in srgb, ${FRIENDS[id].color} 40%, white)`;
+    who.style.color = !(id in FRIENDS) ? '' : `color-mix(in srgb, ${FRIENDS[id as FriendId].color} 40%, white)`;
     my.textContent = a;
     en.textContent = b;
     box.classList.add('on');

@@ -43,6 +43,8 @@ function makeBell() {
 
 export interface BellScene {
   frame: P2;
+  /** Which way it is turned: the log hangs on its +z side, the pagoda is towards +x. */
+  turn: number;
   frameAt(): THREE.Vector3;
   /** The nearest lamp still to be lit, if any. */
   lampAt(from: P2): { i: number; at: THREE.Vector3 } | null;
@@ -52,6 +54,8 @@ export interface BellScene {
   /** Where a named villager stands during the festival. */
   place(id: string): (P2 & { heading: number }) | null;
   swing(): void;
+  /** Keeps everyone there, and the lamps alight, whatever the hour. */
+  stay(on: boolean): void;
   update(dt: number, time: number, hour: number, p: P2, hand: THREE.Object3D | null): void;
 }
 
@@ -158,13 +162,15 @@ export function createBellScene(scene: THREE.Scene, ground: Ground, state: () =>
   const away = facing(CENTRE, FRAME);
 
   let ring = 0;
+  let kept = false;
   const gathered = (hour: number) => {
+    if (kept) return true;
     const m = s().missions.bell;
     return !!m && !m.end && ['lamps', 'tell', 'strike'].includes(m.step) && hour >= DUSK && hour < LATE;
   };
 
   return {
-    frame: FRAME, stills, gathered,
+    frame: FRAME, turn: frame.rotation.y, stills, gathered,
     frameAt: () => v3(FRAME.x, y0 + 1.4, FRAME.z),
     lampAt(from) {
       const lit = s().flags.bellLamps ?? 0;
@@ -183,6 +189,7 @@ export function createBellScene(scene: THREE.Scene, ground: Ground, state: () =>
       return { ...at, heading: facing(at, FRAME) };
     },
     swing() { ring = 1; },
+    stay(on) { kept = on; },
     update(dt, time, hour, p, hand) {
       const m = s().missions.bell;
       now.on = gathered(hour);
@@ -198,7 +205,7 @@ export function createBellScene(scene: THREE.Scene, ground: Ground, state: () =>
         hung.rotation.x = Math.sin(time * 7) * 0.09 * ring;
         log.rotation.x = -Math.max(0, ring - 0.75) * 1.6 * Math.cos((1 - ring) * 14);
       }
-      const all = !!m?.end && (hour >= 18 && hour < LATE);
+      const all = !!m?.end && (kept || (hour >= 18 && hour < LATE));
       const lit = m && !m.end ? s().flags.bellLamps ?? 0 : all ? 511 : 0;
       lamps.forEach((l, i) => {
         l.g.visible = near && home;

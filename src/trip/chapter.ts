@@ -319,7 +319,7 @@ export function createChapter(env: ChapterEnv) {
     stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => run.journal?.() ?? [],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
     // nobody hails a cab from someone in the middle of a race or a fight
-    free: () => free() && !ride && !run.alarm,
+    free: () => free() && !ride && !run.alarm && !run.scene,
     name: () => name,
     money: () => G.money, setMoney: (n) => { G.money = n; },
     minutes: () => G.minutes,
@@ -1610,6 +1610,7 @@ export function createChapter(env: ChapterEnv) {
     },
     keep(state) { if (!G.frozen) try { localStorage.setItem(MOOD_KEY, JSON.stringify(state)); } catch { /* storage blocked */ } },
     persist, restart: () => G.restart(),
+    tale: { ctx: living.ctx, bell: living.bell },
     auto: { get on() { return auto.on; }, start: () => auto.start() },
     pop: (text) => farmUI.floatKs(text),
   };

@@ -8,6 +8,7 @@ import type { Driving } from '../drive';
 import type { Game } from '../game';
 import type { RingGame } from '../living/games';
 import type { JournalRow } from '../living/journal';
+import type { Ctx } from '../living/missions';
 import type { Say, T2 } from '../living/missions';
 import type { TalkChoice, TalkLine, Townsfolk, Townsman } from '../open/people';
 import type { OwnRow } from '../shops';
@@ -94,6 +95,8 @@ export interface MoodHost {
   keep(state: object): void;
   /** Writes the whole game down now. */
   persist(): void;
+  /** The main story of the open world (src/living/bell.ts), for a mood that tells it as part of its own. */
+  tale: { ctx: Ctx; bell: { frame: P2; turn: number; ring(): void; stay(on: boolean): void } };
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
   /** Big letters that float up: what was just gained. */

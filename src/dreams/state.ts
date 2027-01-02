@@ -29,11 +29,13 @@ export interface DreamState {
   gift: number;
   debt: number;
   bought: number;
+  /** Steps of the bell's story at which Grandpa has had his say. */
+  bell: string[];
   /** What was brought over from the other moods, to be told once. */
   brought: { kyat: number; rides: number; told: boolean } | null;
 }
 
-export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, farm: {}, gift: 0, debt: 0, bought: 0, brought: null });
+export const fresh = (): DreamState => ({ v: 1, stage: 'jetty', done: [], pieces: 0, along: false, race: {}, farm: {}, gift: 0, debt: 0, bought: 0, bell: [], brought: null });
 
 interface Parked { id: string }
 function read<T>(name: string, id: MoodId): T | null {

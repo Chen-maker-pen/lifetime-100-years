@@ -25,6 +25,8 @@ export interface NotebookHost {
   pick(id: DreamId): void;
   /** Shut without choosing: off to look about. */
   shut(): void;
+  /** Begun, and not yet come true. */
+  begun(id: DreamId): boolean;
   /** Everything else there is to do: the everyday journal. */
   journal(): void;
 }
@@ -67,7 +69,7 @@ export function createNotebook(host: NotebookHost) {
       b.disabled = !can;
       const words = el('span', 'words');
       words.append(el('b', '', d.line[0]), el('small', '', d.line[1]));
-      b.append(el('span', 'n', NUM[i]), words, el('span', 'tag', done ? 'ပြီးပြီ ✓' : can ? `▶ ${d.play[0]}` : 'မကြာမီ · Soon'));
+      b.append(el('span', 'n', NUM[i]), words, el('span', 'tag', done ? 'ပြီးပြီ ✓' : can ? (host.begun(d.id) ? '▶ ဆက်သွားမယ်' : `▶ ${d.play[0]}`) : 'မကြာမီ · Soon'));
       const go = () => { if (can) { shut(); host.pick(d.id); } };
       b.addEventListener('click', go);
       picks.push(go);

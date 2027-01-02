@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Ride } from '../drive/ride';
 import type { MoodHost } from '../mood/types';
 import { FRIENDS } from '../race/friends';
-import { Avatar } from '../thazin/avatar';
+import { Avatar, type Work } from '../thazin/avatar';
 import type { P2 } from '../trip/layout';
 
 // Grandpa himself, wherever he is not sitting at the tea table: walking off
@@ -62,6 +62,8 @@ export function createGrandpa(host: MoodHost) {
 
   return {
     body, bag,
+    /** What his hands are at, on his feet. */
+    does: 'none' as Work,
     get here() { return body.root.visible; },
     get at() { return at; },
     get following() { return following; },
@@ -108,7 +110,7 @@ export function createGrandpa(host: MoodHost) {
         body.update(dt, 0, 0, false);
         return;
       }
-      body.work = 'none';
+      body.work = this.does;
       body.hold = bag.visible ? 'shoulder' : 'none';
       let moved = 0;
       if (path.length) {

@@ -36,7 +36,7 @@ const G = await load(`
 
 const people = Object.fromEntries([...Object.values(G.RESIDENTS).flat(), ...G.VILLAGERS, ...G.TOWNSPEOPLE].map((r) => [r.id, castOf(r.name[0]).sex]));
 /** The two races, on the road and at the village festival, are written the same way. */
-const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS], ['dreams/', G.FRIENDS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex, ...(dir === 'dreams/' && { bahla: castOf('ဦးဘလှ').sex }) }]));
+const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS], ['dreams/', G.FRIENDS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex, ...(dir === 'dreams/' && { bahla: castOf('ဦးဘလှ').sex, phoe: castOf('ဦးဖိုးသာ').sex, nay: castOf('ကိုနေလင်း').sex }) }]));
 const BOTH = ['m', 'f'];
 /** What a gap in a line can hold, where that is a short list of words. */
 const crops = Object.values(G.CROPS).map((c) => c.name[0]);
