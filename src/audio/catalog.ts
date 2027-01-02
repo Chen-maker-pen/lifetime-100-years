@@ -33,6 +33,8 @@ export const ONCE = info({
   crow: { level: 0.24, range: 110, near: 8, takes: 4 },
   gecko: { level: 0.3, range: 80, near: 5, takes: 2 },
   ox: { level: 0.5, range: 90, near: 4, takes: 2 },
+  pig: { level: 0.3, range: 50, near: 4, takes: 3 },
+  cat: { level: 0.28, range: 40, near: 3, takes: 3 },
   hens: { level: 0.22, range: 45, takes: 3 },
   dog: { level: 0.4, range: 120, near: 6, takes: 3, file: true },
   rooster: { level: 0.4, range: 200, near: 8, takes: 3, file: true },

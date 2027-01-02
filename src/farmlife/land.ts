@@ -8,7 +8,7 @@ import type { T2 } from '../living/missions';
 import { CROP_IDS, CROPS, type CropId } from './crops';
 import { plant } from './plants';
 import type { FarmState, Row, Stage } from './state';
-import { ROWS } from './state';
+import { PIECES, ROWS } from './state';
 
 // The land that can be bought: the seven paddy bays along the village path.
 // A bay that is bought is drained and filled, its rice goes with the old
@@ -62,7 +62,12 @@ export interface Patch {
 const EARTH: Record<Stage | 'wet', THREE.Color> = {
   raw: new THREE.Color('#b59a6e'), ploughed: new THREE.Color('#8d6546'), sown: new THREE.Color('#916a4a'), growing: new THREE.Color('#6d4a33'), wet: new THREE.Color('#523625'),
 };
-const COLS = 36;
+/** Which piece of a row this is in, and the middle of one. */
+export const pieceAt = (x: number) => Math.floor((x - ROW_X[0]) / (ROW_X[1] - ROW_X[0]) * PIECES);
+export const pieceX = (i: number) => ROW_X[0] + (i + 0.5) * (ROW_X[1] - ROW_X[0]) / PIECES;
+/** Whether the hands have already been over this place in the row. */
+const handled = (row: Row, x: number) => !!row.part && !!(row.part.on & 1 << Math.max(0, Math.min(PIECES - 1, pieceAt(x))));
+const COLS = 44;
 const DEEP = 120;
 
 export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
@@ -127,6 +132,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       } else if (row && off < 1.05 && x > ROW_X[0] - 0.6 && x < ROW_X[1] + 0.7) {
         let stage: Stage = row.s;
         for (const f of fronts) if (f.plot === p.id && f.row === k && f.to !== 'weeded' && (x - f.x) * f.dir < 0) stage = f.to;
+        if (row.part && row.part.to !== 'weeded' && handled(row, x)) stage = row.part.to;
         if (stage !== 'raw') {
           const in01 = smooth(1.05, 0.85, off);
           y += in01 * (0.05 + 0.055 * Math.cos((z - rowZ(p, k)) / 0.6 * Math.PI * 2)) + Math.sin(x * 9 + z * 4) * 0.012 * in01;
@@ -215,7 +221,8 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       if (patch?.plot === p.id) { w = strew(patch, w, count); continue; }
       rows.forEach((row, i) => {
         const front = [...fronts].find((f) => f.plot === p.id && f.row === i);
-        const passed = (x: number) => !!front && (x - front.x) * front.dir < 0;
+        const passed = (x: number) => (!!front && (x - front.x) * front.dir < 0) || handled(row, x);
+        const turning = front?.to ?? row.part?.to;
         const z = rowZ(p, i);
         const r = random(p.id * 97 + i * 13 + 5);
         const g = growth(row, t);
@@ -227,7 +234,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
           if (passed(x)) continue;
           weeds.setMatrixAt(w++, m4.compose(at.set(x, BED_Y, z + dz), q.setFromAxisAngle(up, r() * 6), size.setScalar(tall)));
         }
-        const sowing = front?.to === 'sown' ? front.crop : undefined;
+        const sowing = front?.to === 'sown' ? front.crop : row.part?.to === 'sown' ? row.part.crop : undefined;
         const id = row.crop ?? sowing;
         if (!id || (row.s !== 'sown' && row.s !== 'growing' && !sowing)) return;
         const c = CROPS[id], b = bed(id);
@@ -240,7 +247,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
           const x = ROW_X[0] + k * c.gap + (lean() - 0.5) * c.gap * 0.3;
           const dz = (l - (c.lines - 1) / 2) * (1.8 / c.lines) + (lean() - 0.5) * 0.08;
           const own = 0.86 + lean() * 0.28, turn = id === 'sunflower' ? (lean() - 0.5) * 0.5 : lean() * 6.28;
-          if (front && (front.to === 'sown' ? !passed(x) : front.to === 'raw' && passed(x))) continue;
+          if (turning === 'sown' ? !passed(x) : turning === 'raw' && passed(x)) continue;
           // seedlings are set out by hand; seed only shows once it is watered
           const h = (id === 'rice' ? 0.35 + 0.65 * smooth(0, 0.8, g) : 0.1 + 0.9 * smooth(0, 0.85, g)) * own;
           q.setFromAxisAngle(up, turn);
@@ -339,7 +346,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       timer -= dt;
       slow -= dt;
       if (timer <= 0 && (dirty || fronts.size || slow <= 0)) {
-        timer = fronts.size || patch ? 0.12 : 0;
+        timer = 0.12;
         const turning = new Set([...fronts].filter((f) => f.to !== 'weeded').map((f) => f.plot));
         for (const p of PLOTS) if (s.land[p.id] && (dirty || turning.has(p.id) || slow <= 0)) shape(p);
         dress();

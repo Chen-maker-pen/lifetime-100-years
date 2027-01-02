@@ -15,7 +15,7 @@ export function makeTeam(materials: { wood: THREE.Material; darkWood: THREE.Mate
   plough.position.z = -PLOUGH.grip;
   const yoke = makeYoke(materials.wood);
   yoke.position.set(0, 1.18, -PLOUGH.grip - PLOUGH.yoke);
-  const oxen = [new Ox(), new Ox('#b9a48c')];
+  const oxen = [new Ox(), new Ox('#e6c39c')];
   oxen.forEach((o, i) => { o.root.position.set(i ? 0.48 : -0.48, 0, -PLOUGH.grip - PLOUGH.oxen); root.add(o.root); });
   root.add(plough, yoke);
   return { root, oxen };

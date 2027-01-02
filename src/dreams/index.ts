@@ -70,6 +70,7 @@ export function createDreams(base: MoodHost): MoodRun {
     ...host,
     load: <T extends object>(f: () => T): T => ({ ...f(), ...s.farm as Partial<T> }),
     keep(f) { s.farm = f as FarmState; keep(); },
+    held: () => s.stage !== 'free' || rice.on || bell.on || mud.on || ghost.on || feast.on || race.racing || paint.on,
   });
   const rice = createRice(host, grandpa, words, farm.debug as Parameters<typeof createRice>[3], {
     get: () => s.field,
@@ -254,7 +255,9 @@ export function createDreams(base: MoodHost): MoodRun {
     job: () => (rice.on ? null : farm.job!()), picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
     keyUp(code) { rice.keyUp(code); farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
-    get lifted() { return paint.lifted; },
+    get lifted() { return paint.lifted || farm.lifted; },
+    get dusty() { return farm.dusty; },
+    reaches: () => !!farm.reaches?.(),
     get lite() { return paint.lite; },
     get working() { return !rice.on && !bell.on && !mud.on && !ghost.on && !feast.on && !!farm.working; },
     get pose() { return feast.on ? feast.pose : ghost.on ? ghost.pose : rice.on ? rice.pose ?? farm.pose : farm.pose; },
