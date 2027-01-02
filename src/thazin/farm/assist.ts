@@ -272,7 +272,7 @@ export function assistController(env: AssistEnv) {
     return out;
   }
 
-  const autoChoice: Choice = { my: '▶ အလိုအလျောက် အကုန်လုပ်', en: 'Do all the farm work by itself (O)', ok: true, plan: () => [{ label: 'အလိုအလျောက် / Auto', run: env.auto }] };
+  const autoChoice: Choice = { my: '▶ လယ်အလုပ် တစ်ဆင့်ချင်း လုပ်မယ်', en: 'Work through the farm, deciding each step (O)', ok: true, plan: () => [{ label: 'လယ်အလုပ် / Farm work', run: env.auto }] };
 
   /** The same E actions that exist around a spot, as menu lines. */
   function nearbyChoices(at: { x: number; z: number }, radius: number): Choice[] {

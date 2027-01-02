@@ -36,7 +36,7 @@ export function rowsFor(rows: Row[], task: Task, now: number) {
   if (task === 'weed' && !rows.some((r) => weedy(r, now))) return [];
   return rows.flatMap((r, i) => (ready(r, task, now) ? [i] : []));
 }
-const ready = (r: Row, task: Task, now: number) => (task === 'plough' ? r.s === 'raw' : task === 'sow' ? r.s === 'ploughed' : task === 'water' ? r.s === 'sown' : task === 'weed' ? weedable(r, now) : ripe(r, now));
+const ready = (r: Row, task: Task, now: number) => (task === 'plough' ? r.s === 'raw' : task === 'sow' ? r.s === 'ploughed' : task === 'water' ? r.s === 'sown' : task === 'weed' ? weedable(r, now) : ripe(r, now) && (!r.hold || !!r.early || now >= r.hold));
 
 interface Job {
   plot: Plot; task: Task; rows: number[]; crop?: CropId; done: number; total: number;
@@ -129,7 +129,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
     else if (task === 'water') { row.s = 'growing'; row.at = o.now(); }
     else if (task === 'weed') row.weeded = true;
     o.finished(task, plot, row, crop, isMe);
-    if (task === 'harvest') { row.s = 'raw'; delete row.crop; delete row.at; delete row.weeded; }
+    if (task === 'harvest') { row.s = 'raw'; delete row.crop; delete row.at; delete row.weeded; delete row.till; delete row.dose; delete row.seen; delete row.cut; delete row.hold; delete row.early; delete row.log; row.was = crop; }
     land.touch();
   }
 
@@ -188,7 +188,7 @@ export function createWork(host: MoodHost, s: FarmState, land: Land, o: {
         else {
           const body = { ...toFarm(host.p.x, host.p.z), heading: host.p.heading - Math.PI };
           const j = mine;
-          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1) * (j.task === 'plough' && o.strong() ? 2 : 1) * tempo.value, true);
+          const on = step(j, body, dt, PACE * (o.fast() ? 1.35 : 1) * (j.task === 'plough' && o.strong() ? 2 : 1) * (j.task === 'plough' && j.front ? { deep: 0.6, light: 1.2, dung: 0.9 }[s.land[j.plot.id]?.[j.front.row]?.till ?? 'dung'] : 1) * tempo.value, true);
           const at = F(body.x, body.z);
           host.p.x = at.x;
           host.p.z = at.z;

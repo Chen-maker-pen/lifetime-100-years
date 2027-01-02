@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mark } from '../sky/bare';
 import { leafy } from '../sky/foliage';
 import { lawnVersion } from '../thazin/lawn';
 import { BED_Y, bundX, dryBeds, groundHeight, smooth } from '../thazin/terrain';
@@ -7,6 +8,7 @@ import { signBoard } from '../trip/world';
 import type { T2 } from '../living/missions';
 import { CROP_IDS, CROPS, type CropId } from './crops';
 import { plant } from './plants';
+import { soilOf, type Soil } from './wits';
 import type { FarmState, Row, Stage } from './state';
 import { PIECES, ROWS } from './state';
 
@@ -60,8 +62,10 @@ export interface Patch {
 }
 
 const EARTH: Record<Stage | 'wet', THREE.Color> = {
-  raw: new THREE.Color('#b59a6e'), ploughed: new THREE.Color('#8d6546'), sown: new THREE.Color('#916a4a'), growing: new THREE.Color('#6d4a33'), wet: new THREE.Color('#523625'),
+  raw: new THREE.Color('#b59a6e'), ploughed: new THREE.Color('#8d6546'), sown: new THREE.Color('#916a4a'), growing: new THREE.Color('#855b3e'), wet: new THREE.Color('#6b452d'),
 };
+/** Clay is redder, sand paler. */
+const KIND: Record<Soil, THREE.Color> = { clay: new THREE.Color(1.2, 1.06, 0.94), sand: new THREE.Color(1.22, 1.17, 1.02), loam: new THREE.Color(1, 1, 1) };
 /** Which piece of a row this is in, and the middle of one. */
 export const pieceAt = (x: number) => Math.floor((x - ROW_X[0]) / (ROW_X[1] - ROW_X[0]) * PIECES);
 export const pieceX = (i: number) => ROW_X[0] + (i + 0.5) * (ROW_X[1] - ROW_X[0]) / PIECES;
@@ -83,7 +87,8 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const earth = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.96 });
+  // how white the snow may lie is the fourth part of each point's colour: what has been turned over stays brown
+  const earth = mark(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.96 }), 'SNOW_WORKED');
   const soils = new Map<number, THREE.Mesh>();
 
   function soil(p: Plot) {
@@ -91,7 +96,7 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
     const g = new THREE.PlaneGeometry(w, d, COLS, DEEP).rotateX(-Math.PI / 2).translate((p.x0 + p.x1) / 2, 0, p.z);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2.4, uv.getY(i) * d / 2.4);
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(uv.count * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(uv.count * 4), 4));
     const m = new THREE.Mesh(g, earth);
     m.receiveShadow = true;
     group.add(m);
@@ -123,11 +128,13 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
       const edge = Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z);
       let y = BED_Y + Math.sin(x * 2.3 + z * 1.1) * 0.012 + Math.sin(z * 3.7 - x) * 0.008;
       tint.copy(EARTH.raw);
+      let white = 1;
       const row = rows[k];
       if (patch?.plot === p.id) {
         const in01 = smooth(0.25, 0.75, broken(patch, x, z));
         y += in01 * (0.05 + 0.055 * Math.cos((z - p.z) / 0.6 * Math.PI * 2) + Math.sin(x * 9 + z * 4) * 0.014);
         tint.lerp(soaked.copy(EARTH.growing).lerp(EARTH.wet, Math.min(1, patch.wet * 1.6)).multiplyScalar(0.86 + 0.16 * Math.cos((z - p.z) / 0.6 * Math.PI * 2)), in01);
+        white = 1 - in01;
         if (patch.wet > 0.05) tint.lerp(EARTH.wet, patch.wet * 0.35);
       } else if (row && off < 1.05 && x > ROW_X[0] - 0.6 && x < ROW_X[1] + 0.7) {
         let stage: Stage = row.s;
@@ -138,11 +145,12 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
           y += in01 * (0.05 + 0.055 * Math.cos((z - rowZ(p, k)) / 0.6 * Math.PI * 2)) + Math.sin(x * 9 + z * 4) * 0.012 * in01;
           const wet = stage === 'growing' && t - (row.at ?? t) < 60 ? 'wet' : stage;
           tint.lerp(EARTH[wet], in01);
-        }
+          white = 1 - 0.96 * in01;
+        } else if (row.was) white = 1 - 0.65 * smooth(1.05, 0.7, off); // trodden at the harvest
       }
-      tint.multiplyScalar(0.92 + 0.1 * Math.sin(x * 1.3 + z * 0.8) * Math.sin(z * 1.9));
+      tint.multiply(KIND[soilOf(p.id)]).multiplyScalar(0.92 + 0.1 * Math.sin(x * 1.3 + z * 0.8) * Math.sin(z * 1.9));
       at.setY(i, THREE.MathUtils.lerp(-0.42, y, smooth(0, 0.4, edge)));
-      col.setXYZ(i, tint.r, tint.g, tint.b);
+      col.setXYZW(i, tint.r, tint.g, tint.b, white);
     }
     at.needsUpdate = col.needsUpdate = true;
     mesh.geometry.computeVertexNormals();
@@ -150,8 +158,10 @@ export function createLand(yard: THREE.Group, s: FarmState, now: () => number) {
 
   // -----------------------------------------------------------------------
   // Crops
-  const material = (strength: number) => leafy(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), strength), 0.2);
-  const fruitMaterial = (strength: number) => swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), strength);
+  /** Only a dusting of snow, so that what grows can be told apart in winter. */
+  const dusted = (m: THREE.MeshStandardMaterial) => mark(m, 'SNOW_THIN', '0.25');
+  const material = (strength: number) => dusted(leafy(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), strength), 0.2));
+  const fruitMaterial = (strength: number) => dusted(swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), strength));
   interface Bed { leaves: THREE.InstancedMesh; fruit: THREE.InstancedMesh | null; ripe: THREE.Color; }
   const beds = new Map<CropId, Bed>();
   const perRow = (id: CropId) => CROPS[id].lines * Math.ceil((ROW_X[1] - ROW_X[0]) / CROPS[id].gap + 1);

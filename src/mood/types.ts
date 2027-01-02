@@ -14,7 +14,7 @@ import type { TalkChoice, TalkLine, Townsfolk, Townsman } from '../open/people';
 import type { OwnRow } from '../shops';
 import type { Avatar } from '../thazin/avatar';
 import type { MoodId } from './slot';
-import type { AutoJob, AutoPick } from '../auto';
+import type { AutoJob } from '../auto';
 
 // What a game mood is. All moods share one world (villages, river, Mandalay,
 // people, shops, vehicles); a mood adds its own things, talk and goals to it.
@@ -104,7 +104,7 @@ export interface MoodHost {
   /** The main story of the open world (src/living/bell.ts), for a mood that tells it as part of its own. */
   tale: { ctx: Ctx; bell: { frame: P2; turn: number; ring(): void; stay(on: boolean): void } };
   /** The farm that works by itself (src/auto). */
-  auto: { readonly on: boolean; start(): void };
+  auto: { readonly on: boolean; start(): void; stop(): void };
   /** The nearest tea stall with a board to play chess or checkers at (src/board). */
   boardGame(): { my: string; en: string; at: P2; /** From the player's seat to the other one. */ dir: P2 } | null;
   /** Big letters that float up: what was just gained. */
@@ -137,7 +137,7 @@ export interface MoodRun {
   things?: MoodThing[];
   /** The Activities card and the gold ring; null leaves it to the farm. A story followed in the journal comes first. */
   next?(): { my: string; en: string; at?: P2 | null; /** Someone or somewhere worth being led to: the map shows nothing but this, by name, and no arrow floats over the road. */ who?: T2 } | null;
-  /** What the Auto farm button does next on this mood's land; null when there is nothing. The family's rice comes after it. */
+  /** What there is to do next on this mood's land for the farm work button: one step, or the question before it; null when there is nothing. The family's rice comes after it. */
   job?(): AutoJob | null;
   /** The player's hands are on this mood's field work. */
   readonly working?: boolean;
@@ -147,9 +147,6 @@ export interface MoodRun {
   readonly dusty?: boolean;
   /** Stops that work. */
   halt?(): void;
-  /** What there is to choose for the Auto farm button's work. */
-  picks?(): AutoPick[];
-  pick?(id: string): void;
   /** More to say to someone who lives here. */
   talk?(who: Townsman, say: Say): TalkChoice[];
   /** Rows at the top of the journal (J). */

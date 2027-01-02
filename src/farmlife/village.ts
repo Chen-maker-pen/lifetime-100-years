@@ -11,7 +11,7 @@ import { signBoard } from '../trip/world';
 import { F, type P2 } from '../trip/layout';
 import { makePeople } from '../trip/people';
 import { kyat, myNum } from '../trip/ui';
-import { amount, CROPS, good, orderOf, priceOf, WARES, wanted, type Market } from './crops';
+import { amount, CROPS, good, orderOf, plentyOf, priceOf, WARES, wanted, type GoodId, type Market } from './crops';
 import { COOP, STALL } from './places';
 import type { FarmState } from './state';
 
@@ -138,6 +138,17 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
   display(kyaw.at, -1.9, 0.1);
 
   let word: T2 = ['', ''];
+  /** What so many of a thing bring in all. The village can only eat so much of one thing in a day, so each one fetches a little less than the one before. */
+  function offer(id: GoodId, k: number, at: Market) {
+    const each = priceOf(id, o.day(), at);
+    if (at === 'town') return k * each;
+    const gone = s.sold.day === o.day() ? s.sold.n[id] ?? 0 : 0, full = plentyOf(id);
+    return Math.round(k * each * Math.max(0.5, 1 - 0.5 * Math.min(1, (gone + k / 2) / full)) / 50) * 50;
+  }
+  function sold(id: GoodId, k: number) {
+    if (s.sold.day !== o.day()) s.sold = { day: o.day(), n: {} };
+    s.sold.n[id] = (s.sold.n[id] ?? 0) + k;
+  }
   function sell(at: Market) {
     const day = o.day();
     const hot = wanted(day);
@@ -147,16 +158,19 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
       const go = (k: number) => () => {
         s.store[id] = n - k;
         if (!s.store[id]) delete s.store[id];
-        s.takings += k * price;
-        host.earn(k * price, [`${c.name[0]} ${myNum(k)} ${c.unit[0]}`, amount(id, k)]);
+        const sum = offer(id, k, at);
+        if (at === 'village') sold(id, k);
+        s.takings += sum;
+        host.earn(sum, [`${c.name[0]} ${myNum(k)} ${c.unit[0]}`, amount(id, k)]);
         o.keep();
         sell(at);
       };
       const usual = c.price * (at === 'town' ? 1.35 : 1);
-      const note: T2 = at === 'town' && id === hot ? ['ဒီနေ့ လူကြိုက်အများဆုံး', 'everyone wants it today'] : price > usual * 1.07 ? ['ဈေးတက်နေ', 'price is up'] : price < usual * 0.93 ? ['ဈေးကျနေ', 'price is down'] : ['ပုံမှန်ဈေး', 'the usual price'];
+      const glut = at === 'village' && offer(id, n, at) < n * price * 0.8;
+      const note: T2 = glut ? ['အများကြီးဆို ဈေးကျမယ်။ တခြားတစ်မျိုးလည်း စိုက်ပါ၊ မြို့မှာလည်း ရောင်းပါ', 'so much of one thing brings the price down'] : at === 'town' && id === hot ? ['ဒီနေ့ လူကြိုက်အများဆုံး', 'everyone wants it today'] : price > usual * 1.07 ? ['ဈေးတက်နေ', 'price is up'] : price < usual * 0.93 ? ['ဈေးကျနေ', 'price is down'] : ['ပုံမှန်ဈေး', 'the usual price'];
       return { pic: cropPic(id), my: `${c.name[0]} × ${myNum(n)} ${c.unit[0]}`, en: `${c.name[1]} · ${n} ${c.unit[1]}`, price: `${ks(price)} each`, note, buttons: [
-        ...(n > 5 ? [{ label: ['တစ်ဝက်', `Half · ${ks(Math.floor(n / 2) * price)}`] as T2, go: go(Math.floor(n / 2)) }] : []),
-        { label: ['အကုန်', `All · ${ks(n * price)}`] as T2, go: go(n) },
+        ...(n > 5 ? [{ label: ['တစ်ဝက်', `Half · ${ks(offer(id, Math.floor(n / 2), at))}`] as T2, go: go(Math.floor(n / 2)) }] : []),
+        { label: ['အကုန်', `All · ${ks(offer(id, n, at))}`] as T2, go: go(n) },
       ] };
     });
     if (s.basket > 0) cards.push({ pic: 'eggs', my: `ကြက်ဥ × ${myNum(s.basket)}`, en: `Eggs · ${s.basket}`, price: `${ks(HEN.egg[at])} each`, buttons: [{ label: ['အကုန်', `All · ${ks(s.basket * HEN.egg[at])}`], go: () => {
@@ -194,8 +208,10 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
     });
   }
 
-  /** Hands over everything there is to Ma Mya at once, today's order first. */
-  function sellAll() {
+  /** What Ma Mya would give for this share of everything in store. */
+  const quote = (share: number) => WARES.reduce((sum, id) => sum + offer(id, Math.ceil((s.store[id] ?? 0) * share), 'village'), 0);
+  /** Hands over everything there is to Ma Mya at once, or a share of it, today's order first. */
+  function sellAll(share = 1) {
     const day = o.day(), order = orderOf(day);
     let sum = 0, n = 0;
     if (s.order !== day && (s.store[order.crop] ?? 0) >= order.n) {
@@ -204,7 +220,15 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
       sum += order.pay;
       host.goodwill(2);
     }
-    for (const id of WARES) { sum += (s.store[id] ?? 0) * priceOf(id, day, 'village'); n += s.store[id] ?? 0; delete s.store[id]; }
+    for (const id of WARES) {
+      const k = Math.ceil((s.store[id] ?? 0) * share);
+      if (!k) continue;
+      sum += offer(id, k, 'village');
+      sold(id, k);
+      n += k;
+      s.store[id]! -= k;
+      if (!s.store[id]) delete s.store[id];
+    }
     s.takings += sum;
     sum += s.basket * HEN.egg.village;
     s.basket = 0;
@@ -302,7 +326,7 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
   return {
     things,
     where: { mya: mya.at, kyaw: kyaw.at },
-    toddyOpen,
+    toddyOpen, offer, quote,
     update(dt: number) {
       lay();
       const h = hour();

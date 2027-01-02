@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bareMaterial } from '../../sky/bare';
 import { addObstacle, setObstacle } from '../physics';
 import { groundHeight } from '../terrain';
 import { Avatar } from '../avatar';
@@ -191,8 +192,9 @@ export class ChapterScene {
     this.neighbour.root.visible = false;
 
     // own field
-    this.soil = new THREE.MeshStandardMaterial({ map: furrowTexture(), roughness: 0.97 });
-    this.wetMaterial = new THREE.MeshStandardMaterial({ color: '#2c2016', roughness: 0.35, transparent: true, opacity: 0, depthWrite: false });
+    // ploughed earth stays brown in the snow
+    this.soil = bareMaterial({ map: furrowTexture(), roughness: 0.97 });
+    this.wetMaterial = bareMaterial({ color: '#2c2016', roughness: 0.35, transparent: true, opacity: 0, depthWrite: false });
     scene.add(this.fieldGroup);
     const hillMaterial = swaying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), 0.6);
     const capacity = 4000;

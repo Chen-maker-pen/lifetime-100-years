@@ -259,7 +259,7 @@ export function createDreams(base: MoodHost): MoodRun {
 
   return {
     things: [...race.things!.filter((t) => t.id !== 'race-thet'), ...farm.things!.map((q) => (q.id.startsWith('plot-') ? { ...q, pos: () => (rice.on && rice.holds(q.id) ? null : q.pos()), hit: (ray: THREE.Ray) => (rice.on ? null : q.hit!(ray)), menu: () => (rice.holds(q.id) ? [{ my: 'အဖိုးနဲ့ လယ်ဆက်လုပ်မယ်', en: 'Go on with the field, with Grandpa', ok: true, go: () => rice.start() }] : q.menu()) } : q)), ...paint.things!, years.thing, feast.pair, ...mine],
-    job: () => (rice.on ? null : farm.job!()), picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
+    job: () => (rice.on ? null : farm.job!()), halt: farm.halt, bag: farm.bag, before: paint.before,
     keyUp(code) { rice.keyUp(code); farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
     get lifted() { return paint.lifted || farm.lifted; },

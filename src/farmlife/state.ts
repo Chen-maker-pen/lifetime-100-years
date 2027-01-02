@@ -1,5 +1,6 @@
 import { freshFair, type FairState } from '../cartrace/state';
 import type { CropId, FruitId, GoodId } from './crops';
+import type { Dose, Till, Why } from './wits';
 
 // What the farming mood writes down. Money, rice and the clock are the
 // game's own (src/game.ts); this is the land, the baskets and the fun.
@@ -13,6 +14,19 @@ export interface Row {
   at?: number;
   weeded?: boolean;
   /** Worked by hand and not finished yet: which of its pieces are done, one bit each, and what they have become. */
+  /** What the player has settled for this row, step by step (wits.ts). */
+  till?: Till;
+  dose?: Dose;
+  /** Looked over in the middle of its growing. */
+  seen?: boolean;
+  /** To be cut; with `hold`, not before that minute, unless they change their mind. */
+  cut?: boolean;
+  hold?: number;
+  early?: boolean;
+  /** What all that has come to so far. */
+  log?: Why[];
+  /** What grew here before. */
+  was?: CropId;
   part?: { to: Stage | 'weeded'; on: number; crop?: CropId };
 }
 /** Pieces a row is worked in by hand. */
@@ -69,8 +83,16 @@ export interface FarmState {
   order: number;
   /** Day a day's labour was last done on somebody's field, by plot. */
   labour: Record<number, number>;
-  /** What the farm sows when it works by itself; empty for whatever pays best today. */
-  sow: CropId | '';
+  /** How strong the soil of each plot is, 0 to 100. */
+  soil: Record<number, number>;
+  /** What has been sold in the village on one day: the more of a thing, the less it fetches. */
+  sold: { day: number; n: Partial<Record<GoodId, number>> };
+  /** Day up to which the store has aged. */
+  aged?: number;
+  /** The player would rather keep what is in store: on this day, this much of it. */
+  kept?: { day: number; n: number };
+  /** The best harvest of each crop so far, in stars. */
+  stars: Partial<Record<CropId, number>>;
   /** What the player's own hands sow next. */
   seed: CropId | '';
   /** Pieces of ground the watering can still does. */
@@ -90,7 +112,7 @@ export interface FarmState {
 }
 
 export const fresh = (): FarmState => ({
-  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, sow: '', seed: '', can: 0, trees: { 0: { kind: 'mango', at: -9000, due: 0 }, 1: { kind: 'banana', at: -9000, due: 0 } }, beasts: [], grass: 0, sung: 0, danced: 0, best: 0, told: {}, fair: freshFair(),
+  land: {}, store: {}, picked: {}, takings: 0, hens: 0, eggs: 0, basket: 0, laid: 0, fed: 0, happy: 0, drunk: 0, order: -1, labour: {}, soil: {}, sold: { day: -1, n: {} }, stars: {}, seed: '', can: 0, trees: { 0: { kind: 'mango', at: -9000, due: 0 }, 1: { kind: 'banana', at: -9000, due: 0 } }, beasts: [], grass: 0, sung: 0, danced: 0, best: 0, told: {}, fair: freshFair(),
 });
 
 export const ROWS = 6;

@@ -44,6 +44,7 @@ import { createShowroom } from '../showroom';
 import { createEstate } from '../estate';
 import type { MoodHost, MoodRun } from '../mood/types';
 import { createAuto, type AutoJob } from '../auto';
+import { ask } from '../auto/ask';
 import { createDust } from '../auto/dust';
 import { tempo } from '../auto/tempo';
 
@@ -319,7 +320,7 @@ export function createChapter(env: ChapterEnv) {
   let showroom: ReturnType<typeof createShowroom> | null = null;
   let estate: ReturnType<typeof createEstate> | null = null;
   /** At a shop's counter, choosing a car, or in the middle of a game with the rings. */
-  const busy = () => living.busy || !!showroom?.isOpen || !!estate?.isOpen;
+  const busy = () => ask.isOpen || living.busy || !!showroom?.isOpen || !!estate?.isOpen;
   const living = createLiving({
     stories: playing.stories, moodTalk: (t, say) => run.talk?.(t, say) ?? [], moodRows: () => [...run.journal?.() ?? [], ...(playing.stories === 'none' ? [] : estate?.journal() ?? [])],
     scene, camera, ground: world, folk: roam.folk, p, seats: world.landmarks.seats,
@@ -1631,7 +1632,7 @@ export function createChapter(env: ChapterEnv) {
     keep(state) { if (!G.frozen) try { localStorage.setItem(MOOD_KEY, JSON.stringify(state)); } catch { /* storage blocked */ } },
     persist, restart: () => G.restart(),
     tale: { ctx: living.ctx, bell: living.bell },
-    auto: { get on() { return auto.on; }, start: () => auto.start() },
+    auto: { get on() { return auto.on; }, start: () => auto.start(), stop: () => auto.halt() },
     boardGame: () => living.boards.goal(),
     pop: (text) => farmUI.floatKs(text),
   };
@@ -1645,10 +1646,39 @@ export function createChapter(env: ChapterEnv) {
     quiet: () => !!run.alarm, walkTo, guide: (to) => guideTo(to), rest: sleepThrough, persist: () => persist(),
   });
   things.push(...[...showroom.things, ...estate.things].map((t): Thing => ({ ...t, menu: () => (free() && !ride ? t.menu().map((c) => ({ ...c, go: c.go && (() => { offVehicle(); c.go!(); }) })) : []) })));
-  // The farm that works by itself: the mood's own land first, then the family's rice.
+  // The work of the farm, a step at a time: the mood's own land first, then the family's rice.
   const dust = createDust(scene);
+  /** Which part of the family's rice the player has said yes to, and until when they would rather leave it. */
+  let agreed = '', later = 0;
+  const HOME: Record<string, { ask: [string, string]; yes: [string, string]; no: [string, string]; note?: [string, string] }> = {
+    cut: { ask: ['မိသားစုရဲ့ စပါး ရင့်ပြီ။ အခု ရိတ်မလား', 'The family’s rice is ripe. Cut it now?'], yes: ['ရိတ်မယ်', 'Cut it'], no: ['နောက်မှ', 'Later'] },
+    plant: { ask: ['မိသားစုလယ်မှာ ပျိုးစိုက်မလား', 'Plant rice in the family’s field?'], yes: ['စိုက်မယ်', 'Plant it'], no: ['ကိုယ့်သီးနှံကို အရင်လုပ်မယ်', 'My own crops first'] },
+    water: { ask: ['ပျိုးပင်တွေ ရေလိုနေတယ်။ အခု ရေထမ်းမလား', 'The seedlings need water. Carry it now?'], yes: ['ရေထမ်းမယ်', 'Carry water'], no: ['နောက်မှ', 'Later'] },
+    mill: { ask: ['စပါးတွေ ကြိတ်မလား', 'Take the paddy to the mill?'], yes: ['ကြိတ်မယ်', 'Mill it'], no: ['သိမ်းထားမယ်', 'Keep it as it is'] },
+    sell: { ask: ['ဆန်ကို ဘယ်မှာ ရောင်းမလဲ', 'Where will you sell the rice?'], yes: ['ရွာဈေးမှာ အခုရောင်းမယ်', 'At the village market, now'], no: ['သိမ်းထားပြီး မန္တလေးက ဒေါ်မြင့်ဆီ ယူသွားမယ်', 'Keep it for Daw Myint in Mandalay'], note: ['ဈေးပိုရတယ်၊ လမ်းတော့ ဝေးတယ်', 'She pays more, but it is a long way'] },
+    buy: { ask: ['နောက်တစ်ခေါက်အတွက် ပျိုးစည်း ဝယ်မလား', 'Buy seedlings for the next rice?'], yes: ['ဝယ်မယ်', 'Buy them'], no: ['ငွေကို တခြားသီးနှံမှာ သုံးမယ်', 'Spend it on other crops'] },
+    field: { ask: ['ဦးဘလှကို လယ်တစ်ကွက် ထွန်ခိုင်းမလား', 'Ask U Ba Hla to plough a rice field for you?'], yes: ['ခိုင်းမယ်', 'Ask him'], no: ['မလိုသေးဘူး', 'Not yet'] },
+  };
+  const stepOf = ({ do: d, en }: NonNullable<ReturnType<typeof farm.job>>) => {
+    if (!d) return '';
+    if (d.by === 'seedlings') return 'buy';
+    if (d.by === 'field') return 'field';
+    if (d.by === 'assist') return d.job === 'cutOwn' ? 'cut' : d.job === 'plantOwn' ? 'plant' : 'water';
+    if (d.id === 'mill') return 'mill';
+    if (d.id === 'market:rice') return 'sell';
+    return d.id === 'pick:sickle' || en.startsWith('Cutting') ? 'cut' : d.id === 'pick:yoke' ? 'water' : 'plant';
+  };
   const homeWork = (): AutoJob | null => {
+    if (G.minutes < later) return null;
     const j = farm.job();
+    const step = j && stepOf(j);
+    if (step && step !== agreed) {
+      const q = HOME[step];
+      return { text: q.ask, ask: step, go: () => ask.show({ title: q.ask, answers: [
+        { icon: '🌾', text: q.yes, go: () => { agreed = step; } },
+        { icon: '⏳', text: q.no, note: q.note, go: () => { agreed = ''; later = G.minutes + 360; } },
+      ] }) };
+    }
     return j && { text: [j.my, j.en], at: j.at && F(j.at.x, j.at.z), reach: j.reach, wait: j.wait, go: j.do && (() => farm.doJob(j.do!)) };
   };
   const onFoot = () => free() && !ride && !roam.bike && !drive.riding && !farm.riding && !run.alarm && !asleep && !carried();
@@ -1669,8 +1699,6 @@ export function createChapter(env: ChapterEnv) {
     halt() { cancelPlan(false); farm.cancel(); run.halt?.(); },
     toast: living.ctx.toast,
     tapped: () => sound.step('grass', false, 0.7),
-    picks: () => run.picks?.() ?? [],
-    pick: (id) => run.pick?.(id),
     mayHurry: () => !living.tracking,
   });
   const moodThings = new Set((run.things ?? []).map((t) => t.id));
@@ -2547,7 +2575,7 @@ export function createChapter(env: ChapterEnv) {
     },
 
     key(code: string): boolean {
-      if (showroom?.key(code) || estate?.key(code)) return true;
+      if (ask.key(code) || showroom?.key(code) || estate?.key(code)) return true;
       if (asleep) {
         if (['KeyK', 'KeyE', 'Enter', 'Space', 'Escape'].includes(code)) wake();
         return true;

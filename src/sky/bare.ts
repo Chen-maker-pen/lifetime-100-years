@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 type Defines = { defines?: Record<string, string> };
 /** A switch for seasons.ts. three.js drops these when a material is cloned. */
-export function mark<T extends THREE.Material>(m: T, name: 'NO_SNOW' | 'LEAFY' | 'SNOW_THIN', value = ''): T {
+export function mark<T extends THREE.Material>(m: T, name: 'NO_SNOW' | 'LEAFY' | 'SNOW_THIN' | 'SNOW_WORKED', value = ''): T {
   const d = m as Defines;
   d.defines = { ...d.defines, [name]: value };
   return m;

@@ -8,7 +8,7 @@ import { currentStep } from '../thazin/farm/logic';
 import { MARKET, TARGETS } from '../thazin/farm/layout';
 import { groundHeight } from '../thazin/terrain';
 import { myNum } from '../trip/ui';
-import { amount, CROP_IDS, CROPS, dice, good, orderOf, priceOf, SOLD, wanted, WARES, type CropId } from './crops';
+import { amount, CROP_IDS, CROPS, dice, good, orderOf, priceOf, rumour, wanted, WARES, type CropId } from './crops';
 import { createLand, growth, isCrop, PLOTS, ripe, rowZ, signAt, type Plot } from './land';
 import { createNights, GATE_AT, NIGHT } from './nights';
 import { fresh, newLand, type FarmState } from './state';
@@ -18,10 +18,13 @@ import { audio } from '../audio';
 import { tempo } from '../auto/tempo';
 import type { AutoJob } from '../auto';
 import { createFair } from '../cartrace';
+import { ask } from '../auto/ask';
 import { createAnimals } from './animals';
+import { createDecisions, DROPS } from './decide';
 import { createHands } from './hands';
 import { createKeys, type Deed } from './keys';
 import { createOrchard } from './orchard';
+import { LIKES, SEASON, seasonAt, soilOf, SOILS } from './wits';
 import { createWork, HIRE, rowsFor, TASKS, type Task } from './work';
 
 // Farming life (လယ်သမားဘဝ): the everyday life of a villager with land of
@@ -55,14 +58,16 @@ export function createFarmLife(host: MoodHost): MoodRun {
   // Work
   const work = createWork(host, s, land, {
     now, fast: happy, strong: () => fair.champion(),
-    finished(task, _plot, row, crop, mine) {
+    finished(task, plot, row, crop, mine) {
+      if (task === 'sow' && row.crop) wits.plant(plot, row, row.crop);
       // each row in one go rings a little higher than the last
       if (mine) audio.play('bell.small', null, { level: 0.3, rate: 1 + Math.min(7, work.mine?.done ?? 0) * 0.12 });
       if (task !== 'harvest' || !crop) return;
       const c = CROPS[crop];
       // what is done with one's own hands comes to a little more
       const quick = mine && (!host.auto.on || tempo.brisk);
-      const n = Math.round(c.yield * (row.weeded ? 1.25 : 1) * (quick ? 1.15 : 1) * (animals.mouser ? 1.08 : 1));
+      const n = Math.max(1, Math.round(c.yield * wits.reap(plot, row, crop) * (quick ? 1.15 : 1) * (animals.mouser ? 1.08 : 1)));
+      if (mine) wits.tally(crop, n, row);
       if (mine) host.pop(`${c.icon} +${n}`);
       s.picked[crop] = (s.picked[crop] ?? 0) + n;
       // paddy goes to the mill with the rest of the player's own
@@ -72,6 +77,7 @@ export function createFarmLife(host: MoodHost): MoodRun {
       if (labour) { wage(plot); return; }
       if (!rows) return;
       if (mine) host.sound.chime();
+      if (mine && task === 'harvest') { account(); save(); return; }
       const soon = Math.min(...s.land[plot.id].filter((r) => r.s === 'growing').map((r) => CROPS[r.crop!].grow - (now() - r.at!)));
       const text: Record<Task, T2> = {
         plough: ['လယ်ထွန်ပြီးပြီ။ ဘာစိုက်မလဲ', 'Ploughed. What will you plant?'],
@@ -84,17 +90,21 @@ export function createFarmLife(host: MoodHost): MoodRun {
       save();
     },
   });
+  const wits = createDecisions(host, s, { now, save, touch: land.touch, herd: () => s.beasts.some((b) => b.kind === 'cow' || b.kind === 'buffalo' || b.kind === 'pig') });
+  /** The harvest just brought in, and what made it so. */
+  const account = () => wits.report((id, n) => (id === 'rice' ? n * (6 * 2800 - 500) : village.offer(id, n, 'village')));
   const animals = createAnimals(host, s, { counter, now, save });
   const hands = createHands(host, s, land, work, {
     now, save, fast: happy, strong: () => fair.champion(), hitch: animals.hitch, unhitch: animals.unhitch,
     choose: (p, then) => choose(p, then),
-    over: (task, plot, rows, labour) => { if (labour) wage(plot); else { const say = TOLD[task]; host.sound.chime(); if (say) host.toast(say); save(); void rows; } },
+    settled: (task, p, i) => wits.settled(task, s.land[p.id][i]),
+    decide: (p, task, i, then) => wits.decide(p, task, s.land[p.id][i]?.crop, then),
+    over: (task, plot, rows, labour) => { if (labour) wage(plot); else { const say = TOLD[task]; host.sound.chime(); if (task === 'harvest') account(); else if (say) host.toast(say); save(); void rows; } },
   });
   const orchard = createOrchard(host, s, { counter, now, save, water: hands.spend, wet: () => s.can >= 4 });
   const keys = createKeys();
   const TOLD: Partial<Record<Task, T2>> = {
     plough: ['တစ်ကွက်လုံး ထွန်ပြီးပြီ', 'The whole plot is ploughed'], water: ['တစ်ကွက်လုံး ရေဝပြီ', 'The whole plot is watered'],
-    harvest: ['အကုန် ရိတ်သိမ်းပြီးပြီ။ ရွာမှာ ဒါမှမဟုတ် မြို့မှာ ရောင်းပါ', 'All in. Sell it in the village or take it to town'],
   };
   /** What the player's hands would do at each key. */
   const space = () => (animals.riding || hands.ploughing ? null : orchard.deed() ?? animals.deed()) ?? (animals.riding ? null : hands.deed());
@@ -132,10 +142,13 @@ export function createFarmLife(host: MoodHost): MoodRun {
 
   /** Picks the seed the player's own hands sow, or what a neighbour is to plant in these rows. */
   const choose = (p: Plot, then?: () => void) => seeds(p, rowsFor(s.land[p.id], 'sow', now()), false, then);
-  function seeds(p: Plot, rows: number[], hired: boolean, then?: () => void) {
-    const plant = (id: CropId, n: number) => () => { counter.close(); if (hired) work.hire(p, 'sow', rows.slice(0, n), id); else { s.seed = id; keep(); host.toast([`${CROPS[id].name[0]} မျိုးစေ့ ယူပြီးပြီ။ Space ဖိပြီး စိုက်ပါ`, `You have the seed in hand. Hold Space to sow ${CROPS[id].name[1].toLowerCase()}`]); then?.(); } };
+  function seeds(p: Plot, rows: number[], hired: boolean, then?: () => void, set?: (id: CropId, n: number) => void) {
+    const was = rows.map((i) => s.land[p.id][i].was).find(Boolean), signs = [wits.earth(p), wits.power(p), wits.season(), wits.sky()];
+    const counted = hired || !!set;
+    const plant = (id: CropId, n: number) => () => { counter.close(); if (set) set(id, n); else if (hired) work.hire(p, 'sow', rows.slice(0, n), id); else { s.seed = id; keep(); host.toast([`${CROPS[id].name[0]} မျိုးစေ့ ယူပြီးပြီ။ Space ဖိပြီး စိုက်ပါ`, `You have the seed in hand. Hold Space to sow ${CROPS[id].name[1].toLowerCase()}`]); then?.(); } };
     counter.show({
-      shop: ['မျိုးစေ့', 'Seed'], keeper: p.name, says: hired ? [`အတန်း ${myNum(rows.length)} တန်း အဆင်သင့်ပဲ။ ဘာစိုက်ခိုင်းမလဲ။`, `${rows.length} rows are ready. What should be planted? Your helper takes ${HIRE} Ks a row on top.`] : ['ဘာစိုက်မလဲ။ တစ်တန်းစာ မျိုးစေ့ဖိုးကို စိုက်မှ ပေးရမယ်။', 'What will you plant? You pay for the seed row by row, as you sow.'], money: ks(G.money),
+      shop: [`${p.name[0]} · အတန်း ${myNum(rows.length)} တန်းမှာ ဘာစိုက်မလဲ`, `What will you plant in these ${rows.length} rows?`], keeper: p.name,
+      says: [`${signs.map((q) => `${q.icon} ${q.text[0]}`).join('။ ')}။${was ? ` အရင်က ${CROPS[was].name[0]} စိုက်ခဲ့တယ်။` : ''}`, `${signs.map((q) => q.text[1]).join('. ')}.${was ? ` ${CROPS[was].name[1]} grew here last.` : ''}${hired ? ` Your helper takes ${HIRE} Ks a row on top.` : ''}`], money: ks(G.money),
       cards: CROP_IDS.map((id) => {
         const c = CROPS[id];
         const each = c.seed + (hired ? HIRE : 0);
@@ -143,9 +156,9 @@ export function createFarmLife(host: MoodHost): MoodRun {
         const worth = id === 'rice' ? 6 * 2800 - 500 : c.yield * priceOf(id, day(), 'village');
         return {
           pic: cropPic(id), my: c.name[0], en: `${c.name[1]} · ripe in ${clock(c.grow)}`, price: `${ks(c.seed)} a row`,
-          note: id === 'rice' ? [`${myNum(1)} တင်း၊ ကြိတ်ပြီးရောင်း`, `1 basket, about ${ks(worth)} once milled`] as T2 : [`တစ်တန်း ${myNum(c.yield)} ${c.unit[0]}`, `${c.yield} ${c.unit[1]}, about ${ks(worth)} today`] as T2,
-          buttons: !hired ? [{ label: ['ဒါစိုက်မယ်', 'Take this seed'] as T2, off: G.money < c.seed, go: plant(id, 0) }] : [
-            ...(rows.length > 1 ? [{ label: ['၁ တန်း', '1 row'] as T2, off: can < 1, go: plant(id, 1) }] : []),
+          note: [`${SOILS[LIKES[id].soil].icon}${LIKES[id].seasons.map((q) => SEASON[q].icon).join('')}${DROPS(LIKES[id].water)} ${SOILS[LIKES[id].soil].name[0]}၊ ${LIKES[id].seasons.map((q) => SEASON[q].name[0]).join('နဲ့ ')} ကြိုက်တယ်${s.stars[id] ? ` ${'⭐'.repeat(s.stars[id]!)}` : ''}`, `likes ${SOILS[LIKES[id].soil].name[1].toLowerCase()}, ${LIKES[id].seasons.map((q) => SEASON[q].name[1].toLowerCase()).join(' and ')}. A usual row sells for ${ks(worth)}`] as T2,
+          buttons: !counted ? [{ label: ['ဒါစိုက်မယ်', 'Take this seed'] as T2, off: G.money < c.seed, go: plant(id, 0) }] : [
+            ...(rows.length > 1 ? [{ label: [`${myNum(Math.ceil(rows.length / 2))} တန်း`, `${Math.ceil(rows.length / 2)} ${rows.length > 2 ? 'rows' : 'row'}`] as T2, off: can < Math.ceil(rows.length / 2), go: plant(id, Math.ceil(rows.length / 2)) }] : []),
             { label: [`${myNum(Math.max(1, can))} တန်း`, `${Math.max(1, can)} ${can > 1 ? 'rows' : 'row'}`] as T2, off: can < 1, go: plant(id, can) },
           ],
         };
@@ -154,33 +167,64 @@ export function createFarmLife(host: MoodHost): MoodRun {
   }
 
   // -------------------------------------------------------------------
-  // Working by itself (src/auto)
+  // The long work of each step, done by itself once it is decided (src/auto)
 
-  /** Kyat a row makes for each minute it takes, field work and all. */
-  const worth = (id: CropId) => (CROPS[id].yield * priceOf(id, day(), 'village') - CROPS[id].seed) / (CROPS[id].grow + 60);
-  const best = () => SOLD.filter((id) => G.money >= CROPS[id].seed).sort((a, b) => worth(b) - worth(a))[0] as CropId | undefined;
+  /** Seed picked for the next rows, and how many of them; and how much of the store is to be sold now. */
+  let sowing: { plot: number; crop: CropId; n: number } | null = null;
+  let selling = 0;
+  const stock = () => WARES.reduce((n, id) => n + (s.store[id] ?? 0), 0);
+  const keeping = () => s.kept?.day === day() && stock() <= s.kept.n;
+  /** Sell, and how much of it, or keep it for a better day. */
+  function market() {
+    const held = WARES.filter((id) => s.store[id]).sort((a, b) => s.store[b]! * good(b).price - s.store[a]! * good(a).price);
+    const later = (go?: () => void) => () => { s.kept = { day: day(), n: stock() }; save(); go?.(); };
+    ask.show({
+      title: ['သီးနှံတွေ အခု ရောင်းမလား', 'Will you sell what is in store?'],
+      signs: held.slice(0, 4).map((id) => {
+        const g = good(id), now = priceOf(id, day(), 'village'), up = now > g.price * 1.05, low = now < g.price * 0.95, soft = LIKES[id as CropId]?.soft;
+        return { icon: g.icon, tone: up ? 'good' : low ? 'bad' : undefined, text: [`${g.name[0]} ${myNum(s.store[id]!)} ${g.unit[0]} · ဒီနေ့ဈေး ${up ? 'ကောင်းတယ်' : low ? 'ကျနေတယ်' : 'ပုံမှန်'}။ မနက်ဖြန် ${rumour(id, day()) ? 'တက်မယ်' : 'ကျမယ်'} ပြောကြတယ်${soft ? '။ ကြာကြာမခံဘူး' : ''}`, `${g.name[1]}: ${ks(now)} each, usually ${ks(g.price)}. They say tomorrow will be ${rumour(id, day()) ? 'dearer' : 'cheaper'}${soft ? '. It does not keep' : ''}`] as T2 };
+      }),
+      says: ['တစ်မျိုးတည်း အများကြီး ရောင်းရင် ရွာမှာ ဈေးကျတယ်။ မန္တလေးမှာတော့ မကျဘူး။', 'So much of one thing brings the village price down. Mandalay can take it all.'],
+      answers: [
+        { icon: '💰', text: ['အကုန် ရောင်းမယ်', 'Sell it all'], note: [ks(village.quote(1)), 'to Ma Mya, now'], go: () => { selling = 1; } },
+        ...(stock() > 5 ? [{ icon: '⚖️', text: ['တစ်ဝက်ပဲ ရောင်းမယ်', 'Sell half'] as T2, note: [ks(village.quote(0.5)), 'and keep the rest for today'] as T2, go: () => { selling = 0.5; } }] : []),
+        { icon: '🧺', text: ['ဒီနေ့ မရောင်းသေးဘူး', 'Keep it for now'], note: ['မနက်ဖြန်ဈေး စောင့်မယ်', 'And see what tomorrow brings'], go: later() },
+        { icon: '🚗', text: ['မန္တလေးကို ကိုယ်တိုင် သွားရောင်းမယ်', 'Take it to Mandalay'], note: ['ဈေးပိုကောင်းတယ်', 'Better prices, a long way'], go: later(() => { host.auto.stop(); host.toast(['ဦးကျော်ရဲ့ ပွဲရုံကို သွားပါ။ ဆိုင်ကယ်၊ ကား၊ ဘတ်စ် ကြိုက်တာနဲ့', 'Take it to U Kyaw by the riverside market, by any vehicle or the bus']); }) },
+      ],
+    });
+  }
   function job(): AutoJob | null {
     const mine = PLOTS.filter((p) => s.land[p.id]);
     const taken = new Set(work.hired.map((h) => `${h.plot.id}${h.task}`));
-    for (const t of ORDER) for (const p of mine) {
-      let rows = rowsFor(s.land[p.id], t, now());
-      if (!rows.length || taken.has(`${p.id}${t}`)) continue;
-      let crop: CropId | undefined;
-      if (t === 'sow') {
-        crop = s.sow && G.money >= CROPS[s.sow].seed ? s.sow : best();
-        if (!crop) continue;
-        rows = rows.slice(0, Math.floor(G.money / CROPS[crop].seed));
+    const rest = () => stock() > 0 && !keeping();
+    for (const t of ORDER) {
+      // what has come in is dealt with before new work begins
+      if (t === 'sow' && selling) return { text: ['မမြဆီ ရောင်းနေ', 'Selling to Ma Mya'], at: { x: village.where.mya.x, z: village.where.mya.z }, reach: 1.6, go: () => { village.sellAll(selling); selling = 0; if (stock()) s.kept = { day: day(), n: stock() }; } };
+      if (t === 'sow' && rest()) return { text: ['ရောင်းမလား ဆုံးဖြတ်ပါ', 'To sell or to keep'], ask: 'sell', go: market };
+      for (const p of mine) {
+        let rows = rowsFor(s.land[p.id], t, now());
+        if (!rows.length || taken.has(`${p.id}${t}`)) continue;
+        // one crop at a time, as one answer is for one crop
+        const first = s.land[p.id][rows[0]];
+        if (t !== 'plough' && t !== 'sow') rows = rows.filter((i) => s.land[p.id][i].crop === first.crop);
+        const question = (go: () => void): AutoJob => ({ text: [`${p.name[0]} · ဆုံးဖြတ်ပါ`, `${p.name[1]}: your decision`], ask: `${p.id}${t}${first.crop ?? ''}`, go });
+        let crop: CropId | undefined;
+        if (t === 'sow') {
+          const begun = rows.find((i) => s.land[p.id][i].part);
+          if (begun !== undefined) rows = [begun];
+          else if (sowing?.plot !== p.id) return question(() => seeds(p, rows, false, undefined, (id, n) => { sowing = { plot: p.id, crop: id, n }; }));
+          else { crop = sowing.crop; rows = rows.slice(0, sowing.n); }
+        } else if (rows.some((i) => !wits.settled(t, s.land[p.id][i]))) return question(() => wits.decide(p, t, first.crop, () => {}));
+        return { text: [`${p.name[0]} · ${TASKS[t].doing[0]}`, `${TASKS[t].doing[1]} ${p.name[1].toLowerCase()}`], go: () => { sowing = null; work.start(p, t, rows, crop); } };
       }
-      return { text: [`${p.name[0]} · ${TASKS[t].doing[0]}`, `${TASKS[t].doing[1]} ${p.name[1].toLowerCase()}`], go: () => work.start(p, t, rows, crop) };
     }
     if (s.eggs >= 6) return { text: ['ကြက်ဥ ကောက်နေ', 'Collecting the eggs'], at: F(COOP.x + 0.3, COOP.z + 1.5), go: village.collect };
-    if (SOLD.some((id) => s.store[id]) || s.basket >= 12) return { text: ['မမြဆီ ရောင်းနေ', 'Selling to Ma Mya'], at: { x: village.where.mya.x, z: village.where.mya.z }, reach: 1.6, go: village.sellAll };
     let soon: AutoJob | null = null;
     for (const p of mine) for (const r of s.land[p.id]) {
       if (r.s !== 'growing') continue;
       const c = CROPS[r.crop!], g = growth(r, now());
       // weeds are the next thing if they are not up yet
-      const left = c.grow * ((!r.weeded && r.crop !== 'rice' && g <= 0.25 ? 0.26 : 1) - g);
+      const left = r.hold && g >= 1 ? Math.max(1, r.hold - now()) : c.grow * ((!r.weeded && r.crop !== 'rice' && g <= 0.25 ? 0.26 : 1) - g);
       if (!soon || left < soon.wait!) soon = { text: [`${c.icon} ${c.name[0]} ကြီးလာတာ ကြည့်နေ`, `Watching the ${c.name[1].toLowerCase()} grow`], at: F(signAt(p).x - 0.9, signAt(p).z), reach: 1, wait: left };
     }
     return soon;
@@ -197,15 +241,17 @@ export function createFarmLife(host: MoodHost): MoodRun {
     const out: ReturnType<MoodThing['menu']> = [{ my: s.seed ? `မျိုးစေ့ ပြောင်းမယ် (အခု ${CROPS[s.seed].icon})` : 'မျိုးစေ့ ရွေးမယ်', en: s.seed ? `Another seed, now ${CROPS[s.seed].name[1].toLowerCase()}` : 'Choose a seed', ok: true, go: () => choose(p) }];
     if (jobs.length) {
       const [t, r] = jobs[0];
-      out.push({ my: `ရွာသား ငှား · ${TASKS[t].name[0]}`, en: `Hire a neighbour to ${TASKS[t].name[1].toLowerCase()} (${ks(HIRE)} a row)`, ok: work.free && G.money >= HIRE, reason: work.free ? poor : 'အားတဲ့သူ မရှိဘူး · Both neighbours are busy', go: () => (t === 'sow' ? seeds(p, r, true) : work.hire(p, t, r)) });
+      out.push({ my: `ရွာသား ငှား · ${TASKS[t].name[0]}`, en: `Hire a neighbour to ${TASKS[t].name[1].toLowerCase()} (${ks(HIRE)} a row)`, ok: work.free && G.money >= HIRE, reason: work.free ? poor : 'အားတဲ့သူ မရှိဘူး · Both neighbours are busy', go: () => (t === 'sow' ? seeds(p, r, true) : wits.decide(p, t, rows[r[0]].crop, () => { const now2 = rowsFor(rows, t, now()).filter((i) => wits.settled(t, rows[i])); if (now2.length) work.hire(p, t, now2); })) });
     }
-    // for whoever would sooner watch
-    out.push({ my: 'အလိုအလျောက် လုပ်ခိုင်းမယ်', en: 'Let the farm work by itself (O)', ok: true, go: host.auto.start });
+    if (rows.some((r) => r.hold && !r.early && now() < r.hold)) out.push({ my: 'မစောင့်တော့ဘူး၊ အခုပဲ ရိတ်မယ်', en: 'Wait no longer, cut it now', ok: true, go: () => { for (const r of rows) if (r.hold) r.early = true; land.touch(); save(); } });
+    out.push({ my: 'လက်ရှိအဆင့်ကို အကုန် လုပ်မယ် (ဆုံးဖြတ်တာ မင်း)', en: 'Work through it: you decide each step (O)', ok: true, go: host.auto.start });
     return out;
   }
   /** One line about how a plot is doing. */
   function report(p: Plot): T2 {
     const rows = s.land[p.id];
+    const held = rows.filter((r) => r.hold && !r.early && now() < r.hold);
+    if (held.length) { const left = clock(held[0].hold! - now()); return [`ပိုချိုအောင် စောင့်နေ · ${myNum(left)}`, `left to sweeten for ${left}`]; }
     const ready = rows.filter((r) => ripe(r, now())).length;
     if (ready) return [`${myNum(ready)} တန်း ရင့်ပြီ`, `${ready} ${ready > 1 ? 'rows' : 'row'} ready to harvest`];
     const growing = rows.filter((r) => r.s === 'growing');
@@ -337,11 +383,6 @@ export function createFarmLife(host: MoodHost): MoodRun {
     get dusty() { return !animals.riding && (hands.ploughing || !!hands.pose || orchard.pose === 'pour'); },
     get lifted() { return animals.riding; },
     reaches: () => mineE,
-    picks: () => (PLOTS.some((p) => s.land[p.id]) ? [
-      { id: '', icon: '⭐', name: ['ဈေးအကောင်းဆုံး', 'Whatever pays best'], on: !s.sow },
-      ...CROP_IDS.map((id) => ({ id, icon: CROPS[id].icon, name: CROPS[id].name, on: s.sow === id })),
-    ] : []),
-    pick(id) { s.sow = isCrop(id) ? id : ''; keep(); },
     get pose() { return fair.acting ? 'sit' : work.pose ?? animals.pose ?? orchard.pose ?? hands.pose ?? nights?.pose ?? null; },
     get locked() { return fair.busy || counter.isOpen || !!nights?.acting; },
     get sway() { return nights?.sway ?? 0; },
@@ -378,6 +419,7 @@ export function createFarmLife(host: MoodHost): MoodRun {
       return [
         fair.journal(),
         { title: ['ကိုယ့်လယ်', 'Your land'], text: mine.length ? [`${myNum(mine.length)}/${myNum(PLOTS.length)} ကွက် · သီးနှံရောင်းရငွေ ${ks(s.takings)}`, `${mine.length} of ${PLOTS.length} plots · ${ks(s.takings)} taken for crops. ${mine.map((p) => `${p.name[1]}: ${report(p)[1]}`).join('. ')}`] : [`ပထမဆုံးကွက် ${ks(PLOTS[0].price)}`, `The first plot costs ${ks(PLOTS[0].price)}. Boards stand along the path by the paddies`] },
+        ...(mine.length ? [{ title: ['မြေနဲ့ မိုးလေဝသ', 'Soil and sky'] as T2, text: [`${SEASON[seasonAt(now())].name[0]}၊ ${wits.sky().text[0]}။ ${mine.map((p) => `${p.name[0]} · ${SOILS[soilOf(p.id)].name[0]} · မြေအား ${myNum(wits.strength(p))}`).join('။ ')}`, `${SEASON[seasonAt(now())].name[1]}. ${wits.sky().text[1]}. ${mine.map((p) => `${p.name[1]}: ${SOILS[soilOf(p.id)].name[1].toLowerCase()}, strength ${wits.strength(p)}`).join('. ')}`] as T2 }] : []),
         { title: ['ဒီနေ့ဈေး', 'Prices today'], text: [`မန္တလေးမှာ ${w.name[0]} ဈေးအကောင်းဆုံး`, `${w.name[1]} are wanted in Mandalay: ${ks(priceOf(wanted(day()), day(), 'town'))} each, ${ks(priceOf(wanted(day()), day(), 'village'))} here`] },
         ...(s.order === day() ? [] : [{ title: [`${order.who[0]} မှာထားတာ`, `Wanted: ${order.who[1]}`] as T2, text: [`${oc.name[0]} ${myNum(order.n)} ${oc.unit[0]} · ${ks(order.pay)}`, `${amount(order.crop, order.n)}, ${order.why[1]}: ${ks(order.pay)}. Give it to Ma Mya at the market`] as T2 }]),
         { title: ['မန္တလေး ည', 'Mandalay by night'], text: [`ကျုံးဘေးမှာ KTV၊ ဘီယာဆိုင်၊ ကကွက်။ ညနေ ၅:၃၀ မှ`, `Karaoke, a beer station and a dance hall by the palace moat, from 17:30${s.best ? `. Best song ${s.best}` : ''}${happy() ? '. You are still cheerful: field work goes a third faster' : ''}`] },
@@ -389,6 +431,14 @@ export function createFarmLife(host: MoodHost): MoodRun {
       ...(hour() >= NIGHT.from || hour() < NIGHT.to ? [{ x: GATE_AT.x, z: GATE_AT.z + 6, color: '#ff6ac8' }] : []),
     ],
     update(dt, time) {
+      // soft things do not last in the store
+      if (s.aged !== day()) {
+        const nights = s.aged === undefined ? 0 : Math.min(9, day() - s.aged);
+        s.aged = day();
+        let lost = 0;
+        for (const id of CROP_IDS) { const soft = LIKES[id].soft, n = s.store[id]; if (!soft || !n || nights < 1) continue; const left = Math.floor(n * (1 - soft) ** nights); lost += n - left; if (left) s.store[id] = left; else delete s.store[id]; }
+        if (lost) host.toast([`သိမ်းထားတဲ့ အရွက်၊ အသီးနုတွေ တချို့ ပုပ်သွားတယ် (${myNum(lost)})`, `Some of the soft crops in store have gone off (${lost})`], false);
+      }
       work.update(dt);
       const clear = !host.held?.() && host.world.farmyard.visible && !host.reading() && !counter.isOpen && !fair.busy && !host.auto.on && !work.mine;
       if (!clear) down = false;
@@ -408,6 +458,6 @@ export function createFarmLife(host: MoodHost): MoodRun {
       since += dt;
       if (since > 10) { since = 0; keep(); }
     },
-    debug: { s, plots: PLOTS, hands, animals, orchard, work, land, village, nights, fair, buy, seeds, menu: (i: number) => menu(PLOTS[i]) },
+    debug: { wits, ask, job, s, plots: PLOTS, hands, animals, orchard, work, land, village, nights, fair, buy, seeds, menu: (i: number) => menu(PLOTS[i]) },
   };
 }

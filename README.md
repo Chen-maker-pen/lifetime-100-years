@@ -126,11 +126,15 @@ says so.
   **V** the driver's seat, **Esc** give up. Feed them corn, groundnuts,
   sunflowers or melons from your own land and they last longer. A champion's
   bullocks plough your fields twice as fast.
-- **Let the farm work by itself.** At the farm, click **Auto farm** (or press
-  **O**) and the farmer goes from job to job: plant, water, weed, cut, mill, sell
-  and buy seed. While the crop grows, the clock runs ahead. Click or press
-  **Space** to work faster; quick hands bring in a bigger harvest from your own
-  plots. Pick what to sow from the row of crops. Any walking key stops it.
+- **Farm with your head.** Before every step the game stops and asks: how deep to
+  plough, what to plant in this soil and season, how much to water with the sky as
+  it is, what is wrong with a crop that is ailing, whether to cut now or wait, and
+  whether to sell today. The same questions come whether you work by hand or click
+  **Farm work** (or press **O**), which does the labour of one step and then waits for
+  you. At harvest every decision is listed with what it gained or cost. Each plot has
+  its own soil, which tires and wants manure or groundnuts; rain is forecast; and the
+  village pays less the more you bring of one thing. Click or press **Space** to work
+  faster, and any walking key stops it.
 - **Go straight home with Sleep Mode.** Tired of playing, wherever you are? The
   **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
   game and wakes you at 06:00. Your own vehicle comes home with you.
@@ -324,16 +328,19 @@ bones: `src/thazin/farm/herd.ts` bends them by where each point lies, for the ox
 too. `tools/herd.html?who=cow,pig&speed=1` shows them moving. The pictures in the
 shops and the bag come from `tools/farm-pics`.
 
-### The farm that works by itself
+### Farm work, step by step
 
-`src/auto/` is the Auto farm button: `index.ts` walks to each job, starts it and
-waits for the end, `tempo.ts` is how fast farm work goes (clicks push it up) and
-`dust.ts` is what flies up from the hands. It does not know what farming is: the
-next job comes from `job()` of the game mood (`src/farmlife/index.ts`, bought
-plots) and then from `homeJob` in `src/thazin/farm/jobs.ts` (the family's rice and
-the player's own field). It never buys land. When U Ba Hla has lent his oxen and
-there is no field yet, he ploughs three rows, which can also be asked of him by a
-click.
+`src/auto/` is the Farm work button: `index.ts` walks to each job, starts it and
+waits for the end, `ask.ts` is the panel that puts a question to the player,
+`tempo.ts` is how fast farm work goes (clicks push it up) and `dust.ts` is what
+flies up from the hands. It does not know what farming is: the next job, or the
+question that has to be answered before it, comes from `job()` of the game mood
+(`src/farmlife/index.ts`, bought plots) and then from `homeJob` in
+`src/thazin/farm/jobs.ts` (the family's rice and the player's own field). Nothing is
+chosen for the player. What is right and what it is worth is in
+`src/farmlife/wits.ts`, without three.js; `decide.ts` turns it into questions and
+the account at harvest. When U Ba Hla has lent his oxen and there is no field yet, he
+ploughs three rows, which can also be asked of him by a click.
 
 ### Mandalay's streets
 
