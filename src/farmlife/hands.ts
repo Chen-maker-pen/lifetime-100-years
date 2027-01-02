@@ -28,12 +28,17 @@ type Tool = 'hoe' | 'seed' | 'can' | 'sickle';
 const TOOL: Record<Task, Tool | null> = { plough: 'hoe', sow: 'seed', water: 'can', weed: null, harvest: 'sickle' };
 /** Tufts to pull for a day's wage on somebody else's rice. */
 const TUFTS = 14;
+/** What has to be thought about before the first stroke. */
+const ASK: Record<Task, [string, string]> = { plough: ['ဘယ်လို ထွန်မလဲ ဆုံးဖြတ်မယ်', 'Decide how to plough'], sow: ['', ''], water: ['ရေဘယ်လောက်လဲ ဆုံးဖြတ်မယ်', 'Decide how much water'], weed: ['အပင်တွေကို စစ်ကြည့်မယ်', 'Look the plants over'], harvest: ['ရိတ်ချိန် ဆုံးဖြတ်မယ်', 'Decide when to cut'] };
 type Spot = { x: number; z: number };
 
 export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work, o: {
   now(): number;
   /** Lets the player choose what to sow. */
   choose(plot: Plot, then?: () => void): void;
+  /** Whether the player has settled how this step is to be done on this row, and the question if not. */
+  settled(task: Task, plot: Plot, i: number): boolean;
+  decide(plot: Plot, task: Task, i: number, then: () => void): void;
   over(task: Task, plot: Plot, rows: number, labour?: boolean): void;
   save(): void;
   fast(): boolean;
@@ -152,6 +157,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
       const { plot, i } = at, row = s.land[plot.id][i];
       const ready = IN_ORDER.find((t) => rowsFor([row], t, o.now()).length && left(plot, i, t, a.x, STROKE[t][1]));
       if (!ready) continue;
+      if (!o.settled(ready, plot, i)) return { text: ASK[ready], what: 'decide', go: () => o.decide(plot, ready, i, () => {}) };
       const [secs, reach, pose] = STROKE[ready], bits = left(plot, i, ready, a.x, reach);
       const go = () => { busy(pose, secs); show(TOOL[ready]); stroke(plot, i, ready, bits); };
       if (ready === 'plough') return { text: ['ပေါက်တူးနဲ့ ပေါက်မယ်', 'Dig with the hoe'], go: () => { host.sound.thud(0.3); go(); } };
@@ -160,7 +166,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
       if (ready === 'water') {
         show('can', 0.3);
         if (s.can < 1) return { text: ['ရေကုန်ပြီ။ ရေအိုးမှာ ဖြည့်ပါ', 'The can is empty. Fill it at the jar'] };
-        return { text: ['ရေလောင်းမယ်', 'Water it'], go: () => { host.sound.pour(0.35); s.can = Math.max(0, s.can - count(bits)); go(); } };
+        return { text: ['ရေလောင်းမယ်', 'Water it'], go: () => { host.sound.pour(0.35); s.can = Math.max(0, s.can - count(bits) * (row.dose === 2 ? 2 : 1)); go(); } };
       }
       const id = row.part?.crop ?? s.seed;
       if (!id) return { text: ['မျိုးစေ့ ရွေးမယ်', 'Choose a seed'], go: () => { o.choose(plot); } };
@@ -177,7 +183,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
     if (rig.mine) return { text: ['ထွန်ကို ထားခဲ့မယ်', 'Let go of the plough'], go: drop };
     const f = me();
     if (labour && !labour.left.some((q) => gap(q, f) < 30)) return null;
-    if (team.root.visible && !parked && gap(f, rig) < 1.7) return { text: ['ထွန်ကိုင်ပြီး လယ်ထွန်မယ်', 'Take the plough'], go: () => { hitched = o.hitch(); yokeUp(); const q = F(rig.x, rig.z); rig.mine = true; host.setPose(q.x, q.z, rig.h); p.vx = p.vz = 0; last = { x: p.x, z: p.z }; } };
+    if (team.root.visible && !parked && gap(f, rig) < 1.7) return { text: ['ထွန်ကိုင်ပြီး လယ်ထွန်မယ်', 'Take the plough'], go: () => { const i = s.land[rig.plot].findIndex((r) => r.s === 'raw'); o.decide(PLOTS[rig.plot], 'plough', i, takeUp); } };
     const near = s.can < CAN && [ORCHARD_JAR, ...mine().map(jarAt)].some((q) => gap(f, q) < 1.25);
     if (near) return { text: ['ရေပုံးထဲ ရေဖြည့်မယ်', 'Fill the can'], go: () => { s.can = CAN; busy('bend', 0.9); show('can', 3); host.sound.pour(1.1); } };
     return null;
@@ -190,6 +196,15 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
     return { text: ['မျိုးစေ့ ပြောင်းမယ်', 'Another seed'], go: () => o.choose(at.plot) };
   }
 
+  function takeUp() {
+    hitched = o.hitch();
+    yokeUp();
+    const q = F(rig.x, rig.z);
+    rig.mine = true;
+    host.setPose(q.x, q.z, rig.h);
+    p.vx = p.vz = 0;
+    last = { x: p.x, z: p.z };
+  }
   /** Puts whoever is to pull before the plough. */
   function yokeUp() {
     for (const ox of team.oxen) ox.root.visible = !hitched;
@@ -204,7 +219,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
 
   function plough(dt: number) {
     const plot = PLOTS[rig.plot];
-    const strong = o.strong() || hitched ? 1.25 : 1;
+    const strong = (o.strong() || hitched ? 1.25 : 1) * (s.land[plot.id].some((r) => r.s === 'raw' && r.till === 'deep') ? 0.75 : 1);
     const at = steerTeam(rig, p, last, plot.z, dt, (urged > 0 ? 1.45 : 1) * strong);
     if (!at) return;
     const row = rowUnder(at);

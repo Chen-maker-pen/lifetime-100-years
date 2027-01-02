@@ -1,4 +1,4 @@
-/* The Auto farm button, and what it shows while the farm works by itself. */
+/* The farm work button, and what it shows while a step is being done. */
 #auto { position: fixed; left: 50%; bottom: calc(var(--bar, 34px) + 24px); transform: translateX(-50%); z-index: 6; display: grid; justify-items: center; gap: 6px; max-width: calc(100vw - 24px); }
 #auto[hidden] { display: none; }
 #auto .main { display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 18px; border: 0; border-radius: 22px; background: #1c0f12b3; text-align: left; text-shadow: none; }
@@ -13,10 +13,6 @@
 #auto .push i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #4cc38a, #ffd24a 60%, #ff8a3a); }
 #auto.tap .push { animation: tap .16s ease-out; }
 @keyframes tap { 40% { transform: scale(1.05); } }
-#auto .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-#auto .picks:empty { display: none; }
-#auto .picks button { padding: 3px 7px; border-radius: 8px; background: var(--panel); border: 1px solid #ffffff2a; font-size: 1.05rem; }
-#auto .picks button[aria-pressed='true'] { border-color: #ffc533; background: #54262f; }
 /* the farm's own bars stand clear above it */
 #work { bottom: calc(var(--bar, 34px) + 172px) !important; }
 #drop-pots { bottom: calc(var(--bar, 34px) + 228px) !important; }

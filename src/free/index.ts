@@ -87,7 +87,7 @@ export function createFree(host: MoodHost): MoodRun {
 
   return {
     things: [...race.things!, ...farm.things!, ...paint.things!],
-    job: farm.job, picks: farm.picks, pick: farm.pick, halt: farm.halt, bag: farm.bag, before: paint.before,
+    job: farm.job, halt: farm.halt, bag: farm.bag, before: paint.before,
     keyUp(code) { farm.keyUp!(code); paint.keyUp!(code); },
     get shooter() { return paint.shooter; },
     get lifted() { return paint.lifted || farm.lifted; },

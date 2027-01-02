@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { T2 } from '../living/missions';
 import type { MoodHost, MoodThing } from '../mood/types';
+import { bareMaterial } from '../sky/bare';
 import { leafy } from '../sky/foliage';
 import type { Counter } from '../shops/panel';
 import { cropPic } from '../shops/pics';
@@ -88,7 +89,7 @@ export function createOrchard(host: MoodHost, s: FarmState, o: { counter: Counte
     return b;
   };
   // bare earth round each, and a stake where there is no tree yet
-  const earth = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.62, 0.78, 0.1, 18), new THREE.MeshStandardMaterial({ color: '#7d5a3c', roughness: 1 }), HOLES.length);
+  const earth = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.62, 0.78, 0.1, 18), bareMaterial({ color: '#7d5a3c', roughness: 1 }), HOLES.length);
   const stake = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.03, 0.9, 6), new THREE.MeshStandardMaterial({ color: '#b79c5c', roughness: 0.9 }), HOLES.length);
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
   const ground = HOLES.map((h) => groundHeight(h.x, h.z));

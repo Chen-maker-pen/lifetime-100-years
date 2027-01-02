@@ -53,6 +53,10 @@ if (gSeason.x > 0.01) {
       // trodden slush: the road and its lines show through
       snow *= SNOW_THIN * (0.8 + 0.4 * lumps);
     #endif
+    #ifdef SNOW_WORKED
+      // dug ground: the snow is turned under
+      snow *= vColor.a;
+    #endif
     if (snow > 0.003) snow *= openSky(snowAt);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.87) * (0.93 + 0.07 * lumps), snow * 0.95);
     roughnessFactor = mix(roughnessFactor, 0.88, snow);

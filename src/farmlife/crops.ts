@@ -93,6 +93,11 @@ export function priceOf(id: GoodId, day: number, at: Market) {
   return Math.max(50, Math.round(c.price * swing * (at === 'town' ? 1.35 : 1) * hot / 50) * 50);
 }
 
+/** As much of one thing as Thazin can use in a day; by then it fetches half. */
+export const plentyOf = (id: GoodId) => (CROPS[id as CropId]?.yield ?? (FRUITS[id as FruitId]?.bears ?? 3) / 2) * 12;
+/** What they say tomorrow will bring: right four times in five. */
+export const rumour = (id: GoodId, day: number) => { const up = priceOf(id, day + 1, 'village') >= priceOf(id, day, 'village'); return dice(day, 700 + good(id).price) < 0.8 ? up : !up; };
+
 /** Someone in the village needs something for a feast or a donation, and pays over the odds. */
 export interface Order { crop: CropId; n: number; pay: number; who: T2; why: T2; }
 const ASKERS: [T2, T2][] = [

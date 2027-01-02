@@ -3,9 +3,10 @@ import type { P2 } from '../trip/layout';
 import { tempo } from './tempo';
 import './auto.css';
 
-// The farm that works by itself. One click (or O) and the farmer goes from job
-// to job: whatever the fields need next, then the mill, the market and new
-// seed. While there is nothing to do but wait, the clock runs ahead so the
+// The long work of the farm, one step at a time. One click (or O) and the
+// farmer does the labour of the next step; before each step it stops and asks
+// the player how it is to be done (ask.ts), and nothing goes on without an
+// answer. While there is nothing to do but wait, the clock runs ahead so the
 // crop can be watched coming up. Any walking key takes the body back.
 //
 // What the next job is, the farm (src/thazin/farm/jobs.ts) and the game mood
@@ -18,12 +19,11 @@ export interface AutoJob {
   reach?: number;
   /** Starts the job. */
   go?(): void;
+  /** `go` only puts a question to the player, known by this name; the work comes after the answer. */
+  ask?: string;
   /** Nothing to do for this many game minutes. */
   wait?: number;
 }
-
-/** Something to choose for the work, such as what to sow. */
-export interface AutoPick { id: string; icon: string; name: T2; on: boolean; }
 
 export interface AutoEnv {
   /** The button is on offer: on foot, at the farm. */
@@ -43,8 +43,6 @@ export interface AutoEnv {
   halt(): void;
   toast(text: T2, good?: boolean): void;
   tapped(): void;
-  picks(): AutoPick[];
-  pick(id: string): void;
   /** May the clock run ahead? Not while something with a time limit is on. */
   mayHurry(): boolean;
 }
@@ -59,7 +57,6 @@ export function createAuto(env: AutoEnv) {
   const my = main.querySelector<HTMLElement>('.my')!;
   const en = main.querySelector<HTMLElement>('small')!;
   const bar = box.querySelector<HTMLElement>('.push i')!;
-  const list = box.querySelector<HTMLElement>('.picks')!;
   let on = false;
   let line: T2 = ['', ''];
   let hurry = 1;
@@ -67,6 +64,8 @@ export function createAuto(env: AutoEnv) {
   /** The same job begun again and again with no work seen in between: it cannot be done. */
   let last = '';
   let tries = 0;
+  /** What was last asked, until something else comes of it. */
+  let asked = '';
   let shown = '';
   /** Seconds the hands have been on one job. */
   let busyFor = 0;
@@ -83,16 +82,16 @@ export function createAuto(env: AutoEnv) {
     if (!env.able()) { env.toast(['လယ်ထဲမှာ လမ်းလျှောက်ရင်း သုံးပါ။ လက်ထဲက ပစ္စည်းကို အရင်ချပါ', 'Use this on foot at the farm, with your hands free'], false); return; }
     on = true;
     tempo.auto = true;
-    last = '';
+    last = asked = '';
     tries = pause = 0;
     line = ['စလိုက်ပြီ', 'Starting'];
-    env.toast(['လယ်အလုပ် အလိုအလျောက် လုပ်နေပြီ။ click နှိပ်ရင် ပိုမြန်မယ်၊ WASD နဲ့ ရပ်', 'The farm works by itself now. Click to work faster, WASD to stop']);
+    env.toast(['အဆင့်တိုင်းမှာ မင်း ဆုံးဖြတ်ရမယ်။ click နှိပ်ရင် ပိုမြန်မယ်၊ WASD နဲ့ ရပ်', 'You decide before every step. Click to work faster, WASD to stop']);
   }
-  const halt = () => { env.halt(); stop(['အလိုအလျောက် ရပ်ပြီ', 'Stopped']); };
+  const halt = () => { env.halt(); stop(['လယ်အလုပ် ရပ်ပြီ', 'Stopped']); };
   main.addEventListener('click', () => { if (on) halt(); else start(); main.blur(); });
 
   function step(dt: number) {
-    if (!env.able()) { stop(['အလိုအလျောက် ရပ်ပြီ', 'Stopped']); return; }
+    if (!env.able()) { stop(['လယ်အလုပ် ရပ်ပြီ', 'Stopped']); return; }
     if (env.working()) {
       tries = 0;
       hurry = 1;
@@ -109,6 +108,15 @@ export function createAuto(env: AutoEnv) {
     const job = env.next();
     if (!job) { stop(['လယ်မှာ လုပ်စရာ ကုန်ပြီ', 'Nothing more to do on the farm for now']); return; }
     line = job.text;
+    if (job.ask) {
+      hurry = 1;
+      // it was put off: nothing is done without an answer
+      if (asked === job.ask) { stop(['ဆုံးဖြတ်ပြီးမှ ဆက်လုပ်မယ်', 'The work waits for your decision']); return; }
+      asked = job.ask;
+      job.go?.();
+      return;
+    }
+    asked = '';
     const reach = job.reach ?? 0.6;
     if (job.wait !== undefined) {
       if (job.at && tries < 3 && !env.near(job.at, reach + 1)) { hurry = 1; tries++; env.walkTo(job, () => {}); return; }
@@ -130,25 +138,14 @@ export function createAuto(env: AutoEnv) {
     if (box.hidden === show) box.hidden = !show;
     if (!show) return;
     bar.style.width = `${Math.round(tempo.share * 100)}%`;
-    const picks = on ? env.picks() : [];
-    const state = JSON.stringify([on, on && line, hurry > 1, busy, picks]);
+    const state = JSON.stringify([on, on && line, hurry > 1, busy]);
     if (state === shown) return;
     shown = state;
     box.classList.toggle('on', on);
     document.body.classList.toggle('autofarm', on);
     box.classList.toggle('busy', on || busy);
-    my.textContent = on ? `${hurry > 1 ? '⏩ ' : ''}${line[0]}` : 'အလိုအလျောက် လယ်လုပ်';
-    en.textContent = on ? `${line[1]} · O ရပ် / stop` : 'Auto farm: one click does it all';
-    list.replaceChildren(...picks.map((q) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = q.icon;
-      b.title = `${q.name[0]} · ${q.name[1]}`;
-      b.setAttribute('aria-label', b.title);
-      b.setAttribute('aria-pressed', String(q.on));
-      b.addEventListener('click', () => { env.pick(q.id); b.blur(); });
-      return b;
-    }));
+    my.textContent = on ? `${hurry > 1 ? '⏩ ' : ''}${line[0]}` : 'လယ်အလုပ် လုပ်မယ်';
+    en.textContent = on ? `${line[1]} · O ရပ် / stop` : 'Farm work: you decide each step';
   }
 
   return {
