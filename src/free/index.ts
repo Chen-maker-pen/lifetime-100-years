@@ -2,6 +2,7 @@ import { FAIR } from '../cartrace/track';
 import { gather, fresh, racing, type DreamState } from '../dreams/state';
 import { brought } from '../dreams/words';
 import { createFarmLife } from '../farmlife';
+import { outOf, STORE_HALF, STORES } from '../estate/lots';
 import type { FarmState } from '../farmlife/state';
 import type { Game } from '../game';
 import type { T2 } from '../living/missions';
@@ -31,7 +32,7 @@ let over: DreamState['brought'] = null;
 /** A new life, on the lane by the family house, with whatever the other moods have earned. */
 export function beginFree(game: Game) { over = gather(game); }
 
-type Doing = 'farm' | 'trade' | 'race' | 'carts' | 'paint' | 'board';
+type Doing = 'farm' | 'trade' | 'race' | 'carts' | 'paint' | 'board' | 'house';
 
 export function createFree(host: MoodHost): MoodRun {
   const s = host.load<DreamState>(fresh);
@@ -59,6 +60,8 @@ export function createFree(host: MoodHost): MoodRun {
   const home = F(START.x, START.z);
   /** Behind the player's own seat, where nothing stands overhead. */
   const beside = () => { const t = host.boardGame(); return t && { x: t.at.x - t.dir.x * 2.6, z: t.at.z - t.dir.z * 2.6, h: Math.atan2(-t.dir.x, -t.dir.z) }; };
+  /** In front of the house store in Thazin, with the first plots for sale close by. */
+  const store = outOf(STORES[0], 0, STORE_HALF.z - 1);
   const LIST: { id: Doing; title: T2; text: T2; to: { x: number; z: number; h: number } | null; next(): { my: string; en: string; at?: P2 | null; who?: T2 } | null }[] = [
     { id: 'farm', title: ['🌾 လယ်စိုက်မယ်', 'Farm'], text: ['စပါး၊ သီးနှံ၊ သစ်သီးပင် စိုက်၊ တိရစ္ဆာန် မွေး၊ လယ်မြေ ဝယ်', 'Grow rice, crops and fruit, raise animals, and buy land'], to: { ...home, h: START.heading + Math.PI }, next: () => farm.next!() },
     { id: 'trade', title: ['🧺 ဈေးရောင်း ဈေးဝယ်မယ်', 'Trade'], text: ['မန္တလေးဈေးမှာ သီးနှံရောင်း၊ ပါဆယ်ပို့၊ ဆိုင်တွေမှာ ဝယ်', 'Sell crops in Mandalay, deliver parcels, and go round the shops'], to: { x: KYAW.x, z: KYAW.z + 2.5, h: 0 }, next: () => ({ my: 'ဦးကျော်ဆီမှာ သီးနှံရောင်းပါ။ ကိုသူရဆီမှာ ပါဆယ်ပို့တဲ့အလုပ် ရှိတယ်', en: 'Sell crops to U Kyaw. Ko Thura has parcels to deliver', at: KYAW }) },
@@ -66,6 +69,7 @@ export function createFree(host: MoodHost): MoodRun {
     { id: 'carts', title: ['🐂 လှည်းပြိုင်မယ်', 'Race bullock carts'], text: ['သဇင်ရွာ ပွဲတော်ကွင်းမှာ', 'At Thazin’s festival field'], to: FAIR.arrive, next: () => ({ my: 'ဒေါ်စိန်မြဆီမှာ စာရင်းသွင်းပြီး ပြိုင်ပါ', en: 'Tell Daw Sein Mya you are ready to race', at: FAIR.daw }) },
     { id: 'paint', title: ['🎨 မှင်သေနတ်ပစ်မယ်', 'Play a paint match'], text: ['သူငယ်ချင်းတွေနဲ့ အဖွဲ့ခွဲပြီး မန္တလေးမြို့ထဲမှာ', 'In teams with your friends, in the middle of Mandalay'], to: FRONT, next: () => paint.next!() },
     { id: 'board', title: ['♟️ စစ်တုရင်၊ ကျားကွက် ကစားမယ်', 'Play chess or checkers'], text: ['လက်ဖက်ရည်ဆိုင်က စားပွဲမှာ ထိုင်ကစား', 'Sit down at a table by the tea stall'], get to() { return beside(); }, next: () => host.boardGame() },
+    { id: 'house', title: ['🏡 ခြံဝယ်၊ အိမ်ဝယ်မယ်', 'Buy land and a house'], text: ['ခြံကို အရင်ဝယ်၊ ပြီးရင် ဆိုင်မှာ အိမ်ရွေး', 'Land first, then pick a finished house at the store'], to: { ...store, h: STORES[0].r }, next: () => ({ my: 'ခြံတွေနဲ့ အိမ်ဆိုင်ကို ကြည့်ပါ', en: 'Look round the house store and the plots for sale', at: STORES[0] }) },
   ];
   const doing = () => LIST.find((d) => d.id === s.doing);
   /** The journal opens and shuts with its own key. */
