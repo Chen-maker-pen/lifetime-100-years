@@ -2163,22 +2163,12 @@ export function createChapter(env: ChapterEnv) {
     if ((leadTimer -= dt) > 0) return;
     leadTimer = 0.5;
     const to = phase === 'roam' && !mark && !auto.on ? storyStep().at : null;
-    // close by, the arrow finds the way on foot
+    // close by there is no need of a line
     if (!to || dist(p, to) < (drive.riding ? 25 : 70)) { lead = null; return; }
     if (lead && dist(lead.to, to) < 2 && dist(leadFrom, p) < 4) return;
     leadFrom = { x: p.x, z: p.z };
     const way = findWay(drive.net, { ...leadFrom, ...(drive.riding ? { h: p.heading } : {}) }, to);
     lead = way && { to: { x: to.x, z: to.z }, line: [...way.line, { x: to.x, z: to.z }] };
-  }
-  /** A point of that way up to 25 m farther on than the player. */
-  function aheadOf(line: P2[]): P2 {
-    let i = 0;
-    line.forEach((q, k) => { if (dist(q, p) < dist(line[i], p)) i = k; });
-    const turn = (k: number) => Math.atan2(line[k + 1].x - line[k].x, line[k + 1].z - line[k].z);
-    // not past a corner until the player is at it, or it would point through the houses
-    const from = i < line.length - 1 ? turn(i) : 0;
-    while (i < line.length - 1 && dist(line[i], p) < 25 && (dist(line[i], p) < 9 || Math.cos(turn(i) - from) > 0.8)) i++;
-    return line[i];
   }
   /** What both maps draw. A passenger waiting at the kerb never takes the line from a place the player asked for. */
   function mapped() {
@@ -2636,7 +2626,7 @@ export function createChapter(env: ChapterEnv) {
     get seen() {
       const talking = beats.length > 0 || farm.talking;
       return {
-        goal: nextStep(), ahead: lead && !mark && !living.route ? aheadOf(lead.line) : null, mapOpen: atlas.isOpen, journalOpen: living.journalOpen(),
+        goal: nextStep(), mapOpen: atlas.isOpen, journalOpen: living.journalOpen(),
         engaged: talking || farm.busy || farm.modal || !!run.working || !!menuChoices || plan.length > 0 || farm.auto,
         away: !talking && (asleep || !!run.alarm || !!run.scene || !!run.locked || !!ride || busy() || ui.routeOpen || ui.slipOpen || auto.on),
       };
@@ -2687,7 +2677,6 @@ export function createChapter(env: ChapterEnv) {
       drive,
       get prompt() { return prompt(); },
       get step() { return nextStep(); },
-      get ahead() { return lead && aheadOf(lead.line); },
       get mapped() { return mapped(); },
       use,
       ride: () => ride && { kind: ride.kind, sit: ride.sit },

@@ -40,9 +40,7 @@ export interface GuideHost {
 /** What the guide sees of the game each frame. */
 export interface Seen {
   x: number; z: number; yaw: number;
-  goal: { my: string; en: string; at?: P2 | null; /** Led to by name, however long the player has been playing. */ who?: T2 };
-  /** A point of the road a little farther on, while the way to the goal goes by road. */
-  ahead: P2 | null;
+  goal: { my: string; en: string; at?: P2 | null; /** Shown by name on the map, and there only: no arrow. */ who?: T2 };
   mapOpen: boolean;
   journalOpen: boolean;
   /** Talking to someone, choosing from a menu, or at or on the way to a job. */
@@ -191,13 +189,13 @@ export class Guide {
 
   update(dt: number, s: Seen, paused: boolean) {
     const teaching = this.step < LESSONS.length;
-    if (paused || (!teaching && this.left <= 0 && !s.goal.who)) {
+    if (paused || (!teaching && this.left <= 0)) {
       this.card.hidden = this.pin.hidden = true;
       this.last = null;
       return;
     }
     if (!teaching) this.left = Math.max(0, this.left - dt);
-    if ((teaching || this.left > 0) && (this.keepIn -= dt) <= 0) this.keep();
+    if ((this.keepIn -= dt) <= 0) this.keep();
 
     const id = teaching ? LESSONS[this.step].id : null;
     if (id) {
@@ -232,8 +230,8 @@ export class Guide {
         if (d < 2) this.done += d;
         return this.done > 5;
       }
-      // some stories have nowhere to go just yet
-      case 'go': return !s.goal.at || Math.hypot(s.goal.at.x - s.x, s.goal.at.z - s.z) < THERE;
+      // some stories have nowhere to go just yet, and some places are found by the map
+      case 'go': return !s.goal.at || !!s.goal.who || Math.hypot(s.goal.at.x - s.x, s.goal.at.z - s.z) < THERE;
       // a conversation that opened by itself taught nothing
       case 'use': return this.acted && s.engaged;
       case 'map': return this.openedAndShut(s.mapOpen);
@@ -261,7 +259,6 @@ export class Guide {
 
   /** The next corner on the way to `at`, so that the arrow never leads into the side of a house. */
   private corner(s: Seen, at: P2, far: number, dt: number): P2 {
-    if (s.ahead) return s.ahead;
     if (far > NEARBY) return at;
     const old = this.path;
     if (old) old.next -= dt;
@@ -281,7 +278,7 @@ export class Guide {
 
   /** The arrow: over the place itself, or at the edge of the screen on the side to turn to. */
   private point(s: Seen, on: boolean, dt: number) {
-    const goal = on ? s.goal.at : null;
+    const goal = on && !s.goal.who ? s.goal.at : null;
     const far = goal ? Math.hypot(goal.x - s.x, goal.z - s.z) : 0;
     this.pin.hidden = !goal || far < 1.5;
     if (!goal || this.pin.hidden) return;
@@ -305,8 +302,7 @@ export class Guide {
     } else y = Math.max(150, Math.min(H * 0.62, y));
     this.pin.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     this.pin.style.setProperty('--turn', `${turn}deg`);
-    const name = s.goal.who ? `${s.goal.who[0]} · ` : '';
-    const text = name + (far < 1000 ? `${Math.round(far)} m` : `${(far / 1000).toFixed(1)} km`);
+    const text = far < 1000 ? `${Math.round(far)} m` : `${(far / 1000).toFixed(1)} km`;
     if (this.pinFar.textContent !== text) this.pinFar.textContent = text;
   }
 }
