@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8"><title>The players</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="module">
+// Dev check page for public/models/player-*.glb: ?who=boy,girl &angles=0,0.6,3.1 &y= &d= &blink= (one picture for each person and angle)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search), num = (k, d) => Number(q.get(k) ?? d);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.setScissorTest(true);
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fb3c2');
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe9f2', '#8a7558', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+sun.position.set(2, 4, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.01;
+Object.assign(sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4 });
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a08c70' }));
+floor.receiveShadow = true; scene.add(floor);
+const who = (q.get('who') ?? 'boy').split(','), angles = (q.get('angles') ?? '0,0.7,3.14').split(',').map(Number);
+const y = num('y', 0.82), d = num('d', 4.2), w = innerWidth / (who.length * angles.length);
+const cam = new THREE.PerspectiveCamera(26, w / innerHeight, 0.05, 60);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const skin = new THREE.Color(q.get('skin') ?? '#c98e63');
+let n = 0;
+if (q.has('pose')) { // the same people doing things, as the game moves them: &pose=walk,run,bend,sit,both,pole,wave,0..5 (a stance)
+  const { Avatar } = await import('/src/thazin/avatar.ts');
+  const poses = q.get('pose').split(','), cell = innerWidth / poses.length;
+  cam.aspect = cell / innerHeight; cam.updateProjectionMatrix();
+  for (const [i, w] of poses.entries()) {
+    const g = new Avatar({ outfit: 'farmer', model: who[i % who.length], skin: q.get('skin') ?? '#dba57c', hat: true });
+    while (!g.model) await new Promise((r) => setTimeout(r, 50));
+    if (['bend', 'sit', 'cut', 'pour', 'push'].includes(w)) g.work = w;
+    if (['both', 'pole', 'shoulder'].includes(w)) g.hold = w;
+    if (w === 'wave') g.react('wave', 50);
+    if (w >= '0' && w <= '9') Object.assign(g.stance, { now: Number(w), k: 1, left: 1e6 });
+    const v = w === 'walk' ? 1.4 : w === 'run' ? 4 : 0;
+    for (let k = 0; k < 50; k++) g.update(1 / 30, v / 30, v, false);
+    scene.add(g.root);
+    const a = Math.PI + (angles[0] || 0.5);
+    renderer.setViewport(i * cell, 0, cell, innerHeight); renderer.setScissor(i * cell, 0, cell, innerHeight);
+    cam.position.set(Math.sin(a) * d, y + 0.12 * d / 2, Math.cos(a) * d); cam.lookAt(0, y, 0);
+    sun.position.set(-2, 4, -4);
+    renderer.render(scene, cam);
+    scene.remove(g.root);
+  }
+} else for (const p of who) {
+  const g = await loader.loadAsync(`/models/player-${p}.glb`);
+  g.scene.traverse((o) => {
+    if (o.name.startsWith('orbicularis')) o.rotation.x += num('blink', 0);
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+    if (o.name.startsWith('Body')) o.material.color.copy(skin).multiplyScalar(2);
+  });
+  scene.add(g.scene);
+  for (const a of angles) {
+    renderer.setViewport(n * w, 0, w, innerHeight); renderer.setScissor(n++ * w, 0, w, innerHeight);
+    cam.position.set(Math.sin(a) * d, y + 0.12 * d / 2, Math.cos(a) * d); cam.lookAt(0, y, 0);
+    renderer.render(scene, cam);
+  }
+  scene.remove(g.scene);
+}
+window.done = true;
+</script>

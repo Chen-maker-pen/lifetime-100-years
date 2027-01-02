@@ -5,7 +5,7 @@ import { featuresOf, type Features } from './faces';
 import { makeFlesh, makePaint, splash } from './flesh';
 import { GESTURES, HEADS, type ArmPose } from './gestures';
 import { pickStance, STANCES } from './stance';
-import { Retarget, whenVillager, type ModelName } from './villager';
+import { PLAYER_MODELS, Retarget, whenVillager, type ModelName } from './villager';
 
 // A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
 // skeleton of shaped parts (tapered limbs with elbows, knees and ankles, a
@@ -300,6 +300,8 @@ export class Avatar {
   private blend = 0;
   private cycle = 0;
   private stoop: number;
+  /** Hip to sole of the body that is worn: short legs take short steps. */
+  private leg = LEG;
   bob = 0;
   /** The rigged body, once loaded, and what poses it. */
   model: THREE.Object3D | null = null;
@@ -569,7 +571,9 @@ export class Avatar {
     model.rotation.y = Math.PI; // the model faces +z, the villager -z
     const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles
     const box = new THREE.Box3().setFromObject(feet);
-    model.position.y = -box.min.y - (this.features.sandals ? -0.012 : 0.01);
+    const sturdy = (PLAYER_MODELS as Record<string, { leg: number } | undefined>)[look.model || ''];
+    if (sturdy) this.leg = sturdy.leg;
+    model.position.y = sturdy ? 0 : -box.min.y - (this.features.sandals ? -0.012 : 0.01);
     const whole: THREE.SkinnedMesh[] = [];
     const f = this.features;
     this.faces = [];
@@ -617,7 +621,7 @@ export class Avatar {
         m.castShadow = false;
         m.renderOrder = 1;
       }
-      if (name.startsWith('Eyes')) mat.envMapIntensity = 1.4;
+      if (name.startsWith('Eyes')) mat.envMapIntensity = sturdy ? 0.9 : 1.4;
       if (name.startsWith('Teeth')) { mat.emissive.copy(mat.color); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.22; } // no light gets in there
     });
     this.body.add(model);
@@ -866,7 +870,7 @@ export class Avatar {
     if (Math.abs(over) < 1e-4) { for (const l of this.legs) l.hip.rotation.z = 0; return; }
     // the feet stay where they are, and the free knee gives
     this.legs.forEach((l, i) => {
-      l.hip.rotation.z = -over / LEG;
+      l.hip.rotation.z = -over / this.leg;
       const free = Math.max(0, (i === 0 ? 1 : -1) * st.lean);
       l.hip.rotation.x += free * 0.12;
       l.knee.rotation.x -= free * 0.25;
@@ -884,7 +888,8 @@ export class Avatar {
     if (this.acted) this.straighten();
     const moving = speed > 0.15 && this.work !== 'sit';
     this.blend += ((moving ? 1 : 0) - this.blend) * Math.min(1, dt * 9);
-    const stride = speed > 2.8 ? 0.92 : speed < 1.1 ? 0.55 : 0.68; // step length in metres
+    const LEG = this.leg;
+    const stride = (speed > 2.8 ? 0.92 : speed < 1.1 ? 0.55 : 0.68) * (0.4 + 0.6 * LEG / 0.86); // step length in metres
     const planted: number[] = [];
     if (moving) {
       const advance = distance / (2 * stride);
@@ -977,7 +982,7 @@ export class Avatar {
         leg.knee.rotation.x += (0.25 - Math.cos(turn) * 0.32) * this.sit;
       }
     }
-    this.body.position.y -= 0.04 * this.bend + this.sit * (LEG - 0.12);
+    this.body.position.y -= 0.04 * this.bend + this.sit * (this.leg - 0.12);
     const [left, right] = this.arms;
     const set = (arm: Arm, shoulder: number, elbow: number, amount = 1) => {
       arm.shoulder.rotation.x = arm.shoulder.rotation.x * (1 - amount) + shoulder * amount;

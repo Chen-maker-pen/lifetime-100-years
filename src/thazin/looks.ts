@@ -1,11 +1,11 @@
 import type { Look } from './avatar';
-import { PAINTED } from './villager';
+import { PAINTED, PLAYER_MODEL } from './villager';
 
 // The people of Thazin Village, dressed the same in every chapter. The player
 // keeps one look everywhere: a cream collared shirt, a green checked longyi
 // and the bamboo hat.
 
-export const PLAYER_LOOK: Look = { outfit: 'farmer', shirt: PAINTED ? '#3a9a70' : '#e9e2d0', longyi: PAINTED ? '#8f3f2c' : '#3d5a46', hat: true, model: 'man', skin: '#b07a55', ...(PAINTED ? { face: { hair: 2 as const, cheer: 1 } } : {}) };
+export const PLAYER_LOOK: Look = { outfit: 'farmer', shirt: PAINTED ? '#3a9a70' : '#e9e2d0', longyi: PAINTED ? '#8f3f2c' : '#3d5a46', hat: true, model: 'man', skin: '#b07a55', ...(PAINTED ? { face: { hair: 2 as const, cheer: 1 } } : {}), ...(PLAYER_MODEL ? { model: PLAYER_MODEL, skin: '#dba57c' } : {}) };
 
 export const LOOKS: Record<string, Look> = {
   player: PLAYER_LOOK,

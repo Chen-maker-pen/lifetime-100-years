@@ -33,7 +33,7 @@ export function featuresOf(model: ModelName, seed: number): Features {
   if (main < 3) shape[main] = much;
   shape[(main + 1) % 3] += some;
   const man = model === 'man' || model === 'farmer' || model === 'elder', old = model === 'elder' || model === 'grandmother';
-  const hairs = { man: 3, farmer: 2, elder: 1, woman: 3, auntie: 2, grandmother: 1 }[model];
+  const hairs = { man: 3, farmer: 2, elder: 1, woman: 3, auntie: 2, grandmother: 1, boy: 1, uncle: 1, girl: 1 }[model];
   const a = r(), b = r(), c = r(), d = r(), e = r(), f = r();
   return {
     round: shape[0], long: shape[1], strong: shape[2],
