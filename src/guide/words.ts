@@ -43,6 +43,7 @@ export const DRIVING: { text: T2; keys: [caps: string[], what: T2][] } = {
     [['W', 'S'], ['သွား၊ ဘရိတ်', 'Go, brake']],
     [['A', 'D'], ['ကွေ့', 'Steer']],
     [['Space'], ['လက်ဘရိတ်', 'Handbrake']],
+    [['T'], ['Taxi ဖွင့်/ပိတ်: ဖွင့်ထားမှ ခရီးသည် ခေါ်မယ်', 'Taxi on or off: passengers ask only while it is on']],
     [['E'], ['ဆင်း', 'Get off']],
   ],
 };
