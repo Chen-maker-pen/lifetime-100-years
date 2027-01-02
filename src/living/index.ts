@@ -7,6 +7,7 @@ import { SHAPES, toWorld, frontZ, stairLength } from '../open/homefield';
 import type { Shopfront } from '../city/city';
 import { createShops } from '../shops';
 import { createFestivals } from '../festival';
+import { createBoards } from '../board';
 import type { Avatar } from '../thazin/avatar';
 import type { Way } from '../drive/route';
 import { createActivities, type Vehicle } from './activities';
@@ -67,7 +68,7 @@ export interface LivingHost {
   /** The way there by road. */
   way(from: P2 & { h?: number }, to: P2): Way | null;
   /** Holds the player's body in a pose; null lets go. */
-  pose?(work: 'hammer' | 'hand' | 'eat' | null): void;
+  pose?(work: 'hammer' | 'hand' | 'eat' | 'sit' | null): void;
   /** The shops and carts of the town, and the body that wears what they sell. */
   shops: Shopfront[];
   me: Avatar;
@@ -75,7 +76,7 @@ export interface LivingHost {
   radio(): void;
   /** A conversation or a menu is already open. */
   saying?(): boolean;
-  sound?(name: 'gold' | 'kick' | 'splash' | 'bell' | 'bigbell' | 'door', at?: { x: number; y: number; z: number }): void;
+  sound?(name: 'gold' | 'kick' | 'tap' | 'splash' | 'bell' | 'bigbell' | 'door', at?: { x: number; y: number; z: number }): void;
 }
 
 export interface LivingChoice { my: string; en: string; ok: boolean; reason?: string; go?: () => void; }
@@ -226,6 +227,10 @@ export function createLiving(host: LivingHost) {
   const fest = createFestivals({
     scene, camera, ground, p, me: host.me, ctx, held: host.stories !== 'none', free: () => host.free() && !game.on, vehicle: () => !!host.vehicle?.(), clear, say: host.say,
     saying: () => !!host.saying?.(), shout: (at, text, who) => bubbles.say(at, text, undefined, who), taken: () => bell.gathered(hour()),
+  });
+  const boards = createBoards({
+    scene, ground, p, ctx, day, free: () => host.free() && !game.on, saving: host.saving, walkTo: host.walkTo,
+    knock: (hard) => sound(hard ? 'kick' : 'tap'),
   });
   people.add(doing.stills);
   people.add(fest.stills);
@@ -422,6 +427,7 @@ export function createLiving(host: LivingHost) {
     if (!host.free()) return null;
     if (doing.target) return doing.target;
     if (s.tracked === 'fest') { const g = fest.goal(); if (g) return g; }
+    if (s.tracked === 'board') { const g = boards.goal(); if (g) return g; }
     if (s.tracked?.startsWith('do:')) { const g = doing.goal(s.tracked.slice(3)); if (g) return g; }
     if (s.parcel && (s.tracked === 'parcel' || !s.tracked)) {
       const d = drop()!;
@@ -465,7 +471,7 @@ export function createLiving(host: LivingHost) {
     journal.show({
       standing: standing(s.goodwill), goodwill: s.goodwill, mood: [...host.moodRows(), ...fest.row(track('fest'), s.tracked === 'fest')], open,
       offers: [...offers().map((m) => ({ title: m.main ? m.title : place(m.giver), text: m.teaser, main: m.main })), ...sale], owned,
-      doing: doing.rows(track, s.tracked),
+      doing: [...boards.row(track('board'), s.tracked === 'board'), ...doing.rows(track, s.tracked)],
       done: MISSIONS.filter((m) => s.missions[m.id]?.end).map((m) => ({ title: m.title, text: m.ends[s.missions[m.id].end!] })),
     });
   }
@@ -573,6 +579,7 @@ export function createLiving(host: LivingHost) {
       } }] : []),
     },
     ...doing.things,
+    ...boards.things,
     ...fest.things,
     ...shops.things,
     {
@@ -624,15 +631,17 @@ export function createLiving(host: LivingHost) {
     /** A story, a parcel, a race or a passenger is being followed; otherwise the farm says what comes next. */
     get tracking() { return s.tracked !== null || !!doing.target || fest.playing; },
     journalOpen: () => journal.isOpen,
-    /** A game of timing or a shop's counter has the screen. */
-    get busy() { return game.on || shops.isOpen; },
-    shops,
+    /** A game of timing, a shop's counter or a board has the screen. */
+    get busy() { return game.on || shops.isOpen || boards.isOpen; },
+    shops, boards,
+    /** Where to look from while a board is being played; null otherwise. */
+    camera: () => boards.camera(),
     /** Gives up the fare, the race or whatever else is under way. */
     stopJobs() { doing.cancel(); fest.cancel(); },
     /** A click on the view, -1 to 1 each way: a throw, while there is something to throw. */
     tap: (x: number, y: number) => fest.tap(x, y),
     key(code: string) {
-      if (game.key(code) || shops.key(code) || fest.key(code)) return true;
+      if (game.key(code) || boards.key(code) || shops.key(code) || fest.key(code)) return true;
       if (shops.isOpen) return false;
       if (code === 'KeyJ') { if (journal.isOpen) journal.close(); else view(); return true; }
       if (code === 'Escape' && journal.isOpen) { journal.close(); return true; }
@@ -677,11 +686,12 @@ export function createLiving(host: LivingHost) {
       }
       game.update(dt);
       shops.update(dt);
-      host.pose?.(game.on ? doing.pose : shops.eating ? 'eat' : null);
+      host.pose?.(game.on ? doing.pose : shops.eating ? 'eat' : boards.isOpen ? 'sit' : null);
       doing.update(dt, time, hand);
       people.extras = doing.extras();
       bell.update(dt, time, hour(), p, hand);
       fest.update(dt, time, people.empty);
+      boards.update(dt, people.empty);
       bubbles.update(dt, camera);
       parcelMesh.visible = !!s.parcel && !!hand && host.free();
       if (parcelMesh.visible) { hand!.getWorldPosition(parcelMesh.position); }
