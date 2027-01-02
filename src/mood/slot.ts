@@ -49,7 +49,7 @@ export function rememberMood(id: MoodId) {
 }
 
 /** What each mood writes down. */
-const NAMES = ['player.solo', 'village.thazin', 'living.solo', 'garage.solo', 'trip.solo', 'trip.name', 'mood.solo'];
+const NAMES = ['player.solo', 'village.thazin', 'living.solo', 'garage.solo', 'trip.solo', 'trip.name', 'mood.solo', 'board.solo'];
 export function clearMood(id: MoodId = mood) {
   try { for (const n of NAMES) localStorage.removeItem(keyFor(n, id)); } catch { /* storage blocked */ }
 }

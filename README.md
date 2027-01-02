@@ -121,6 +121,13 @@ says so.
 - **Go straight home with Sleep Mode.** Tired of playing, wherever you are? The
   **Sleep Mode** button (or **K**) puts you in bed at home at once, saves the
   game and wakes you at 06:00. Your own vehicle comes home with you.
+- **Play chess and ကျားကွက် (checkers).** Somebody waits at a board by Thazin's
+  market, at the tea stall of every village and at Mandalay's tea shop, in every
+  Game Mood. Four people to play, from Maung Toe, who has only just learned, to U
+  Ba Khet, champion of the tea stalls. Beating one pays once a day for each game;
+  the loser buys the tea. Checkers has house rules to agree on: must or free
+  capture, and how far a king goes. Leave a match at any time and go on with it
+  later. Click, or use the arrow keys and **Enter**.
 - **Explore Myanmar-inspired landscapes.** Walk the lanes of Thazin Village,
   and travel to Mandalay by road or by ferry. Switch between first-person and
   third-person cameras.
@@ -211,6 +218,11 @@ How the parts fit together:
   behind, and `extras.ts` has the zip lines and the things to pick up.
   `src/cartrace/` is the bullock cart race in Farming Life: `story.ts` has the
   words, `track.ts` the field, `drive.ts` how carts and rivals go.
+- `src/board/` is chess and checkers: `chess.ts` and `checkers.ts` hold the rules,
+  `play.ts` the thinking (in a worker), `foes.ts` the people, how well they play and
+  what they say, `panel.ts` the screen and `index.ts` the tables and the match.
+  `node tools/board/check.mjs` checks the rules against published move counts and
+  that each opponent beats the one before.
 - `src/guide/` is the new player's guide: `words.ts` has the lessons and the page,
   `index.ts` watches the game (`chapter.seen`) and moves on when a thing has been
   done. It starts by itself only where nobody has played before; `?guide` starts it
