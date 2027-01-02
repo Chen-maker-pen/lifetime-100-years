@@ -180,6 +180,11 @@ for (const file of ts.sys.readDirectory(path.join(root, 'src'), ['.ts'])) {
     const name = (ts.isVariableDeclaration(n) || ts.isFunctionLike(n)) ? n.name?.getText() : ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken ? n.left.getText() : undefined;
     const sexes = name && SAID[rel]?.[name];
     if (sexes) (function each(q) { if (pair(q)) line(q.elements[0], sexes, { wrap: true }); else ts.forEachChild(q, each); })(n);
+    // over a board at the tea stall
+    if (rel === 'board/foes.ts' && ts.isPropertyAssignment(n) && n.name.getText() === 'says') {
+      const sex = castOf(value(n.parent.properties.find((p) => p.name.getText() === 'name').initializer.elements[0])[0]).sex;
+      (function each(q) { if (pair(q)) line(q.elements[0], [sex], { wrap: true }); else ts.forEachChild(q, each); })(n.initializer);
+    }
     if (rel === 'living/bell.ts' && name === 'DONORS') for (const p of n.initializer.properties) line(p.initializer.elements[0], [people[p.name.getText()]], { wrap: true });
     ts.forEachChild(n, visit);
   })(src);

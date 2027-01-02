@@ -353,7 +353,7 @@ export function createChapter(env: ChapterEnv) {
       else if (name === 'bell') audio.play('bell.small', at ?? null);
       else if (name === 'gold') audio.play('bell.small', at ?? null, { level: 0.35, rate: 2.4 });
       else if (name === 'door') sound.door();
-      else sound.thud(name === 'kick' ? 0.35 : 0.2);
+      else sound.thud(name === 'kick' ? 0.35 : name === 'tap' ? 0.12 : 0.2);
     },
     giveBike: (at) => { drive.give({ id: 'my-moto', kind: 'moto', at }); },
   });
@@ -2587,7 +2587,7 @@ export function createChapter(env: ChapterEnv) {
 
     camera(): CameraMode {
       if (inBed) return bedside;
-      const looking = showroom?.camera();
+      const looking = showroom?.camera() ?? living.camera();
       if (looking) return looking;
       if (ride?.kind === 'bus' || ride?.kind === 'coach') {
         me.head.getWorldPosition(tmp);
