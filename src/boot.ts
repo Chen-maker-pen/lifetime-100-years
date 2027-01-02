@@ -7,9 +7,18 @@ const line = box?.querySelector<HTMLElement>('.load .my');
 const lineEn = box?.querySelector<HTMLElement>('.load .en');
 let share = 0;
 let over = false;
+let ready = false;
+let failed = false;
+/** The film is on: told when the game is ready, which then waits behind it, or has failed. */
+let held: (() => void) | null = null;
 
 export const boot = {
   get over() { return over; },
+  /** The game could be played now, though something may still stand in front of it. */
+  get ready() { return ready; },
+  get failed() { return failed; },
+  hold(told: () => void) { held = told; },
+  release() { held = null; if (ready) this.open(); },
   /** How far it has come, 0..1. It never goes back. */
   progress(v: number, my?: string, en?: string) {
     share = Math.max(share, Math.min(1, v));
@@ -18,16 +27,23 @@ export const boot = {
     if (en && lineEn) lineEn.textContent = en;
   },
   done() {
+    if (ready) return;
+    this.progress(1);
+    ready = true;
+    if (held) held(); else this.open();
+  },
+  open() {
     if (over) return;
     over = true;
-    this.progress(1);
     box?.classList.add('away');
     setTimeout(() => box?.remove(), 700);
   },
   /** It will not start: says why, and offers to try again. */
   fail(my: string, en: string) {
     if (over || !box) return;
+    failed = true;
     box.classList.add('failed');
     this.progress(share, my, en);
+    held?.();
   },
 };

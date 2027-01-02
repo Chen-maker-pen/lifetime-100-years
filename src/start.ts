@@ -1,4 +1,5 @@
 import { boot } from './boot';
+import { intro } from './intro';
 
 // The first thing that runs. A phone has no keys to walk with, so it is told to
 // come back on a computer, and nothing of the game is downloaded there.
@@ -13,7 +14,7 @@ function handheld() {
 function play() {
   document.documentElement.classList.remove('handheld');
   boot.progress(0.12);
-  import('./trip/main').catch((e: unknown) => {
+  intro().then(() => import('./trip/main')).catch((e: unknown) => {
     console.error(e);
     boot.fail('ဂိမ်း ဖွင့်လို့မရဘူး။ အင်တာနက်ကို စစ်ပြီး ပြန်စမ်းပါ', 'The game could not start. Check your connection and try again');
   });
