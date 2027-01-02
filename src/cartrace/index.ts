@@ -33,7 +33,7 @@ const STORY = ROUNDS.length;
 const PURSE = 6000;
 const MIDDLE = { x: -290, z: 225 };
 /** The notice by the bus road, where the lane to the field begins. */
-const BOARD = { x: -253.6, z: 60.5, h: Math.PI };
+export const BOARD = { x: -253.6, z: 60.5, h: Math.PI };
 const GRID_LINE = 3.3;
 
 interface Runner extends Rival { rig: Rig; ahead: boolean }

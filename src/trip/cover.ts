@@ -3,7 +3,7 @@ import { frontZ, SHAPES, stairLength, toWorld } from '../open/homefield';
 import { AVENUE, HILL_TOP, LOOKOUT, MOAT, NEW_ROADS, PALACE, STAIR, SUMMIT, TEMPLES } from '../mandalay/places';
 import { CLOCK_SQUARE, EAST_BLOCKS, EAST_STREETS, MARKETS, PONDS, TOWN_PAGODA, YANKIN_STAIR, YANKIN_SUMMIT, YANKIN_TOP } from '../mandalay/east';
 import type { Cover } from '../sky/ground';
-import { mood } from '../mood/slot';
+import { farmland } from '../mood/slot';
 import { FAIR, FAIR_LANE, HALF, LINE } from '../cartrace/track';
 import { BRIDGE, BUS_ROUTE, CART_TO_GHAT, homeField, PADDIES, STREETS, VILLAGE_LANE, VILLAGES, WORLD, type P2 } from './layout';
 
@@ -58,7 +58,7 @@ export function paintCover(): Cover & { at(x: number, z: number): [number, numbe
     line(lane, 3, 'rgb(150,0,120)');
   }
   // the festival field: the race track, and trodden ground among the stalls
-  if (mood === 'farm') {
+  if (farmland) {
     line(FAIR_LANE, 4.6, 'rgb(90,0,0)');
     line(FAIR_LANE, 3, 'rgb(150,0,120)');
     const ring = [...LINE, LINE[0]];

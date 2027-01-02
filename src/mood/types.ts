@@ -88,6 +88,8 @@ export interface MoodHost {
   /** Fades out, does it, and fades in again. */
   behindFade(then: () => void): void;
   setPose(x: number, z: number, heading: number): void;
+  /** Puts down whatever they are doing and is there at once, behind a fade. Says why when it cannot be. */
+  travel(to: { x: number; z: number; h: number }): boolean;
   /** The nearest spot to this where a person can stand. */
   clear(at: P2): P2;
   /** The mood's own record, kept in its save. `load` gives what was kept, or `fresh()`. */

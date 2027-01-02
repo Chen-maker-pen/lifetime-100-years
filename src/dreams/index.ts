@@ -42,12 +42,19 @@ let over: DreamState['brought'] = null;
 /** A new life: on the landing, with whatever the other moods have earned. */
 export function beginDreams(game: Game) {
   over = gather(game);
+  toLanding(game);
+}
+/** Where the story opens, early in the morning. Also for someone who has lived this life freely until now. */
+function toLanding(game: Game) {
+  const day = game.minutes % 1440, dawn = 390;
+  if (day > dawn + 60 || day < dawn - 60) game.pass((dawn - day + 1440) % 1440);
   game.player.pose = { ...game.player.pose, ...toFarm(WAIT.x + 1.5, WAIT.z + 1.2), y: -VILLAGE.y, heading: -Math.PI / 2 };
 }
 
 export function createDreams(base: MoodHost): MoodRun {
   const { world, scene } = base;
   const s = base.load<DreamState>(fresh);
+  if (s.stage === 'jetty' && !over) toLanding(base.game);
   if (over) { s.brought = over; s.race = racing(); over = null; }
   const keep = () => base.keep(s);
   const years = createYears(base, s, keep);

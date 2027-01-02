@@ -122,7 +122,7 @@ body:has(#dialog:not([hidden])) #cargo { display: none; }
 #menu .first span { font: 700 1.3rem/1.5 var(--display); }
 #menu .first small { grid-column: 1; margin-top: -4px; font-size: 1rem; line-height: 1.2; }
 #menu .first kbd { grid-column: 2; grid-row: 1 / span 2; }
-#menu nav { grid-row: 2; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(10px, 1.3vw, 20px); }
+#menu nav { grid-row: 2; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(8px, 1.1vw, 18px); }
 #menu nav button { position: relative; display: grid; justify-items: center; align-content: end; padding: 0 6px 12px; border: 0; border-radius: 12px; background: radial-gradient(ellipse at 50% 32%, #ffd88a66, #a8581c33 42%, #0000 68%), linear-gradient(#38170eee, #190a07f2); box-shadow: inset 0 0 0 1px #e0b25a, inset 0 0 0 5px #1c0a06, inset 0 0 0 6px #b07a2c88, 0 12px 26px #000a; color: var(--cream); cursor: pointer; transition: translate .2s cubic-bezier(.3, 1.4, .6, 1), box-shadow .2s, background .2s; }
 #menu nav img { width: 84%; aspect-ratio: 1; object-fit: contain; margin: 8px 0 -2px; mask: radial-gradient(closest-side, #000 82%, #0000); filter: drop-shadow(0 6px 8px #0009); transition: scale .25s cubic-bezier(.3, 1.5, .6, 1), filter .2s; }
 #menu nav span { font: 700 1.1rem/1.6 var(--display); text-align: center; text-shadow: 0 2px 4px #000; }

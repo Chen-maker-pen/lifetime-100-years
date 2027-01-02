@@ -1,4 +1,4 @@
-import { keyFor, mood as current, moodChosen, openMood, rememberMood, type MoodId } from './slot';
+import { keyFor, lifeOf, mood as current, moodChosen, openMood, rememberMood, type MoodId } from './slot';
 import { MOODS } from './moods';
 import type { Mood } from './types';
 import './mood.css';
@@ -24,6 +24,11 @@ function progress(id: MoodId): { day: number; kyat: number } | null {
   }
 }
 
+/** The story has not been opened yet, though the life it is told in may have been played. */
+function untold() {
+  try { return ((JSON.parse(localStorage.getItem(keyFor('mood.solo', 'dreams')) ?? '{}') as { stage?: string }).stage ?? 'jetty') === 'jetty'; } catch { return true; }
+}
+
 export interface MoodMenuHost {
   /** Writes the present game down. */
   save(): void;
@@ -47,6 +52,12 @@ export class MoodMenu {
     this.box.setAttribute('aria-label', 'Game Mood');
     document.body.append(this.box);
     this.button.addEventListener('click', () => { this.button.blur(); if (this.isOpen) this.close(); else this.open(); });
+    // straight into the story from free play, and out again from anywhere
+    const other: MoodId = current === 'free' ? 'dreams' : 'free';
+    const swap = document.querySelector<HTMLButtonElement>('#story')!;
+    if (other === 'free') swap.querySelector('span')!.textContent = 'စိတ်ကြိုက်ကစားမယ်';
+    if (other === 'free') swap.querySelector('small')!.textContent = 'Free play';
+    swap.addEventListener('click', () => this.pick(other));
     if (this.first) this.open();
   }
 
@@ -109,7 +120,7 @@ export class MoodMenu {
     const been = progress(m.id);
     const go = el('button', 'go');
     go.type = 'button';
-    const words = here || been ? ['ဆက်ကစားမယ်', 'Continue'] : ['စကစားမယ်', 'Start'];
+    const words = here || (been && !(m.id === 'dreams' && untold())) ? ['ဆက်ကစားမယ်', 'Continue'] : ['စကစားမယ်', 'Start'];
     go.append(el('span', '', words[0]), el('small', '', been ? `${words[1]} · Day ${been.day} · ${Math.round(been.kyat).toLocaleString('en-US')} Ks` : words[1]), el('kbd', '', 'Enter'));
     go.addEventListener('click', () => this.pick(m.id));
     const acts = el('div', 'acts');
@@ -120,7 +131,7 @@ export class MoodMenu {
       again.addEventListener('click', () => {
         if (performance.now() - sure < 4000) { this.host.restart(); return; }
         sure = performance.now();
-        again.textContent = 'ဒီ mood ကို ဖျက်ပြီး ပြန်စမလား · Erase this mood and restart?';
+        again.textContent = lifeOf(m.id) === 'dreams' ? 'စိတ်ကြိုက်ဘဝရော အဖိုးရဲ့ ဇာတ်လမ်းပါ ပျက်မယ်။ ပြန်စမလား · Erases free play and Grandpa’s story. Restart?' : 'ဒီ mood ကို ဖျက်ပြီး ပြန်စမလား · Erase this mood and restart?';
       });
       acts.append(again);
     }

@@ -1,6 +1,7 @@
 import { beginCurse, createCurse } from '../curse';
 import { beginDreams, createDreams } from '../dreams';
 import { createFarmLife } from '../farmlife';
+import { beginFree, createFree } from '../free';
 import { beginPaint, createPaint } from '../paint';
 import { beginRace, createRace } from '../race';
 import { mood as current } from './slot';
@@ -9,6 +10,14 @@ import type { Mood } from './types';
 // The moods on the Game Mood menu, in order.
 
 export const MOODS: Mood[] = [
+  {
+    id: 'free', stories: 'side', grow: 180, image: 'moods/free.jpg', begin: beginFree, create: createFree,
+    title: ['စိတ်ကြိုက်ဘဝ', 'Free Play'],
+    line: ['ကိုယ်လုပ်ချင်တာ ကိုယ်လုပ်', 'Do whatever you like'],
+    about: [
+      'လယ်စိုက်၊ ကားပြိုင်၊ ဈေးရောင်းဈေးဝယ်လုပ်၊ မှင်သေနတ်ပစ်၊ ပိုက်ဆံရှာ။ အားလုံး အစကတည်းက လုပ်လို့ရတယ်။ ဇာတ်လမ်း ကစားချင်တဲ့အချိန် ဝင်၊ မကစားချင်တော့ရင် ပြန်ထွက်။',
+      'Farm, race, trade, play paint matches and earn money, all from the first minute. Step into the story when you feel like it, and out again when you do not.'],
+  },
   {
     id: 'dreams', stories: 'side', grow: 180, image: 'moods/dreams.jpg', begin: beginDreams, create: createDreams,
     title: ['အဖိုးရဲ့ အိပ်မက် ၅ ခု', 'Grandpa’s Five Dreams'],
