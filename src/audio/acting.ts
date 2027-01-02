@@ -5,7 +5,7 @@
 // how long the line would take to say. No browser in here.
 
 /** `bow` is hands together before the chest, as in thanks or a greeting. */
-export type Gesture = 'talk' | 'bow' | 'no' | 'yes' | 'beckon' | 'point' | 'ask' | 'laugh' | 'count' | 'spirited' | 'think' | 'sad' | 'self' | 'wave' | 'startle' | 'away';
+export type Gesture = 'talk' | 'bow' | 'no' | 'yes' | 'beckon' | 'point' | 'ask' | 'laugh' | 'count' | 'spirited' | 'think' | 'sad' | 'self' | 'wave' | 'startle' | 'away' | 'stretch' | 'scratch';
 
 export interface Sentence { say: string; /** How it ended: a question, a cry, or neither. */ mark: '?' | '!' | ''; }
 

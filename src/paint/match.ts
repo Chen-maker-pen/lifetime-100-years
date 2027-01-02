@@ -6,7 +6,7 @@ import type { Climb, P3 } from '../open/climbs';
 import { Avatar } from '../thazin/avatar';
 import type { P2 } from '../trip/layout';
 import { BASES, CORNERS, GROUND, JOINED, meets, TEAMS, ZONE, type Arena, type Hit, type Spot, type TeamId } from './arena';
-import { hold, HELD, makeGun, MUZZLE, soak, type GunKind, type Mess } from './gear';
+import { hold, HELD, makeGun, MUZZLE, type GunKind, type Mess } from './gear';
 import { LEVELS, type Level } from './levels';
 import { MATES, type MateId } from './people';
 
@@ -46,7 +46,7 @@ interface Bot extends Player {
   on: Climb | null; goal: Spot | null; way: P3[]; from: P3; stay: number;
   foe: Player | null; watch: number; think: number; burst: number; wait: number; ammo: number;
   strafe: number; turn: number; pop: number; duck: number;
-  outFor: number; gone: boolean; mess: THREE.Group[];
+  outFor: number; gone: boolean;
   /** On a motorbike: the corner behind, the one ahead, and how long it has gone round. */
   road: { a: number; b: number; t: number; v: number; wait: number } | null;
   /** Seconds of haggling left: nobody shoots while they are at it. Null until it has been tried. */
@@ -236,7 +236,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     if (who !== you) {
       const c = who as Bot;
       const side = angle(Math.atan2(b.vx, b.vz) - c.h);
-      c.mess.push(soak(c.body.upper, side, y - c.y, `#${b.color.getHexString()}`));
+      c.body.splash(side, y - c.y, b.color);
     }
     putOut(who, b.by, b.bomb ? 'bomb' : b.kind);
   }
@@ -673,7 +673,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
         const c: Bot = {
           id, team, x: at.x, y: world.surface(at.x, at.z, GROUND), z: at.z, h: base.h, vx: 0, vz: 0, low: 0, out: false, ride: null, got: 0, shots: 0, loud: -9,
           body, guns, gun: 'marker', yaw: base.h, pitch: 0, on: null, goal: null, way: [], from: { ...at, y: GROUND }, stay: rnd(0, 0.8), foe: null, watch: 0, think: Math.random() * 0.3, burst: 0, wait: 0, ammo: 30,
-          strafe: 0, turn: 0, pop: 0, duck: 0, outFor: 0, gone: false, mess: [], road: null, want: null, roofed: 0, speed: MATES[id].legs ?? (MATES[id].habit === 'rush' ? 4 : 3.4), deal: null, eyeSeed: i * 2.1,
+          strafe: 0, turn: 0, pop: 0, duck: 0, outFor: 0, gone: false, road: null, want: null, roofed: 0, speed: MATES[id].legs ?? (MATES[id].habit === 'rush' ? 4 : 3.4), deal: null, eyeSeed: i * 2.1,
         };
         const pose = hold(() => c.pitch, () => c.low, () => c.out || (c.deal ?? 0) > 0);
         body.act = (rig, dt) => { pose(rig); if (c.ride && !c.out) rig.upper.rotation.y = Math.max(-1.5, Math.min(1.5, angle(c.yaw - c.ride.body.h))); };
@@ -697,7 +697,7 @@ export function createMatch(host: MoodHost, arena: Arena, mess: Mess, on: MatchE
     clear() {
       for (const c of bots) {
         if (c.ride) offBike(c);
-        for (const m of c.mess) m.removeFromParent();
+        c.body.rinse();
         for (const g of Object.values(c.guns)) g.removeFromParent();
         c.body.act = null;
         c.body.root.visible = false;

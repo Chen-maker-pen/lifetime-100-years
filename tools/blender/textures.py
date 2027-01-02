@@ -84,7 +84,7 @@ def raster(size, tris_uv, tris_val):
     return out
 
 
-def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, brows=False, seed=1):
+def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mouth_y=None, brows=False, seed=1, hair=None):
     """(colour, normal) for one skin; face_uv/face_pos are the head's triangles, eye the left eye's centre."""
     img = to_linear(load(path, size))
     pos = raster(size, face_uv, face_pos)
@@ -105,12 +105,26 @@ def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mout
         # သနပ်ခါး: ground bark brushed onto the cheeks, the nose and a little on the forehead
         streak = 0.62 + 0.38 * noise(size, size // 5, seed) * noise(size, size // 40, seed + 1) * 2
         ey = eye[1]
-        cheek = np.exp(-((((np.abs(x) - 0.43) / 0.19) ** 2 + ((y - (ey - 0.4)) / 0.19) ** 2) ** 3))
+        r = np.hypot((np.abs(x) - 0.47) / 0.15, (y - (ey - 0.4)) / 0.16)
+        # brushed round and round
+        cheek = np.exp(-(r ** 2) ** 4) * (0.86 + 0.14 * np.sin(r * 15))
         nose = 0.55 * np.exp(-(((x / 0.06) ** 2 + ((y - (ey - 0.22)) / 0.24) ** 2) ** 2))
         brow = 0.3 * np.exp(-(((x / 0.3) ** 2 + ((y - (ey + 0.52)) / 0.12) ** 2) ** 2))
         a = np.clip((cheek + nose + brow) * np.clip((z - eye[2] + 0.75) / 0.3, 0, 1), 0, 1) * np.clip(streak, 0, 1) * thanaka
         paste = np.array([0.72, 0.58, 0.36]) / np.array([0.434, 0.195, 0.091])
         ratio = ratio * (1 - a[..., None]) + paste * a[..., None]
+    if hair is not None:
+        # a hairline is not an edge: the scalp darkens under the first strands
+        near = np.isfinite(pos[..., 0]) & (pos[..., 1] > eye[1] - 0.5)
+        pts = pos[near]
+        d = np.full(len(pts), np.inf)
+        for k in range(0, len(hair), 200):
+            part = hair[k:k + 200]
+            for j in range(0, len(pts), 40000):
+                d[j:j + 40000] = np.minimum(d[j:j + 40000], np.sqrt(((pts[j:j + 40000, None] - part[None]) ** 2).sum(-1)).min(axis=1))
+        a = np.zeros(on_face.shape, dtype=np.float32)
+        a[near] = np.clip(1 - (d - 0.05) / 0.12, 0, 1) ** 1.5 * 0.5
+        ratio *= 1 - blur(a, size / 260)[..., None]
     if brows:  # the crowd has no separate brow hair
         t = (np.abs(x) - eye[0]) / 0.26
         arch = y - (eye[1] + 0.25 - 0.05 * t * t)
@@ -120,6 +134,31 @@ def skin_maps(path, size, face_uv, face_pos, eye, thanaka=0.0, stubble=0.0, mout
     height = grey - blur(grey, size / 220)
     pores = noise(size, size // 3, seed + 9) - 0.5
     return to_srgb(ratio * SKIN_MID).astype(np.float32), normal_from_height(height * 5.5 + pores * 0.05, 1.6)
+
+
+def whiskers(beard, lip_top, lip_low, seed):
+    """Strands of a moustache or beard, white with alpha: three layers side by side, thinner further out; v up from the bottom."""
+    h, w = 256, 256
+    rng = np.random.default_rng(seed)
+    out = np.ones((h, w * 3, 4), dtype=np.float32)
+    y, x = np.mgrid[0:h, 0:w]
+    u, v = x / w * 2 - 1, 1 - y / h
+    if beard:
+        edge = lip_low - 0.1 + 0.1 * (1 - np.abs(u)) * 0
+        shape = np.clip((edge + 0.35 * np.clip(np.abs(u) - 0.5, 0, 1) - v) / 0.1, 0, 1) * np.clip((0.86 - np.abs(u)) / 0.2, 0, 1)
+    else:
+        arch = lip_top + 0.16 - 0.3 * np.abs(u) ** 1.6
+        shape = np.clip(1.5 - np.abs(v - arch) / (0.11 * (1.15 - 0.8 * np.abs(u)) + 1e-3), 0, 1) * np.clip((0.95 - np.abs(u)) / 0.1, 0, 1) * np.clip(np.abs(u) / 0.05 + 0.35, 0, 1)
+    for k in range(3):
+        # combed outward and down
+        lean = (u * 0.55 if beard else np.sign(u) * 0.9 * np.abs(u) ** 0.5) * (1 - v) * w * 0.5
+        col = np.clip(x - lean, 0, w - 1).astype(int)
+        line = rng.random(w)
+        line = np.convolve(np.concatenate([line[-1:], line, line[:1]]), (0.25, 0.5, 0.25), 'valid')
+        s = line[col]
+        out[:, k * w:(k + 1) * w, 3] = np.clip((shape * (1.15 - 0.2 * k) - s * (0.55 + 0.25 * k)) * 4, 0, 1)
+        out[:, k * w:(k + 1) * w, :3] = (0.95 - 0.35 * s)[..., None]
+    return out
 
 
 def strands(path, size, contrast=1.0):

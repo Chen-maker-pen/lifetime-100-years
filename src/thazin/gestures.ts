@@ -6,8 +6,8 @@ import type { Gesture } from '../audio/acting';
 // the person favours. Burmese manners: hands together for thanks and greeting,
 // an open hand rather than a finger to point the way.
 
-type Arm = [number, number, number, number, number?, number?];
-interface Pose { one?: Arm; other?: Arm; both?: Arm; /** The shape matters: everybody makes it in full. */ exact?: true; }
+export type ArmPose = [number, number, number, number, number?, number?];
+interface Pose { one?: ArmPose; other?: ArmPose; both?: ArmPose; /** The shape matters: everybody makes it in full. */ exact?: true; }
 
 const s = Math.sin;
 /** Up quickly, held, with a small beat in it. */
@@ -35,6 +35,9 @@ export const GESTURES: Record<Gesture, (t: number, open: number, at: number) => 
   self: (t, open) => ({ one: [0.46, 0.02, 0.72, 1.72 + open * 0.12, 0.25], other: [0.08, 0.14, 0.1, 0.4] }),
   wave: (t) => ({ one: [2.15, 0.3, 0, 0.95, 0, s(t * 9) * 0.5], other: [0.02, 0.14, 0, 0.15] }),
   startle: (t) => ({ both: [1.15 * lift(t, 0.15), 0.35, 0.15, 1.35, -0.6] }),
+  // arms up and back after standing too long
+  stretch: (t) => { const k = Math.sin(Math.min(1, t / 2.4) * Math.PI); return { one: [0.3 + 2.45 * k, 0.15 + 0.25 * k, 0, 1.3 - 0.9 * k], other: [0.3 + 2.3 * k, 0.15 + 0.3 * k, 0, 1.4 - 0.9 * k], exact: true }; },
+  scratch: (t) => ({ one: [2.1, 0.42, 0.35, 2.05 + s(t * 15) * 0.07, 0.2, s(t * 15) * 0.2], other: [0.02, 0.14, 0, 0.2] }),
   away: () => ({ both: [0.42, -0.02, 0.95, 1.5] }),
 };
 
@@ -46,7 +49,7 @@ export const HEADS: Partial<Record<Gesture, (t: number) => [number, number, numb
   beckon: () => [0.04, 0, 0.06],
   point: () => [0, -0.25, 0],
   ask: () => [0.06, 0, 0.17, 0.02],
-  laugh: (t) => [0.2 + s(t * 14) * 0.05, 0, 0.05, 0.1 + s(t * 14) * 0.02],
+  laugh: (t) => [0.1 + s(t * 14) * 0.05, 0, 0.05, 0.1 + s(t * 14) * 0.02],
   count: () => [-0.08, 0, 0.05],
   spirited: (t) => [s(t * 6) * 0.07, 0, s(t * 3) * 0.06, -0.06],
   think: () => [0.1, 0.18, 0.1],
@@ -54,5 +57,7 @@ export const HEADS: Partial<Record<Gesture, (t: number) => [number, number, numb
   self: () => [-0.05, 0, 0.06],
   wave: () => [0.05, 0, 0.08],
   startle: (t) => [0.12, 0, 0, 0.16 * lift(t, 0.15)],
+  stretch: (t) => [0.3 * Math.sin(Math.min(1, t / 2.4) * Math.PI), 0, 0, 0.12 * Math.sin(Math.min(1, t / 2.4) * Math.PI)],
+  scratch: () => [-0.1, -0.12, -0.14],
   away: () => [0.05, 0.85, 0],
 };

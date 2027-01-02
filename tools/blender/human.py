@@ -31,6 +31,11 @@ def load_obj(path):
     return np.array(verts), np.array(uvs), faces
 
 
+def sides(name):
+    folder, leaf = name.rsplit('/', 1)
+    return [f'{folder}/l-{leaf[2:]}', f'{folder}/r-{leaf[2:]}'] if leaf.startswith('x-') else [name]
+
+
 class Human:
     """The base mesh with everything that refers to its vertex numbers."""
 
@@ -78,10 +83,18 @@ class Human:
                 for f, wf in ends(weight, 'minweight', 'maxweight'):
                     add(f'macrodetails/universal-{gender}-{age}-{m}-{f}', wa * wm * wf)
         for name, amount in face:
-            folder, leaf = name.split('/')
-            for n in ([f'{folder}/l-{leaf[2:]}', f'{folder}/r-{leaf[2:]}'] if leaf.startswith('x-') else [name]):
+            for n in sides(name):
                 add(n, amount)
         return v
+
+    def moved(self, targets):
+        """How far every vertex goes for a list of (target, amount), named as in shape()."""
+        d = np.zeros_like(self.base)
+        for name, amount in targets:
+            for n in sides(name):
+                idx, t = self.target(n)
+                d[idx] += t * amount
+        return d
 
     def joints(self, verts):
         return {j: verts[idx].mean(axis=0) for j, idx in self.skel['joints'].items()}

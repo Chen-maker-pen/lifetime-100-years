@@ -119,15 +119,15 @@ export class Retarget {
   }
 
   /** Extra turns on top of the rest pose, about the model's own left-right axis: eyelids. */
-  readonly nod = new Map<THREE.Bone, { angle: number; axis: THREE.Vector3 }>();
+  readonly nod = new Map<THREE.Bone, { angle: number; turn: number; axis: THREE.Vector3; up: THREE.Vector3 }>();
 
-  /** Lets a bone be turned about the body's x axis from outside (see nod). */
+  /** Lets a bone be turned about the body's x axis, and its y axis, from outside (see nod). */
   addNod(name: string) {
     const bone = this.order.find((b) => b.name === name);
     if (!bone) return null;
     this.body.updateMatrixWorld(true);
     const q = bone.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.body.getWorldQuaternion(new THREE.Quaternion()));
-    const entry = { angle: 0, axis: new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize() };
+    const entry = { angle: 0, turn: 0, axis: new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q).normalize() };
     this.nod.set(bone, entry);
     return entry;
   }
@@ -151,6 +151,7 @@ export class Retarget {
       else {
         b.quaternion.copy(this.restLocal.get(b)!);
         const n = this.nod.get(b);
+        if (n?.turn) b.quaternion.multiply(_q.setFromAxisAngle(n.up, n.turn));
         if (n?.angle) b.quaternion.multiply(_q.setFromAxisAngle(n.axis, n.angle));
       }
       this.bodyQ.set(b, parentQ.clone().multiply(b.quaternion));

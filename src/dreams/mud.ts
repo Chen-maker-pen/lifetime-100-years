@@ -3,7 +3,6 @@ import type { MoodHost } from '../mood/types';
 import type { PaintRun, Special } from '../paint';
 import { TEAMS } from '../paint/arena';
 import { CAMP } from '../paint/camp';
-import { soak } from '../paint/gear';
 import { LEVELS, type Level } from '../paint/levels';
 import { ELDERS, nameOf, type ElderId, type MateId } from '../paint/people';
 import { override } from '../sky/state';
@@ -36,7 +35,7 @@ export function createMud(host: MoodHost, grandpa: Grandpa, words: Captions, pai
   let t = 0;
   let crowed = 0;
   let next: (() => void) | null = null;
-  let marks: THREE.Group[] = [];
+  let marks: Avatar[] = [];
 
   // ----- Where everyone stands, in the sun in front of the awning
   const four = ELDERS.map((id, i) => ({ id, x: CAMP.x - 1.9 + i * 1.05, z: CAMP.z - 2.9 + (i === 1 || i === 2 ? 0.25 : 0) }));
@@ -46,8 +45,8 @@ export function createMud(host: MoodHost, grandpa: Grandpa, words: Captions, pai
   const turn = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(a.x - b.x, a.z - b.z);
   const body = (id: ElderId) => paint.bodyOf(id);
 
-  function wipe() { for (const m of marks) m.removeFromParent(); marks = []; }
-  function splash(b: Avatar, color: string) { for (const [a, h] of [[0.2, 1.3], [-0.7, 1.12], [0.9, 1.2]]) marks.push(soak(b.upper, a, h, color)); }
+  function wipe() { for (const b of marks) b.rinse(); marks = []; }
+  function splash(b: Avatar, color: string) { for (const [a, h] of [[0.2, 1.3], [-0.7, 1.12], [0.9, 1.2]]) b.splash(a, h, color); marks.push(b); }
   /** Everyone to their places, before it or after it. */
   function gather() {
     const h = host.game.minutes % 1440 / 60;

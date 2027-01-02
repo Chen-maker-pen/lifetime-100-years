@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { audio } from '../audio';
 import { Ride } from '../drive/ride';
 import type { MoodHost, MoodThing } from '../mood/types';
-import { soak } from '../paint/gear';
 import { MATES } from '../paint/people';
 import { FRIENDS } from '../race/friends';
 import { override } from '../sky/state';
@@ -153,7 +152,7 @@ export function createFeast(host: MoodHost, grandpa: Grandpa, words: Captions, b
       return { id, body, ...q, h: kid ? IN : OUT, act: null, work: 'none', tall: kid?.tall ?? 1 };
     });
     // the paint never quite came out
-    ['phoe', 'myint', 'kyi', 'thaung'].forEach((id, i) => { const g = guests.find((q) => q.id === id)!; for (const [a, b] of [[1, 0.14], [-1, 0.27]]) g.body.upper.add(soak(g.body.upper, a, b, SPOTS[i])); });
+    ['phoe', 'myint', 'kyi', 'thaung'].forEach((id, i) => { const g = guests.find((q) => q.id === id)!; for (const [a, b] of [[1, 0.14], [-1, 0.27]]) g.body.splash(a, 0.9 + b, SPOTS[i]); });
     const car = new Ride('feast-hintha', 'car', '#c8871b', ['ရွှေဟင်္သာ', 'The Golden Hintha'], false, T.x - 15, T.z + 3, -Math.PI / 2, 'muscle');
     car.root.visible = false;
     scene.add(car.root);
