@@ -36,7 +36,7 @@ const G = await load(`
 
 const people = Object.fromEntries([...Object.values(G.RESIDENTS).flat(), ...G.VILLAGERS, ...G.TOWNSPEOPLE].map((r) => [r.id, castOf(r.name[0]).sex]));
 /** The two races, on the road and at the village festival, are written the same way. */
-const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex }]));
+const RACERS = Object.fromEntries([['race/', G.FRIENDS], ['cartrace/', G.CARTERS], ['dreams/', G.FRIENDS]].map(([dir, list]) => [dir, { ...Object.fromEntries(Object.entries(list).map(([id, f]) => [id, castOf(f.name[0]).sex])), you: castOf('ကိုယ်တိုင်').sex, ...(dir === 'dreams/' && { bahla: castOf('ဦးဘလှ').sex, phoe: castOf('ဦးဖိုးသာ').sex, nay: castOf('ကိုနေလင်း').sex, myint: 'm', kyi: 'm', thaung: 'm', chein: 'm', khin: 'f', toe: 'm', khwar: 'm', ni: 'f', su: 'f' }) }]));
 const BOTH = ['m', 'f'];
 /** What a gap in a line can hold, where that is a short list of words. */
 const crops = Object.values(G.CROPS).map((c) => c.name[0]);
@@ -97,7 +97,8 @@ const SAID = {
   'curse/story.ts': { MUTTER: BOTH, GREET: BOTH, KNOWS: BOTH, THANKS: BOTH, JOINED: BOTH, greeting: BOTH },
   'living/index.ts': { greeting: BOTH, line: BOTH },
   'curse/crew.ts': { HELLO: BOTH },
-  'paint/people.ts': { CRIES: BOTH },
+  'dreams/words.ts': { CROW: ['m'] },
+  'paint/people.ts': { CRIES: BOTH, OWN: ['m'] },
   'festival/throw.ts': { CRIES: BOTH },
   'farmlife/index.ts': { gossip: ['m'] },
   'farmlife/village.ts': { YARNS: ['m'], fallback: BOTH, word: BOTH },
@@ -150,7 +151,7 @@ for (const file of ts.sys.readDirectory(path.join(root, 'src'), ['.ts'])) {
       if (ts.isArrayLiteralExpression(n)) {
         const at = n.elements.findIndex((e) => ts.isStringLiteral(e) && friends[e.text]);
         const my = n.elements[at + 1];
-        const road = inside(n, (q) => (/^(grid|cues|BICKER)$/.test(q.name?.getText?.() ?? '') ? true : undefined));
+        const road = inside(n, (q) => (/^(grid|cues|BICKER|SPOKEN|SIGHTS|FIELD|ALONG|GREEN|YARD|DARK|TALE|FEAST|dance)$/.test(q.name?.getText?.() ?? '') ? true : undefined));
         if (at >= 0 && isText(my) && (road || my.getText().includes('“'))) line(my, [friends[n.elements[at].text]], { wrap: road });
       }
       const shouter = pair(n) && inside(n, (q) => (ts.isPropertyAssignment(q) && friends[q.name.getText()]) || undefined);

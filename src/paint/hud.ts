@@ -70,9 +70,9 @@ export function createPaintHud(on: { quit(): void; next(): void; faster(): void;
 
   return {
     playing(v: boolean) { document.body.classList.toggle('painting', v); box.hidden = !v; if (!v) { note.hidden = shout.hidden = mess.hidden = edge.hidden = scope.hidden = true; feed.replaceChildren(); pips = ''; } },
-    show(o: { left: Record<TeamId, number>; size: Record<TeamId, number>; level: number; time: number; extra: boolean; watching: boolean }) {
+    show(o: { title?: T2; left: Record<TeamId, number>; size: Record<TeamId, number>; level: number; time: number; extra: boolean; watching: boolean }) {
       const key = `${o.left.blue}/${o.left.gold}/${o.level}/${o.size.blue}/${o.size.gold}`;
-      text(step, `အဆင့် ${MY(o.level)} · Level ${o.level}`);
+      text(step, o.title ? o.title[0] : `အဆင့် ${MY(o.level)} · Level ${o.level}`);
       if (key !== pips) {
         pips = key;
         for (const [t, s] of [['blue', blue], ['gold', gold]] as const) { text(s.n, String(o.left[t])); s.pips.replaceChildren(...Array.from({ length: o.size[t] }, (_, i) => el('i', i < o.left[t] ? '' : 'out'))); again(s.n); }

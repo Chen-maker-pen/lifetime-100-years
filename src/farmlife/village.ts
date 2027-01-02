@@ -4,6 +4,7 @@ import { audio } from '../audio';
 import type { MoodHost, MoodThing } from '../mood/types';
 import type { T2 } from '../living/missions';
 import type { Card, Counter } from '../shops/panel';
+import { cropPic } from '../shops/pics';
 import { Avatar } from '../thazin/avatar';
 import { groundHeight } from '../thazin/terrain';
 import { signBoard } from '../trip/world';
@@ -153,12 +154,12 @@ export function createVillage(host: MoodHost, s: FarmState, o: { counter: Counte
       };
       const usual = c.price * (at === 'town' ? 1.35 : 1);
       const note: T2 = at === 'town' && id === hot ? ['ဒီနေ့ လူကြိုက်အများဆုံး', 'everyone wants it today'] : price > usual * 1.07 ? ['ဈေးတက်နေ', 'price is up'] : price < usual * 0.93 ? ['ဈေးကျနေ', 'price is down'] : ['ပုံမှန်ဈေး', 'the usual price'];
-      return { my: `${c.icon} ${c.name[0]} × ${myNum(n)} ${c.unit[0]}`, en: `${c.name[1]} · ${n} ${c.unit[1]}`, price: `${ks(price)} each`, note, buttons: [
+      return { pic: cropPic(id), my: `${c.name[0]} × ${myNum(n)} ${c.unit[0]}`, en: `${c.name[1]} · ${n} ${c.unit[1]}`, price: `${ks(price)} each`, note, buttons: [
         ...(n > 5 ? [{ label: ['တစ်ဝက်', `Half · ${ks(Math.floor(n / 2) * price)}`] as T2, go: go(Math.floor(n / 2)) }] : []),
         { label: ['အကုန်', `All · ${ks(n * price)}`] as T2, go: go(n) },
       ] };
     });
-    if (s.basket > 0) cards.push({ my: `🥚 ကြက်ဥ × ${myNum(s.basket)}`, en: `Eggs · ${s.basket}`, price: `${ks(HEN.egg[at])} each`, buttons: [{ label: ['အကုန်', `All · ${ks(s.basket * HEN.egg[at])}`], go: () => {
+    if (s.basket > 0) cards.push({ pic: 'eggs', my: `ကြက်ဥ × ${myNum(s.basket)}`, en: `Eggs · ${s.basket}`, price: `${ks(HEN.egg[at])} each`, buttons: [{ label: ['အကုန်', `All · ${ks(s.basket * HEN.egg[at])}`], go: () => {
       const n = s.basket;
       s.basket = 0;
       host.earn(n * HEN.egg[at], [`ကြက်ဥ ${myNum(n)} လုံး`, `${n} eggs`]);

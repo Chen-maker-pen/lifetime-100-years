@@ -177,7 +177,7 @@ export function createLiving(host: LivingHost) {
     host.toast(`+${ks(n)} · ${what[0]} · ${what[1]}`, true);
   }
   /** The stories that can be played: no bike is sold until there is one to ride. */
-  const stories = () => MISSIONS.filter((m) => host.stories !== 'none' && (host.stories === 'all' || !m.main) && (m.id !== 'bike' || host.giveBike));
+  const stories = () => MISSIONS.filter((m) => host.stories !== 'none' && (host.stories === 'all' || !m.main || s.missions[m.id]) && (m.id !== 'bike' || host.giveBike));
   const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
   /** Puts the bought motorbike beside Ko Zaw. One that is already in the world stays where it is. */
   function parkBike() {
@@ -654,6 +654,8 @@ export function createLiving(host: LivingHost) {
     /** A passenger is aboard; and one has just got out. */
     get hired() { return doing.hired; },
     get alighting() { return doing.alighting; },
+    /** The bell on the pagoda green, for a mood that tells more about it. */
+    bell: { frame: bell.frame, turn: bell.turn, ring() { bell.swing(); sound('bigbell', bell.frameAt()); }, stay(on: boolean) { bell.stay(on); } },
     endTalk() { people.talking = null; },
     /** `hand` is where a parcel is carried, null when it is out of sight; `vehicles` are other fast things on the road; `rain` is 0 to 1. */
     update(dt: number, time: number, hand: THREE.Object3D | null, vehicles: Danger[] = [], rain = 0) {

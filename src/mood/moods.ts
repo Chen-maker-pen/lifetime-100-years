@@ -1,4 +1,5 @@
 import { beginCurse, createCurse } from '../curse';
+import { beginDreams, createDreams } from '../dreams';
 import { createFarmLife } from '../farmlife';
 import { beginPaint, createPaint } from '../paint';
 import { beginRace, createRace } from '../race';
@@ -8,6 +9,14 @@ import type { Mood } from './types';
 // The moods on the Game Mood menu, in order.
 
 export const MOODS: Mood[] = [
+  {
+    id: 'dreams', stories: 'side', grow: 180, image: 'moods/dreams.jpg', begin: beginDreams, create: createDreams,
+    title: ['အဖိုးရဲ့ အိပ်မက် ၅ ခု', 'Grandpa’s Five Dreams'],
+    line: ['အသက် ၁၀၀ မွေးနေ့ပွဲကို အတူသွားမယ်', 'All the way to a hundredth birthday'],
+    about: [
+      'အဖိုးက ၉၉ နှစ်။ မလုပ်ခဲ့ရတဲ့ အိပ်မက် ၅ ခု ရှိတယ်။ သူ့ကို တင်ပြီး မန္တလေးကို ပတ်၊ အိပ်မက်တွေ တစ်ခုချင်း ဖြည့်ပေးပါ။ အမြန်မလိုဘူး။',
+      'Grandpa is ninety-nine, with five dreams he never got round to. Take him along, and make them come true one by one. There is no hurry.'],
+  },
   {
     id: 'farm', stories: 'side', grow: 180, image: 'moods/farm.jpg', create: createFarmLife,
     title: ['လယ်သမားဘဝ', 'Farming Life'],

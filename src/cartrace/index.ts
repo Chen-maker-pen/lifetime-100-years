@@ -185,6 +185,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
   // Talk
   const teller: Teller = {
     s, name: () => host.name(),
+    wager: () => (host.stakes && !champion() ? { risk: host.stakes.risk('hard'), note: host.stakes.say('hard', ROUNDS[s.step].prize), ok: host.stakes.enough('hard') } : null),
     race: () => start(champion() ? null : s.step),
     rile(who) { s.riled[who] = true; o.save(); },
     goodwill: (n) => host.goodwill(n),
@@ -242,13 +243,14 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     const hot = (e: Entry) => ({ ...e, skill: e.skill * (s.riled[e.id] ? 1.012 : 1) });
     if (round !== null) {
       const ease = 1 - Math.min(0.14, s.tries * 0.03);
-      return ROUNDS[round].field.map((e) => hot({ ...e, skill: e.skill * ease }));
+      return ROUNDS[round].field.map((e) => hot({ ...e, skill: e.skill * ease * (1 - (host.stakes?.help() ?? 0) / 2) }));
     }
     // they get better as the player does
     const more = Math.min(0.03, Math.max(0, s.wins - STORY) * 0.003);
     return ([['htaung', 0.9], ['maung', 0.89], ['thandar', 0.91], ['thardin', 0.94]] as const).map(([id, k]) => hot({ id, skill: k + more }));
   }
   function start(round: number | null) {
+    if (round !== null && host.stakes && !host.stakes.enough('hard')) { host.toast(['အသက်နှစ် မလောက်တော့ဘူး', 'Not enough years left to stake'], false); return; }
     fade(() => {
       clear();
       host.dismount();
@@ -271,7 +273,8 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
   }
   function giveUp() {
     if (!heat || moving || heat.phase === 'page') return;
-    home(() => host.toast(['ပွဲရပ်လိုက်တယ်။ ပြန်ပြိုင်ချင်ရင် ဒေါ်စိန်မြကို ပြောပါ', 'You gave up the race. Talk to Daw Sein Mya to try again']));
+    const lost = host.stakes && heat.round !== null && heat.phase === 'run' ? host.stakes.lose('hard') : null;
+    home(() => host.toast(lost ? ['ပွဲရပ်လိုက်တယ်', lost] : ['ပွဲရပ်လိုက်တယ်။ ပြန်ပြိုင်ချင်ရင် ဒေါ်စိန်မြကို ပြောပါ', 'You gave up the race. Talk to Daw Sein Mya to try again']));
   }
 
   function results(h: Heat): (ResultRow & { sort: number })[] {
@@ -290,7 +293,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     if (won) s.wins++; else if (r) s.tries++;
     s.riled = {};
     s.fed = 0;
-    let purse = won ? r?.prize ?? 0 : 0;
+    let purse = won && r ? host.stakes?.prize('hard', r.prize) ?? r.prize : 0;
     if (won && !r && s.paid !== o.day()) { s.paid = o.day(); purse = PURSE; }
     o.save();
     if (purse) host.earn(purse, ['လှည်းပြိုင်ပွဲဆု', 'Cart race prize']);
@@ -299,18 +302,19 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     h.t = 0;
     bars.show(false);
     const facts: string[] = [];
+    if (r && !won && host.stakes) facts.push(host.stakes.lose('hard'));
     if (purse) facts.push(`ဆုကြေး +${purse.toLocaleString('en-US')} ကျပ် · Prize`);
     else if (won && !r) facts.push('ဒီနေ့ဆု ယူပြီးပြီ။ မနက်ဖြန် ပြန်ရမယ် · Today’s purse is already yours; there is another tomorrow');
     if (record) facts.push(best === null ? 'ပထမဆုံး စံချိန် · First time set' : `စံချိန်သစ်! ${lapTime(best)} ကနေ ${lapTime(h.time!)} · New best`);
     if (!won) facts.push('နွားတွေကို ကိုယ့်လယ်က ပြောင်းဖူး၊ မြေပဲ ကျွေးရင် ပိုအားရှိမယ် · Feed the bullocks corn or groundnuts from your land and they last longer');
-    const again: [T2, () => void] = [['ထပ်ပြိုင်', 'Race again'], () => start(h.round)];
+    const again: [T2, () => void] = [[r && host.stakes ? `ထပ်ပြိုင် · ${host.stakes.risk('hard')}` : 'ထပ်ပြိုင်', 'Race again'], () => start(h.round)];
     hud.page({
       good: won,
       title: won ? (place === 1 ? ['နိုင်ပြီ!', 'You won!'] : ['အောင်ပြီ!', 'You did it!']) : ['ရှုံးသွားပြီ', 'Not this time'],
       sub: r ? (won ? [`ပွဲ ${myNum(h.round! + 1)} — ${r.title[0]}`, `Race ${h.round! + 1}: ${r.title[1]}`] : r.goal) : won ? ['ရွာသူရွာသားတွေ လက်ခုပ်တီးနေတယ်', 'The whole village is clapping'] : ['နောက်တစ်ပွဲ ရှိသေးတယ်', 'There is always another race'],
       rows, facts,
       buttons: won && r ? [[['သူငယ်ချင်းတွေဆီ', 'To your friends'], () => home(() => host.say(r.after(teller)))]]
-        : [again, [['ပွဲတော်ကွင်းပြန်', 'Back to the fair'], () => home(() => { if (r) host.say(tell(r.lost, () => {})); })]],
+        : [...(r && host.stakes && !host.stakes.enough('hard') ? [] : [again]), [['ပွဲတော်ကွင်းပြန်', 'Back to the fair'], () => home(() => { if (r) host.say(tell(r.lost, () => {})); })]],
     });
   }
 
@@ -577,7 +581,7 @@ export function createFair(host: MoodHost, farm: FarmState, o: { day(): number; 
     journal(): JournalRow {
       return champion()
         ? { title: ['လှည်းပြိုင်ပွဲ ချန်ပီယံ', 'Cart race champion'], text: [`ပွဲ ${myNum(s.races)} ပွဲ၊ နိုင် ${myNum(s.wins)} ပွဲ။ လယ်ထွန်တာ နှစ်ဆမြန်တယ်`, `${s.races} races, ${s.wins} won${s.best ? `, best ${lapTime(s.best)}` : ''}. Your bullocks plough twice as fast. ${PURSE.toLocaleString('en-US')} Ks for the first win of each day`] }
-        : { title: [`လှည်းပြိုင်ပွဲ ${myNum(s.step + 1)}/${myNum(STORY)} — ${ROUNDS[s.step].title[0]}`, `Cart race ${s.step + 1} of ${STORY}: ${ROUNDS[s.step].title[1]}`], text: [`${ROUNDS[s.step].goal[0]}။ ဆု ${ROUNDS[s.step].prize.toLocaleString('en-US')} ကျပ်။ ဘတ်စ်ကားမှတ်တိုင်နားက ဆိုင်းဘုတ်ကနေ သွားပါ`, `${ROUNDS[s.step].goal[1]} for ${ROUNDS[s.step].prize.toLocaleString('en-US')} Ks. The notice by the bus stop shows the way. Corn, groundnuts, sunflowers or melons from your land make the bullocks stronger`] };
+        : { title: [`လှည်းပြိုင်ပွဲ ${myNum(s.step + 1)}/${myNum(STORY)} — ${ROUNDS[s.step].title[0]}`, `Cart race ${s.step + 1} of ${STORY}: ${ROUNDS[s.step].title[1]}`], text: [`${ROUNDS[s.step].goal[0]}။ ဆု ${(host.stakes?.prize('hard', ROUNDS[s.step].prize) ?? ROUNDS[s.step].prize).toLocaleString('en-US')} ကျပ်။ ဘတ်စ်ကားမှတ်တိုင်နားက ဆိုင်းဘုတ်ကနေ သွားပါ`, `${ROUNDS[s.step].goal[1]} for ${(host.stakes?.prize('hard', ROUNDS[s.step].prize) ?? ROUNDS[s.step].prize).toLocaleString('en-US')} Ks. The notice by the bus stop shows the way. Corn, groundnuts, sunflowers or melons from your land make the bullocks stronger`] };
     },
     dots(): { x: number; z: number; color: string }[] {
       if (heat) return heat.rivals.map((r) => ({ x: r.x, z: r.z, color: CARTERS[r.id].color }));

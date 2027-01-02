@@ -172,15 +172,3 @@ export function createMess(scene: THREE.Object3D, radius = 0.055, clean = false)
   };
 }
 export type Mess = ReturnType<typeof createMess>;
-
-const BLOB = new THREE.SphereGeometry(1, 12, 8);
-/** Paint on someone's clothes: a wet patch and a few drips, on the side it came from. */
-export function soak(upper: THREE.Object3D, side: number, height: number, color: string) {
-  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.15 });
-  const put = (a: number, y: number, r: number, tall = 1) => { const o = new THREE.Mesh(BLOB, mat); o.position.set(Math.sin(a) * 0.165, y, -Math.cos(a) * 0.115); o.rotation.y = -a; o.scale.set(r, r * tall, 0.03); g.add(o); };
-  const y = Math.min(0.5, Math.max(0.1, height - 0.9));
-  put(side, y, 0.11);
-  for (let i = 0; i < 7; i++) put(side + (Math.random() - 0.5) * 1.2, y + (Math.random() - 0.6) * 0.3, 0.025 + Math.random() * 0.04, 1 + Math.random() * 1.6);
-  upper.add(g);
-  return g;
-}

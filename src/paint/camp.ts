@@ -57,6 +57,12 @@ export function createCamp(host: MoodHost, bodyOf: (id: MateId) => Avatar) {
   stand('sein', REF, ref);
   MATE_IDS.forEach((id, i) => { const left = i < 5, k = left ? i : i - 5; stand(id, host.clear({ x: CAMP.x + (left ? -1 : 1) * (3.9 + (k % 2) * 1.2), z: CAMP.z - 0.6 - k * 1.35 }), bodyOf(id)); });
 
+  // while they wait they turn to whoever is beside them, and one or another always has something to tell
+  const friends = MATE_IDS.map((id) => people.get(id)!);
+  const beside = new Map(friends.map((o, i) => [o, friends[i ^ 1] ?? friends[i - 1]]));
+  let chat = 2;
+  const CHAT = ['talk', 'laugh', 'spirited', 'ask', 'yes', 'no', 'count', 'laugh'] as const;
+
   return {
     people,
     speak(id: MateId | 'sein', seconds: number) { const o = people.get(id); o?.body.react('talk', seconds); },
@@ -64,13 +70,22 @@ export function createCamp(host: MoodHost, bodyOf: (id: MateId) => Avatar) {
     update(dt: number, _time: number, here: boolean) {
       const away = Math.hypot(p.x - CAMP.x, p.z - CAMP.z);
       root.visible = away < 220;
+      if (here && away < 60 && (chat -= dt) < 0) {
+        chat = 1.2 + Math.random() * 2.2;
+        const one = friends[Math.floor(Math.random() * friends.length)];
+        one.body.react(CHAT[Math.floor(Math.random() * CHAT.length)], 1.8 + Math.random() * 1.6);
+        if (Math.random() < 0.4) beside.get(one)?.body.react(Math.random() < 0.6 ? 'laugh' : 'yes', 1.6);
+      }
       for (const o of people.values()) {
         const show = (here || o.id === 'sein') && away < 95;
         if (!here && o.id !== 'sein') continue;
         o.body.root.visible = show;
         if (!show) continue;
         const near = Math.hypot(p.x - o.x, p.z - o.z) < 5;
-        const want = near ? facing(o, p) : facing(o, FRONT);
+        const pal = beside.get(o);
+        // half towards the friend, half towards the ground
+        const out = facing(o, FRONT), turn = pal ? facing(o, pal) - out : 0;
+        const want = near ? facing(o, p) : out + Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.55;
         o.h += Math.atan2(Math.sin(want - o.h), Math.cos(want - o.h)) * Math.min(1, dt * 4);
         o.body.work = 'none';
         o.body.act = null;

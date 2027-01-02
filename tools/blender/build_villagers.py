@@ -28,8 +28,13 @@ How a person is made:
     vertex colours, and it is exported with the MakeHuman "default" skeleton.
 
 Mesh names are what the game goes by (src/thazin/avatar.ts): Body, Eyes, Brows,
-Lashes, Hair, Shirt, Jacket, Buttons, Longyi, Hat. Skin, Shirt, Jacket and
-Longyi maps are near neutral; the game tints them per person.
+Lashes, Teeth, Hair, Shirt, Jacket, Buttons, Longyi, Hat. Skin, Shirt, Jacket
+and Longyi maps are near neutral; the game tints them per person.
+
+One model serves many people. The face carries shape keys (MORPHS): a smile and
+a surprise for the moment, and Round, Long and Strong for whose face it is. And
+each model brings things that only some of its people wear: other hair (Hair2,
+Hair3), Moustache, Beard, Glasses, Gaungbaung, Flower, Sandals.
 """
 import math
 import os
@@ -59,6 +64,27 @@ ARM_OUT = 0.15  # how far the resting arms stand off the body, radians (ARM_REST
 
 H = Human(DATA)
 
+EXP = 'expression/units/asian/'
+# What a face can do, and whose face it can be. Blended by the game (src/thazin/face.ts).
+MORPHS = {
+    'Smile': ((EXP + 'mouth-corner-puller', 0.95), (EXP + 'mouth-retraction', 0.25), ('mouth/mouth-laugh-lines-in', 0.35), ('cheek/x-cheek-volume-incr', 0.35),
+              (EXP + 'eye-left-slit', 0.22), (EXP + 'eye-right-slit', 0.22)),
+    'Wow': ((EXP + 'eyebrows-left-up', 0.8), (EXP + 'eyebrows-right-up', 0.8), (EXP + 'eye-left-opened-up', 0.8), (EXP + 'eye-right-opened-up', 0.8), (EXP + 'mouth-open', 0.45)),
+    'Round': (('head/head-round', 0.9), ('cheek/x-cheek-volume-incr', 0.8), ('chin/chin-height-decr', 0.5), ('nose/nose-scale-horiz-incr', 0.5), ('neck/neck-double-incr', 0.3)),
+    'Long': (('head/head-rectangular', 0.5), ('head/head-scale-vert-incr', 0.35), ('cheek/x-cheek-volume-decr', 0.9), ('chin/chin-height-incr', 0.7), ('nose/nose-scale-vert-incr', 0.6), ('nose/nose-hump-incr', 0.5),
+             ('nose/nose-scale-horiz-decr', 0.5)),
+    'Strong': (('head/head-square', 0.8), ('chin/chin-width-incr', 0.7), ('nose/nose-width2-incr', 0.7), ('mouth/mouth-scale-horiz-incr', 0.6), ('mouth/mouth-lowerlip-volume-incr', 0.5),
+               ('cheek/x-cheek-bones-incr', 0.7), ('eyes/x-eye-scale-decr', 0.35), ('ears/x-ear-scale-incr', 0.5)),
+}
+# A face at rest looks out on the world with open eyes and a kindly mouth.
+AWAKE = ((EXP + 'eye-left-opened-up', 0.4), (EXP + 'eye-right-opened-up', 0.4), (EXP + 'eyebrows-left-inner-up', 0.3), (EXP + 'eyebrows-right-inner-up', 0.3),
+         (EXP + 'mouth-corner-puller', 0.22), ('mouth/mouth-angles-up', 0.35))
+# People here are lighter in the shoulder than the base body is.
+FRAME = {
+    'male': (('measure/measure-shoulder-dist-decr', 0.55), ('torso/torso-scale-horiz-decr', 0.35), ('measure/measure-upperarm-circ-decr', 0.3), ('hip/hip-scale-horiz-decr', 0.35), ('hip/hip-scale-depth-decr', 0.3), ('head/head-scale-horiz-incr', 0.25), ('head/head-scale-vert-incr', 0.2), ('head/head-scale-depth-incr', 0.25)),
+    'female': (('measure/measure-shoulder-dist-decr', 0.3), ('head/head-scale-horiz-incr', 0.2), ('head/head-scale-vert-incr', 0.15), ('head/head-scale-depth-incr', 0.2), ('eyes/x-eye-scale-incr', 0.15), (EXP + 'eyebrows-left-inner-up', 0.5), (EXP + 'eyebrows-right-inner-up', 0.5), ('eyebrows/eyebrows-trans-up', 0.3)),
+}
+
 # A Burmese face is not one face: broad and narrow noses, fuller lips, flat and
 # high cheekbones, single and double eyelids. 'x-' targets move both sides.
 PEOPLE = {
@@ -66,12 +92,12 @@ PEOPLE = {
         gender='male', old=0.08, weight=-0.25, muscle=0.25, ethnic=(('asian', 0.72), ('caucasian', 0.12), ('african', 0.16)),
         face=(('nose/nose-width3-incr', 0.25), ('mouth/mouth-upperlip-volume-incr', 0.2), ('cheek/x-cheek-bones-incr', 0.3),
               ('chin/chin-width-incr', 0.2), ('eyes/x-eye-height2-incr', 0.35), ('head/head-oval', 0.3)),
-        skin='young_asian_male', stubble=0.22, hair='short01', brow='eyebrow012', top='shirt', cloth='plain', sleeve=0.82, bottom='check'),
+        skin='young_asian_male', stubble=0.22, hair='short03', more=('short01', 'short02'), brow='eyebrow012', top='shirt', cloth='plain', sleeve=0.82, bottom='check'),
     'farmer': dict(
         gender='male', old=0.42, weight=-0.45, muscle=0.35, ethnic=(('asian', 0.6), ('african', 0.25), ('caucasian', 0.15)),
         face=(('nose/nose-width2-incr', 0.35), ('nose/nose-hump-incr', 0.35), ('cheek/x-cheek-volume-decr', 0.6), ('head/head-rectangular', 0.55),
               ('chin/chin-height-incr', 0.35), ('mouth/mouth-scale-horiz-incr', 0.35), ('eyes/x-eye-eyefold-down', 0.4), ('ears/x-ear-wing-incr', 0.4)),
-        skin='middleage_asian_male', stubble=0.4, hair='short02', brow='eyebrow009', top='shirt', cloth='stripe', sleeve=1.55, bottom='check'),
+        skin='middleage_asian_male', stubble=0.4, hair='short02', more=('short04',), brow='eyebrow009', top='shirt', cloth='stripe', sleeve=1.55, bottom='check'),
     'elder': dict(
         gender='male', old=0.85, weight=-0.3, muscle=-0.2, ethnic=(('asian', 0.75), ('caucasian', 0.25)),
         face=(('cheek/x-cheek-volume-decr', 0.5), ('cheek/x-cheek-bones-incr', 0.4), ('head/head-triangular', 0.3), ('nose/nose-width3-incr', 0.3),
@@ -81,18 +107,21 @@ PEOPLE = {
         gender='female', old=0.05, weight=-0.1, muscle=-0.1, ethnic=(('asian', 0.78), ('caucasian', 0.12), ('african', 0.1)),
         face=(('head/head-oval', 0.5), ('mouth/mouth-upperlip-volume-incr', 0.2), ('mouth/mouth-lowerlip-volume-incr', 0.2),
               ('eyes/x-eye-height2-incr', 0.4), ('nose/nose-width3-incr', 0.15), ('mouth/mouth-angles-up', 0.35)),
-        skin='young_asian_female', thanaka=0.8, hair='bun', brow='eyebrow004', top='blouse', collar='stand', cloth='plain', sleeve=1.35, bottom='flower'),
+        skin='young_asian_female', thanaka=0.8, hair='bun', more=('long01', 'braid01'), brow='eyebrow004', top='blouse', collar='stand', cloth='plain', sleeve=1.35, bottom='flower'),
     'auntie': dict(
         gender='female', old=0.45, weight=0.45, muscle=0.0, ethnic=(('asian', 0.7), ('african', 0.18), ('caucasian', 0.12)),
         face=(('head/head-round', 0.55), ('cheek/x-cheek-volume-incr', 0.45), ('nose/nose-width2-incr', 0.4), ('nose/nose-scale-horiz-incr', 0.25),
               ('mouth/mouth-scale-horiz-incr', 0.3), ('eyes/x-eye-scale-decr', 0.2), ('mouth/mouth-angles-up', 0.4)),
-        skin='middleage_asian_female', thanaka=0.55, hair='bun', brow='eyebrow007', top='blouse', cloth='print', sleeve=0.86, bottom='flower'),
+        skin='middleage_asian_female', thanaka=0.55, hair='bun', more=('bob02',), brow='eyebrow007', top='blouse', cloth='print', sleeve=0.86, bottom='flower'),
     'grandmother': dict(
         gender='female', old=0.92, weight=-0.35, muscle=-0.35, ethnic=(('asian', 0.8), ('caucasian', 0.2)),
         face=(('cheek/x-cheek-volume-decr', 0.35), ('nose/nose-width3-incr', 0.35), ('eyes/x-eye-bag-incr', 0.5), ('head/head-triangular', 0.35),
               ('mouth/mouth-scale-horiz-incr', 0.2), ('mouth/mouth-angles-up', 0.3)),
         skin='old_asian_female', hair='bun', grey=0.5, brow='eyebrow007', top='blouse', collar='stand', cloth='plain', sleeve=1.3, bottom='check'),
 }
+# left out of the baked shadow: mostly see-through, or not worn by everybody
+LOOSE = ('Brows', 'Lashes', 'Hat', 'Hair', 'Teeth', 'Moustache', 'Beard', 'Glasses', 'Gaungbaung', 'Flower', 'Sandals')
+
 GARMENT = {  # (asset, how the shirt is told from the trousers or skirt in the same file)
     'shirt': 'male_casualsuit03', 'taikpon': 'male_casualsuit03', 'blouse': 'female_elegantsuit01',
 }
@@ -278,7 +307,8 @@ class Person:
         self.name = name
         self.s = s = PEOPLE[name]
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        self.v = H.shape(s['gender'], s['old'], s['ethnic'], s['weight'], s['muscle'], s['face'])
+        self.v = H.shape(s['gender'], s['old'], s['ethnic'], s['weight'], s['muscle'], (*FRAME[s['gender']], *s['face'], *AWAKE))
+        self.faces = {} if CROWD else {n: self.v + H.moved(t) for n, t in MORPHS.items()}  # before the legs are turned; only the head is used
         self.j = H.joints(self.v)
         self.straighten_legs()
         self.size = 512 if CROWD else 1536
@@ -329,6 +359,36 @@ class Person:
 
     def asset(self, kind, name):
         return H.proxy(os.path.join(ASSETS, 'proxies', kind, name + '.json'), self.v)
+
+    def keyed(self, o, at):
+        """Keeps how far each vertex goes in every morph, in a layer that survives cutting; at(v) gives the positions for a face v."""
+        rest = at(self.v)
+        chin = self.joint('head')[1]
+        for name, v in self.faces.items():
+            p = at(v)
+            # the head only: collars do not follow a face
+            k = np.clip((rest[:, 1] - chin + 0.35) / 0.5, 0, 1)[:, None]
+            a = o.data.attributes.new('k_' + name, 'FLOAT_VECTOR', 'POINT')
+            a.data.foreach_set('vector', (bl(p - rest) * k).astype(np.float32).ravel())
+        return o
+
+    def keys(self, o):
+        """Turns those layers into shape keys."""
+        me = o.data
+        rest = coords(o)
+        layers = {}
+        for name in self.faces:
+            a = me.attributes.get('k_' + name)
+            if a:
+                d = np.empty(len(me.vertices) * 3, dtype=np.float32)
+                a.data.foreach_get('vector', d)
+                layers[name] = d.reshape(-1, 3)
+                me.attributes.remove(a)
+        if not layers:
+            return
+        o.shape_key_add(name='Basis', from_mix=False)
+        for name, d in layers.items():
+            o.shape_key_add(name=name, from_mix=False).data.foreach_set('co', (rest + d).ravel())
 
     def tex(self, kind, name):
         return os.path.join(ASSETS, 'proxies', kind, name + '.webp')
@@ -391,7 +451,7 @@ class Person:
             for f in range(1, 6):
                 for seg in (1, 2, 3):
                     n = f'finger{f}-{seg}.{side}'
-                    a = math.radians(6 if f == 1 else (12, 20, 14)[seg - 1] + (f - 2) * 4)
+                    a = math.radians(4 if f == 1 else (7, 13, 9)[seg - 1] + (f - 2) * 3)
                     self.turn(n, Quaternion(across, -a * sx))
 
     # ---- parts
@@ -411,11 +471,13 @@ class Person:
                     tri_pos.append(self.v[[f[0], f[k], f[k + 1]]])
         mouth = (self.joint('oris05')[1] + self.joint('oris01')[1]) / 2 if 'oris01' in H.skel['bones'] else self.joint('oris05')[1]
         colour, normal = T.skin_maps(os.path.join(ASSETS, 'skins', s['skin'] + '.jpg'), self.size, np.array(tri_uv), np.array(tri_pos), self.eye,
-                                     s.get('thanaka', 0), s.get('stubble', 0), mouth, brows=CROWD, seed=len(self.name))
+                                     s.get('thanaka', 0), s.get('stubble', 0), mouth, brows=CROWD, seed=len(self.name),
+                                     hair=self.hairline())
         tone = (0.434, 0.195, 0.091)
         mat = material('Skin', tuple(min(1, c / T.SKIN_MID) for c in tone), 0.56, colour, None if CROWD else normal[::2, ::2], 0.32)
-        return make_object('Body', bl(self.v[used]), [[new[i] for i in f] for f, _ in faces], [H.uvs[t] for _, t in faces],
-                           [H.weights[i] for i in used], mat)
+        o = make_object('Body', bl(self.v[used]), [[new[i] for i in f] for f, _ in faces], [H.uvs[t] for _, t in faces],
+                        [H.weights[i] for i in used], mat)
+        return self.keyed(o, lambda v: v[used])
 
     def make_eyes(self):
         q = H.proxy(os.path.join(ASSETS, 'eye.json'), self.v)
@@ -426,23 +488,39 @@ class Person:
         lin = lin * np.array([0.72, 0.8, 0.8])  # dark brown irises, whites in the shade of the lids
         return make_object('Eyes', bl(q['pos']), q['faces'], q['uv'], q['weights'], material('Eyes', (1, 1, 1), 0.12, T.to_srgb(lin).astype(np.float32)))
 
-    def make_hair(self):
+    def hairline(self):
+        """Where the hair grows, for the soft shade under its edge."""
+        name = 'ponytail01' if self.s['hair'] == 'bun' else self.s['hair']
+        q = self.asset('hair', name)
+        a = T.load(self.tex('hair', name), 512, 'RGBA')[..., 3]
+        solid = {i for f, t in zip(q['faces'], q['uv']) for i, (u, v) in zip(f, t) if a[int((1 - v) % 1 * 511), int(u % 1 * 511)] > 0.5}
+        return q['pos'][sorted(solid)]
+
+    def make_hair(self, style, label):
         s = self.s
         size = 512 if CROWD else 1024
-        name = 'ponytail01' if s['hair'] == 'bun' else s['hair']
+        name = 'ponytail01' if style == 'bun' else style
         q = self.asset('hair', name)
         tone = np.array([0.03, 0.024, 0.02]) / T.HAIR_MID
         if s.get('grey'):
             tone = tone * (1 - s['grey']) + np.array([0.52, 0.5, 0.47]) / T.HAIR_MID * s['grey']
-        mat = material('Hair', tuple(np.clip(tone, 0, 1)), 0.5, T.strands(self.tex('hair', name), size * 3 // 4), alpha=True, double=True)
-        if s['hair'] == 'bun':
+        mat = material(label, tuple(np.clip(tone, 0, 1)), 0.5, T.strands(self.tex('hair', name), size * 3 // 4), alpha=True, double=True)
+        whole = len(q['pos'])
+        if style == 'bun':
             comp = parts(q['faces'], len(q['pos']))
             reach = {c: np.ptp(q['pos'][comp == c][:, 2]) * (q['pos'][comp == c][:, 1].min() > self.eye[1] - 1.4) for c in set(comp)}
             cap = max(reach, key=lambda c: (reach[c] > 1.2) * (comp == c).sum())
+            stays = np.array(sorted({i for f in q['faces'] if comp[f[0]] == cap for i in f}))
             q = keep_faces(q, lambda k: comp[q['faces'][k][0]] == cap)  # the combed-back cap without the tail
             self.add_bun(q)
-        o = make_object('Hair', bl(q['pos']), q['faces'], q['uv'], q['weights'], mat)
-        return o
+        else:
+            stays = np.arange(whole)
+        o = make_object(label, bl(q['pos']), q['faces'], q['uv'], q['weights'], mat)
+
+        def at(v):  # the knot goes along with the back of the head
+            p = H.proxy(os.path.join(ASSETS, 'proxies', 'hair', name + '.json'), v)['pos'][stays]
+            return np.vstack([p, q['pos'][len(p):]]) if len(p) < len(q['pos']) else p
+        return self.keyed(o, at)
 
     def add_bun(self, q):
         """A coiled knot of hair (ဆံထုံး) on the back of the head: one thick strand wound into a spiral dome."""
@@ -488,7 +566,197 @@ class Person:
         px[..., :3] = 1
         grey = self.s.get('grey', 0) if label == 'Brows' else 0
         c = (0.02 + grey * 0.35, 0.015 + grey * 0.34, 0.012 + grey * 0.32)
-        return make_object(label, bl(q['pos']), q['faces'], q['uv'], q['weights'], material(label, c, 0.8, px, alpha=True, double=True))
+        o = make_object(label, bl(q['pos']), q['faces'], q['uv'], q['weights'], material(label, c, 0.8, px, alpha=True, double=True))
+        return self.keyed(o, lambda v: H.proxy(os.path.join(ASSETS, 'proxies', kind, name + '.json'), v)['pos'])
+
+    def make_teeth(self):
+        q = self.asset('teeth', 'teeth_base')
+        return make_object('Teeth', bl(q['pos']), q['faces'], q['uv'], q['weights'], material('Teeth', (0.72, 0.68, 0.6), 0.25, T.load(self.tex('teeth', 'teeth_base'), 128)))
+
+    def make_whiskers(self, label, grey):
+        """A moustache or a short beard: three thin layers of strands over the skin of the lip or chin, each a little further out."""
+        lip = self.joint('oris05')[1], self.joint('oris01')[1]
+        top, low = max(lip), min(lip)
+        nose = top + 0.3
+        skin = [f for f, _ in H.groups['body']]
+        p = self.v
+        front = self.eye[2] - 1.0
+        if label == 'Moustache':
+            x1, y0, y1 = 0.42, low - 0.1, nose
+        else:
+            chin = p[self.body_ids]
+            chin = chin[(np.abs(chin[:, 0]) < 0.1) & (chin[:, 2] > self.eye[2] + 0.02) & (chin[:, 1] < low) & (chin[:, 1] > low - 0.75)][:, 1].min()
+            x1, y0, y1 = 0.6, chin - 0.1, top + 0.12
+            front = self.eye[2] - 0.5
+            grey = min(1, grey * 1.4)
+        faces = [f for f in skin if (c := p[f].mean(axis=0))[2] > front and abs(c[0]) < x1 and y0 < c[1] < y1]
+        # not the inside of the mouth
+        mid = [f for f in faces if np.cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]])[2] > -0.002]
+        used = sorted({i for f in mid for i in f})
+        new = {i: n for n, i in enumerate(used)}
+        nrm = np.zeros((len(used), 3))
+        for f in mid:
+            n = np.cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]])
+            for i in f:
+                nrm[new[i]] += n
+        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+        pos, fs, uv, ws = [], [], [], []
+        for k, lift in enumerate((0.012, 0.035, 0.06)):
+            off = len(pos)
+            pos += list(p[used] + nrm * lift)
+            ws += [H.weights[i] for i in used]
+            for f in mid:
+                fs.append([new[i] + off for i in f])
+                # a third of the map for every layer, seen from the front
+                uv.append([((k + np.clip((p[i][0] + x1) / (2 * x1), 0.01, 0.99)) / 3, np.clip((p[i][1] - y0) / (y1 - y0), 0.01, 0.99)) for i in f])
+        px = T.whiskers(label == 'Beard', (top - y0) / (y1 - y0), (low - y0) / (y1 - y0), 7)
+        tone = np.array([0.03, 0.024, 0.02]) * (1 - grey) + np.array([0.6, 0.58, 0.55]) * grey
+        o = make_object(label, bl(np.array(pos)), fs, uv, ws, material(label, tuple(tone), 0.75, px, alpha=True, double=True))
+        return self.keyed(o, lambda v: np.vstack([v[used] + nrm * h for h in (0.012, 0.035, 0.06)]))
+
+    def solid(self, label, strips, mat, bone='head', uvs=None):
+        """A mesh from grids of points (rows of equal length), all on one bone."""
+        pos, faces, uv = [], [], []
+        for rows in strips:
+            off, w = len(pos), len(rows[0])
+            pos += [p for r in rows for p in r]
+            for r in range(len(rows) - 1):
+                for k in range(w - 1):
+                    faces.append([off + r * w + k, off + r * w + k + 1, off + (r + 1) * w + k + 1, off + (r + 1) * w + k])
+                    uv.append([(x / (w - 1) * 3, y / max(1, len(rows) - 1)) for x, y in ((k, r), (k + 1, r), (k + 1, r + 1), (k, r + 1))])
+        names = bone if isinstance(bone, list) else [bone] * len(pos)
+        return make_object(label, bl(np.array(pos)), faces, uv, [{b: 1.0} for b in names], mat)
+
+    @staticmethod
+    def tube(line, r, seg=6):
+        """Rings round a line of points."""
+        line = np.array(line, dtype=float)
+        rows = []
+        for i, c in enumerate(line):
+            d = line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]
+            d /= np.linalg.norm(d)
+            a = np.cross(d, (0.13, 0.9, 0.31))
+            a /= np.linalg.norm(a)
+            b = np.cross(d, a)
+            rows.append([c + (a * math.cos(t) + b * math.sin(t)) * r for t in np.linspace(0, 2 * math.pi, seg + 1)])
+        return rows
+
+    def make_glasses(self):
+        e = self.eye
+        bridge = self.v[self.body_ids]
+        bridge = bridge[(np.abs(bridge[:, 0]) < 0.06) & (np.abs(bridge[:, 1] - e[1]) < 0.12)][:, 2].max()
+        z = bridge + 0.04
+        r, strips = 0.235, []
+        side = np.abs(self.v[self.body_ids][np.abs(self.v[self.body_ids][:, 1] - e[1]) < 0.15][:, 0]).max()
+        ear = e[2] - 0.95
+        for sx in (1, -1):
+            c = np.array([sx * (abs(e[0]) + 0.01), e[1] - 0.03, z])
+            ring = [c + np.array([math.cos(a) * r * 1.06, math.sin(a) * r * 0.92, -0.05 * sx * math.cos(a)]) for a in np.linspace(0, 2 * math.pi, 25)]
+            strips.append(self.tube(ring, 0.014))
+            out = c + np.array([sx * r * 1.06, 0.06, -0.05])
+            strips.append(self.tube([out, (sx * (side - 0.06), out[1] + 0.02, out[2] - 0.2), (sx * (side - 0.03), out[1] + 0.02, ear + 0.35), (sx * (side - 0.06), out[1] - 0.08, ear)], 0.013))
+        gap = abs(e[0]) + 0.01 - r * 1.06
+        strips.append(self.tube([(gap, e[1] + 0.03, z), (0, e[1] + 0.07, z + 0.03), (-gap, e[1] + 0.03, z)], 0.013))
+        return self.solid('Glasses', strips, material('Glasses', (0.035, 0.022, 0.016), 0.25, double=True))
+
+    def make_gaungbaung(self):
+        """ခေါင်းပေါင်း: a length of silk wound round the head, with the loose end standing out over the right ear."""
+        e = self.eye
+        crown = self.v[self.body_ids][:, 1].max()
+        seg = 48
+        strips, rows = [], []
+        y0, y1 = e[1] + 0.46, crown - 0.1
+        levels = [(0.0, 0.1), (0.0, 0.17), (0.12, 0.22), (0.3, 0.24), (0.5, 0.22), (0.7, 0.22), (0.9, 0.2), (1.0, 0.14)]
+        band = None
+        for t, pad in levels:
+            th, rad, cz = self.outline(y0 + (y1 - y0) * t, pad, seg)
+            # wound, not fitted: it goes up nearly straight from the brow
+            band = rad if band is None else np.maximum(rad, band * (0.995 if t < 0.95 else 0.96))
+            rad = band
+            row = []
+            for k in range(seg + 1):
+                a = th[k % seg]
+                back = 0.5 - 0.5 * math.cos(a)  # lower behind
+                fold = (0.04 * math.sin(a * 3 + t * 11) + 0.02 * math.sin(a * 5 - t * 14)) * (1 if pad > 0.18 else 0)
+                r = rad[k % seg] + fold
+                row.append([math.sin(a) * r, y0 + (y1 - y0) * t - 0.2 * back * (1 - t) + 0.05 * math.sin(a * 2 + 0.5) * t, cz + math.cos(a) * r])
+            rows.append(row)
+        last = np.array(rows[-1])
+        mid = last.mean(axis=0)
+        for s_, up in ((0.8, 0.09), (0.45, 0.16), (0.02, 0.19)):
+            rows.append([mid + (q - mid) * np.array([s_, 0, s_]) + np.array([0, q[1] - mid[1] + up, 0]) for q in last])
+        strips.append(rows)
+        # the loose end: a folded leaf of cloth
+        root = np.array([min(q[0] for q in rows[3]) + 0.06, y0 + 0.25, mid[2] + 0.1])
+        leaf = []
+        for i in range(9):
+            t = i / 8
+            w = 0.5 * math.sin(math.pi * min(1, 0.2 + t * 0.72)) ** 0.8
+            c = root + np.array([-0.5 * t, 0.7 * t - 0.25 * t * t, -0.3 * t])
+            leaf.append([c + np.array([0.05 * math.cos(3 * u), 0.28 * u * (1 - 0.5 * t), w * u]) for u in np.linspace(-1, 1, 7)])
+        strips.append(leaf)
+        colour, normal = T.plain_cloth(256, 5)
+        return self.solid('Gaungbaung', strips, material('Gaungbaung', (1, 1, 1), 0.42, colour, normal, 0.5, double=True))
+
+    def make_flower(self):
+        """A spray of jasmine and a red blossom beside the knot."""
+        cap = self.asset('hair', 'ponytail01')['pos']
+        back = self.v[self.body_ids]
+        head = back[back[:, 1] > self.eye[1]]
+        at = np.array([-0.62, self.eye[1] + 0.35, self.eye[2] - 1.35])
+        tree = BVHTree.FromPolygons([tuple(x) for x in self.v], [f for f, _ in H.groups['body']])
+        del cap, head
+        rng = np.random.default_rng(4)
+        strips = []
+        for i in range(9):
+            c = at + np.array([rng.normal(0, 0.05), 0.24 - i * 0.075, -0.02 - 0.03 * (i % 3)])
+            hit, n, _, _ = tree.find_nearest(Vector(c))
+            n = np.array(n)
+            c = np.array(hit) + n * 0.17
+            u = np.cross(n, (0, 1, 0))
+            u /= np.linalg.norm(u)
+            w = np.cross(n, u)
+            for k in range(5):
+                a = 2 * math.pi * k / 5 + i
+                d = u * math.cos(a) + w * math.sin(a)
+                e = np.cross(n, d)
+                r = 0.085
+                strips.append([[c - e * 0.01, c, c + e * 0.01], [c + d * r * 0.6 + n * 0.02 - e * 0.04, c + d * r * 0.6 + n * 0.035, c + d * r * 0.6 + n * 0.02 + e * 0.04], [c + d * r + n * 0.05 - e * 0.008, c + d * r + n * 0.05, c + d * r + n * 0.05 + e * 0.008]])
+        return self.solid('Flower', strips, material('Flower', (0.9, 0.87, 0.78), 0.7, double=True))
+
+    def make_sandals(self):
+        """ညှပ်ဖိနပ်: a flat sole cut to the foot, and the two straps from between the toes."""
+        strips, bones = [], []
+        for side, sx in (('L', 1), ('R', -1)):
+            ids = [i for i in self.body_ids if self.v[i][0] * sx > 0 and any(b.startswith(('foot', 'toe')) for b in H.weights[i])]
+            p = self.v[ids]
+            floor = p[:, 1].min()
+            low = p[p[:, 1] < floor + 0.35]
+            c = np.array([(low[:, 0].max() + low[:, 0].min()) / 2, 0, (low[:, 2].max() + low[:, 2].min()) / 2])
+            q = low[:, [0, 2]] - c[[0, 2]]
+            th = np.linspace(0, 2 * math.pi, 29)
+            d = np.stack([np.sin(th), np.cos(th)], axis=1)
+            sup = (q @ d.T).max(axis=0) + 0.05
+            cs = d @ d.T
+            with np.errstate(divide='ignore', invalid='ignore'):
+                r = np.where(cs > 0.05, sup[None, :] / cs, np.inf).min(axis=1)
+            edge = lambda k, y: [np.array([c[0] + d[i][0] * r[i] * k, y, c[2] + d[i][1] * r[i] * k]) for i in range(29)]
+            sole = [edge(0.01, floor + 0.01), edge(0.97, floor + 0.01), edge(1.0, floor - 0.01), edge(1.0, floor - 0.13), edge(0.96, floor - 0.15), edge(0.01, floor - 0.15)]
+            strips.append(sole)
+            tree = BVHTree.FromPolygons([tuple(x) for x in self.v], [f for f, _ in H.groups['body']])
+            toe = np.array([c[0] - sx * 0.12, 0, c[2] + (low[:, 2].max() - c[2]) * 0.62])
+            for s2 in (1, -1):
+                end = np.array([c[0] + s2 * sx * 0.42, 0, c[2] - 0.1])
+                line = []
+                for t in np.linspace(0, 1, 8):
+                    g = toe * (1 - t) + end * t
+                    hit = tree.ray_cast(Vector((g[0], floor + 1.2, g[2])), Vector((0, -1, 0)))[0]
+                    y = max(hit[1] if hit else floor, floor) + 0.02
+                    line.append((g[0], floor if t == 1 else y, g[2]))
+                strips.append([[np.array(a) + np.array([0, 0, -0.045]), np.array(a) + np.array([0, 0.018, 0]), np.array(a) + np.array([0, 0, 0.045])] for a in line])
+            n = len(sole) * 29 + 2 * 8 * 3
+            bones += [f'foot.{side}'] * n
+        return self.solid('Sandals', strips, material('Sandals', (0.06, 0.035, 0.03), 0.7, double=True), bones)
 
     def make_top(self):
         """The shirt, blouse or tee: cut from the CC0 garment, eased, sleeves at the wanted length."""
@@ -532,7 +800,7 @@ class Person:
             u.uv = u.uv * (size / 256 * 3)
         neck = bl(self.joint('neck01'))
         slice_mesh(o, (0, 0, neck[2] + 0.004), (0, -0.4, 1), lambda c: c.z > neck[2] - 0.12 and abs(c.x) < 0.14)
-        self.ease(o, 0.014)
+        self.ease(o, 0.01)
         front = neck[1] - 0.02
         for sx in (1, -1):
             slice_mesh(o, (sx * 0.034, 0, neck[2] - 0.1), (-sx, 0, 0.13), lambda c: c.y < front and -0.0001 < c.x * sx < 0.09)
@@ -609,7 +877,7 @@ class Person:
         man = s['gender'] == 'male'
         hip = self.joint('upperleg01.L')[1]
         top = hip + (0.95 if man else 1.35)
-        bottom = self.joint('foot.L')[1] - (0.12 if man else 0.22)
+        bottom = self.joint('foot.L')[1] + (0.34 if man else 0.12)
         cols, rows = 140, 52
         wrap = 2 * math.pi + 1.9
         start = -0.85 if man else 1.0  # where the outer edge lies, from the front
@@ -1002,7 +1270,7 @@ class Person:
         """Bakes soft contact shadow into vertex colours: under collars, in armpits, folds and eye sockets."""
         verts, faces = [], []
         for o in objects:
-            if o.name.startswith(('Brows', 'Lashes', 'Hat', 'Hair')):  # cards are mostly see-through
+            if o.name.startswith(LOOSE):  # cards are mostly see-through
                 continue
             off = len(verts)
             verts += [v.co.copy() for v in o.data.vertices]
@@ -1022,7 +1290,7 @@ class Person:
                 q = v.normal.to_track_quat('Z', 'Y')
                 start = v.co + v.normal * 0.0025
                 shut = 0.0
-                if not o.name.startswith(('Brows', 'Lashes', 'Hat', 'Hair')):
+                if not o.name.startswith(LOOSE):
                     for d in dirs:
                         dist = tree.ray_cast(start, q @ d, reach)[3]
                         if dist is not None:
@@ -1035,10 +1303,17 @@ class Person:
         s = self.s
         self.make_rig()
         body = self.make_body()
-        extras = [self.make_eyes(), self.make_hair()]
+        extras = [self.make_eyes(), self.make_hair(s['hair'], 'Hair')]
         if not CROWD:
             extras.append(self.make_card('eyebrows', s['brow'], 'Brows'))
             extras.append(self.make_card('eyelashes', 'eyelashes03' if s['gender'] == 'female' else 'eyelashes01', 'Lashes'))
+            extras.append(self.make_teeth())
+            extras += [self.make_hair(h, f'Hair{i + 2}') for i, h in enumerate(s.get('more', ()))]
+            extras += [self.make_glasses(), self.make_sandals()]
+            if s['gender'] == 'male':
+                extras += [self.make_whiskers('Moustache', s.get('grey', 0) and 0.9), self.make_whiskers('Beard', s.get('grey', 0) and 0.9), self.make_gaungbaung()]
+            else:
+                extras.append(self.make_flower())
         longyi = self.make_longyi()
         shirt = self.make_top()
         jacket = self.make_jacket(shirt) if s['top'] == 'taikpon' else None
@@ -1134,6 +1409,7 @@ class Person:
             if not pose:
                 select(o)
                 bpy.ops.object.vertex_group_limit_total(limit=4)
+                self.keys(o)
         if pose:
             self.bake_pose(pose, objects)
         print(self.name, {o.name: len(o.data.vertices) for o in objects})

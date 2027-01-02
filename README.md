@@ -121,12 +121,12 @@ says so.
   plant and water rice, then harvest, mill, and sell it. Buy supplies and sell
   collected goods at village and town shops.
 - **Play by yourself.** Saves stay in the browser. There is no multiplayer.
-- **Runs on more computers.** The **Graphics** menu at the foot of the page has
+- **Runs on more computers.** **Graphics** in the menu's Settings (**Esc**) has
   High, Medium and Low. Until one is picked, the game goes down a step by itself
   on a computer that cannot keep up.
 - **Live through three seasons.** Hot and dusty, then the rains, then a winter with
-  snow on every roof and field. Each lasts three game days; the **Season** menu
-  at the foot of the page holds the one you like. Snowy roads are slippery.
+  snow on every roof and field. Each lasts three game days; **Season**
+  in the menu's Settings (**Esc**) holds the one you like. Snowy roads are slippery.
 - **Keep the festivals of the year.** On the pagoda green in Thazin and on the lawn
   inside Mandalay Palace. Hot season, 08:00–18:00: **Thingyan**, with a stage,
   dancers and a water fight. The evening the rains end, 17:45–22:30: **Thadingyut**,
@@ -180,12 +180,17 @@ purse and save go with you. The older addresses `farm.html`, `mandalay.html` and
 | **J**, **M**, **B** | Journal, map, bag |
 | **K** | Sleep Mode: home and to bed from anywhere, and wake up again |
 | **L** | Light: by the clock, or held at day, sunset or night |
+| **Esc** | The menu: journal, map, bag, Game Mood, sleep, guide, settings and saves |
 | **/** | Guide: every key, driving, and where each Game Mood begins |
 
 How the parts fit together:
 
 - `src/game.ts` opens the save once and hands the same `Game` (player, village,
   money, clock, `save()`) to everything else.
+- `src/trip/theme.css` holds the colours and letters of everything drawn over
+  the world, `src/trip/hud.css` what is on the screen, and `src/trip/menu.ts` the
+  menu on **Esc**. Something shown while walking about gets the class `hud`, so
+  that races, matches and stories can clear the screen at once.
 - `src/mood/` is the Game Mood menu; `src/mood/moods.ts` lists the moods and
   `src/mood/types.ts` says what a mood may add. `src/farmlife/` is Farming Life,
   `src/curse/` is the Cursed Village and `src/race/` is Kings of the Moat Road.
@@ -230,7 +235,7 @@ post and the coconut-and-banana offering and raise the main house post
 
 One game day lasts 24 real minutes. Sleep on the mat in the family house after
 19:00 to pass the night. The game saves to browser storage every 10 seconds and
-after every job; **Save**, **Load** and **New game** are in the footer.
+after every job; **Save**, **Load** and **New game** are in the menu's Settings (**Esc**).
 
 Add `?dev` to the URL for a developer time skip: **T** adds 6 game hours and
 **Shift+T** adds one day.

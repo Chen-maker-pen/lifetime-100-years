@@ -8,6 +8,7 @@ import type { Driving } from '../drive';
 import type { Game } from '../game';
 import type { RingGame } from '../living/games';
 import type { JournalRow } from '../living/journal';
+import type { Ctx } from '../living/missions';
 import type { Say, T2 } from '../living/missions';
 import type { TalkChoice, TalkLine, Townsfolk, Townsman } from '../open/people';
 import type { OwnRow } from '../shops';
@@ -30,6 +31,24 @@ export interface MoodThing {
   name(): string;
   state(): string;
   menu(): { my: string; en: string; ok: boolean; reason?: string; go?: () => void }[];
+}
+
+/** A contest that costs years of life when it is lost: one of Grandpa's dreams, or a hard one. */
+export type Wager = 'dream' | 'hard';
+/** Years of life won and lost (src/dreams/years.ts). Only the life in which Grandpa's story is told has them. */
+export interface Stakes {
+  /** What winning pays, where `usual` is the prize elsewhere. */
+  prize(kind: Wager, usual: number): number;
+  /** Whether there are years enough left to lose. */
+  enough(kind: Wager): boolean;
+  /** What there is to lose, for the button that begins it. */
+  risk(kind: Wager): string;
+  /** And under it: what there is to win, or what is missing. */
+  say(kind: Wager, usual: number): string;
+  /** Takes the years, and says what is left. */
+  lose(kind: Wager): string;
+  /** How much slower Grandpa makes the others, as a share. */
+  help(): number;
 }
 
 /** What a mood is given to work with. Positions are in the world's metres (src/trip/layout.ts; `F()` turns farm metres into them). */
@@ -76,10 +95,13 @@ export interface MoodHost {
   keep(state: object): void;
   /** Writes the whole game down now. */
   persist(): void;
+  /** The main story of the open world (src/living/bell.ts), for a mood that tells it as part of its own. */
+  tale: { ctx: Ctx; bell: { frame: P2; turn: number; ring(): void; stay(on: boolean): void } };
   /** The farm that works by itself (src/auto). */
   auto: { readonly on: boolean; start(): void };
   /** Big letters that float up: what was just gained. */
   pop(text: string): void;
+  readonly stakes?: Stakes;
   /** Clears this mood's save and starts it again from the beginning. */
   restart(): void;
 }
@@ -150,6 +172,10 @@ export interface MoodRun {
    * mood's own things and vehicles. Farm work waits.
    */
   readonly alarm?: boolean;
+  /** A scene is being played in the open street: people go about their day, but the new player's guide keeps quiet. */
+  readonly scene?: boolean;
+  /** Someone of the mood's own has the passenger's seat, so nobody else asks for a ride. */
+  readonly full?: boolean;
   /** No going home to sleep just now, for the same reasons or in the middle of a fight. */
   readonly restless?: boolean;
   /** Things of the mood that E goes to before the farm's own jobs and the people standing by. */

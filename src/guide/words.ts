@@ -18,7 +18,7 @@ export interface Lesson {
 export const LESSONS: Lesson[] = [
   { id: 'look', title: ['ပတ်ကြည့်ပါ', 'Look around'], text: ['mouse ကို ဖိထားပြီး ဘယ်ညာ ဆွဲပါ။ ဘီးလှိမ့်ရင် အနီးအဝေး ပြောင်းမယ်။', 'Hold the mouse button and drag left or right. The wheel zooms.'] },
   { id: 'walk', title: ['လမ်းလျှောက်ပါ', 'Walk'], text: ['ဒီခလုတ်တွေကို ဖိထားပြီး လျှောက်ပါ။ Shift ပါ တွဲဖိရင် ပြေးမယ်။', 'Hold these keys to walk. Hold Shift as well to run.'], keys: [['KeyW', 'W'], ['KeyA', 'A'], ['KeyS', 'S'], ['KeyD', 'D'], ['ShiftLeft', 'Shift']] },
-  { id: 'go', title: ['ရွှေရောင်မြှားဆီ သွားပါ', 'Follow the gold arrow'], text: ['မြှားက အခုသွားရမယ့်နေရာကို ပြတယ်။ ဘာလုပ်ရမလဲကို ညာဘက်အပေါ်က “လုပ်ရန်” မှာ အမြဲရေးထားတယ်။', 'It points to where you are needed. What to do there is always written at the top right, under Activities.'] },
+  { id: 'go', title: ['ရွှေရောင်မြှားဆီ သွားပါ', 'Follow the gold arrow'], text: ['မြှားက အခုသွားရမယ့်နေရာကို ပြတယ်။ ဘာလုပ်ရမလဲကို ညာဘက်အပေါ်မှာ အမြဲရေးထားတယ်။', 'It points to where you are needed. What to do there is always written at the top right.'] },
   { id: 'use', title: ['E နှိပ်ပြီး လုပ်ပါ', 'Press E to do it'], text: ['အနားကပ်ပြီး E နှိပ်ပါ။ လူဆို စကားပြောမယ်၊ ပစ္စည်းဆို ကောက်မယ်၊ သုံးမယ်။ mouse နဲ့ click လုပ်လည်း ရတယ်။', 'Go up close and press E to talk, pick up or use. A click works too.'], keys: [['KeyE', 'E']] },
   { id: 'map', title: ['မြေပုံကြည့်ပါ', 'Open the map'], text: ['M နှိပ်ရင် ရွာတွေ၊ မန္တလေးနဲ့ ကိုယ်ရောက်နေတဲ့နေရာကို မြင်ရမယ်။', 'M shows the villages, Mandalay and where you are.'], shut: ['M ထပ်နှိပ်ပြီး ပိတ်ပါ', 'Press M again to close it'], keys: [['KeyM', 'M']] },
   { id: 'journal', title: ['မှတ်စုစာအုပ် ဖွင့်ပါ', 'Open your journal'], text: ['J ထဲမှာ ဇာတ်လမ်းနဲ့ လုပ်စရာအားလုံး ရှိတယ်။', 'J holds the stories and everything there is to do.'], shut: ['တစ်ခုခုကို click လုပ်ရင် လမ်းပြမယ်။ J ထပ်နှိပ်ပြီး ပိတ်ပါ', 'Click one to be shown the way. Press J again to close'], keys: [['KeyJ', 'J']] },
@@ -34,6 +34,7 @@ export const KEYS: [caps: string[], what: T2][] = [
   [['B'], ['အိတ်', 'Bag']],
   [['V'], ['မြင်ကွင်းပြောင်း', 'Change the view']],
   [['K'], ['အိမ်ပြန်အိပ်', 'Go home and sleep']],
+  [['Esc'], ['မီနူး: ဆက်တင်၊ သိမ်း၊ ဘဝပြောင်း', 'Menu: settings, save, Game Mood']],
 ];
 
 export const DRIVING: { text: T2; keys: [caps: string[], what: T2][] } = {
@@ -48,6 +49,7 @@ export const DRIVING: { text: T2; keys: [caps: string[], what: T2][] } = {
 
 /** Where to begin in each game mood. */
 export const FIRST: Record<MoodId, T2> = {
+  dreams: ['အဖိုးကို ဆိုက်ကားပေါ်တင်ပြီး မြှားအတိုင်း နင်းပါ။ J နှိပ်ရင် အိပ်မက်စာအုပ် ဖွင့်မယ်။', 'Take Grandpa in the trishaw and follow the arrows. J opens his notebook of dreams.'],
   farm: ['ပျိုးစည်းကောက်ပြီး စပါးစိုက်ပါ။ O နှိပ်ရင် လယ်က သူ့ဘာသာ အလုပ်လုပ်မယ်။', 'Pick up the seedlings and plant rice. Press O and the farm works by itself.'],
   bell: ['သဇင်ရွာ လက်ဖက်ရည်ဆိုင်က ဦးဖိုးသာနဲ့ စကားပြောပါ။', 'Talk to U Phoe Thar at Thazin’s tea stall.'],
   paint: ['ဦးစိန်ဝင်းနဲ့ စကားပြောပြီး အဖွဲ့ရွေးပါ။ ပွဲထဲမှာ mouse နဲ့ ချိန်၊ click နဲ့ ပစ်။', 'Talk to U Sein Win and pick a side. In the match, aim with the mouse and click to shoot.'],

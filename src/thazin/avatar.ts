@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { acting, clock, type Gesture } from '../audio/acting';
 import { bare, bareMaterial } from '../sky/bare';
-import { GESTURES, HEADS } from './gestures';
+import { featuresOf, type Features } from './faces';
+import { makeFlesh, makePaint, splash } from './flesh';
+import { GESTURES, HEADS, type ArmPose } from './gestures';
+import { pickStance, STANCES } from './stance';
 import { Retarget, whenVillager, type ModelName } from './villager';
 
 // A villager: the rigged Blender body (src/thazin/villager.ts) posed from a
@@ -64,6 +67,8 @@ export interface Look {
   build?: number;
   /** Which rigged body to wear (default: elder when old, else one of the two men, by the clothes' colours); false keeps the built-in figure. */
   model?: ModelName | false;
+  /** What makes the face and the head their own; whatever is not said is chosen by the clothes' colours. */
+  face?: Features;
 }
 
 /** Complexions of the Dry Zone, from field-brown to fair. */
@@ -301,6 +306,17 @@ export class Avatar {
   private retarget: Retarget | null = null;
   private builtIn: THREE.Mesh[] = [];
   private lids: { angle: number }[] = [];
+  private eyes: { angle: number; turn: number }[] = [];
+  private glance = { yaw: 0, pitch: 0, next: 0 };
+  /** Meshes that carry the face, for smiles and surprise. */
+  private faces: THREE.Mesh[] = [];
+  private smile = 0;
+  private wow = 0;
+  private features: Features = {};
+  /** 0 old, 1 woman, 2 other men: who stands how. */
+  private kind: 0 | 1 | 2 = 2;
+  private stance = { now: -1, k: 0, left: Math.random() * 5, lean: 0 };
+  private paint = makePaint();
   private life = Math.random() * 100;
   private nextBlink = 1 + Math.random() * 4;
 
@@ -462,6 +478,11 @@ export class Avatar {
     const model = look.model === false ? null : pickModel(look);
     if (model) {
       const rest = this.restPose();
+      const mine = !look.hat && look.outfit === 'longyi';
+      this.features = { ...(look.face || look.outfit !== 'longyi' ? {} : featuresOf(model, identity(look))), sandals: mine, ...look.face };
+      this.kind = look.old ? 0 : model === 'woman' || model === 'auntie' ? 1 : 2;
+      const tall = this.features.tall ?? 1, wide = tall * Math.pow(build, 0.6);
+      this.body.scale.set(wide, tall, wide);
       whenVillager(model, (copy) => this.dress(copy, look, rest));
     }
   }
@@ -548,8 +569,10 @@ export class Avatar {
     model.rotation.y = Math.PI; // the model faces +z, the villager -z
     const feet = model.getObjectByName('Body') ?? model; // clothes may reach lower than the soles
     const box = new THREE.Box3().setFromObject(feet);
-    model.position.y = -box.min.y - 0.01;
+    model.position.y = -box.min.y - (this.features.sandals ? -0.012 : 0.01);
     const whole: THREE.SkinnedMesh[] = [];
+    const f = this.features;
+    this.faces = [];
     model.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isMesh) return;
@@ -565,11 +588,28 @@ export class Avatar {
       if (name.startsWith('Shirt')) mat.color.set(look.shirt ?? '#e7dcc4');
       if (name.startsWith('Jacket')) mat.color.set(look.jacket ?? '#b49a6c');
       if (name.startsWith('Longyi')) mat.color.set(look.longyi ?? '#41513f').multiplyScalar(1 / WEAVE_MID);
-if (name.startsWith('Hat')) m.visible = !!hatted;
-      if (name.startsWith('Hair')) {
+      if (name.startsWith('Hat')) m.visible = !!hatted;
+      const own = { Hair: (f.hair ?? 1) === 1, Hair2: f.hair === 2, Hair3: f.hair === 3, Moustache: f.moustache, Beard: f.beard, Glasses: f.glasses, Gaungbaung: f.wrap, Flower: f.flower, Sandals: f.sandals }[name];
+      if (own !== undefined || ['Moustache', 'Beard', 'Glasses', 'Gaungbaung', 'Flower', 'Sandals'].includes(name)) m.visible = !!own;
+      if (name === 'Gaungbaung' && f.wrap) mat.color.set(f.wrap);
+      if (m.morphTargetDictionary) {
+        const at = m.morphTargetDictionary, k = m.morphTargetInfluences!;
+        k[at.Round] = f.round ?? 0;
+        k[at.Long] = f.long ?? 0;
+        k[at.Strong] = f.strong ?? 0;
+        this.faces.push(m);
+      }
+      if (name.startsWith('Hair') || name === 'Moustache' || name === 'Beard') {
         // strands are cut out of the card, not blended, so they sort and cast shadows correctly
         mat.transparent = false;
         mat.alphaTest = 0.45;
+        // soft ends, where the screen is smoothed; the picture's own alpha is left alone, or the page shows through
+        mat.alphaToCoverage = true;
+        mat.blending = THREE.CustomBlending;
+        mat.blendSrc = THREE.OneFactor;
+        mat.blendDst = THREE.ZeroFactor;
+        mat.blendSrcAlpha = THREE.ZeroFactor;
+        mat.blendDstAlpha = THREE.OneFactor;
         mat.depthWrite = true;
       }
       if (name.startsWith('Brows') || name.startsWith('Lashes')) {
@@ -578,9 +618,17 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
         m.renderOrder = 1;
       }
       if (name.startsWith('Eyes')) mat.envMapIntensity = 1.4;
+      if (name.startsWith('Teeth')) { mat.emissive.copy(mat.color); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.22; } // no light gets in there
     });
     this.body.add(model);
     this.body.updateMatrixWorld(true);
+    // packed models keep their true size in the bones, so the standing body is found through one of them
+    const toBody = new THREE.Matrix4().copy(this.body.matrixWorld).invert();
+    for (const m of whole) {
+      if (!m.isSkinnedMesh || /^(Brows|Lashes|Eyes|Teeth|Glasses)/.test(m.name)) continue;
+      const rest = new THREE.Matrix4().multiplyMatrices(toBody, m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
+      makeFlesh(m.material as THREE.MeshStandardMaterial, this.paint, rest, m.name.startsWith('Body'));
+    }
     // bones move the skin where the shape's own bounds do not follow, so a roomy ball
     // round the whole body says whether anyone is in view, standing, sitting or lying down
     const middle = this.body.localToWorld(new THREE.Vector3(0, 0.8, 0));
@@ -633,6 +681,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     if (this.clothes) this.wear(this.clothes);
     if (this.haunt) this.stain();
     this.lids = ['orbicularis03L', 'orbicularis03R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
+    this.eyes = ['eyeL', 'eyeR'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.jaw = this.retarget.addNod('jaw');
     this.brows = ['oculi01L', 'oculi01R'].map((n) => this.retarget!.addNod(n)).filter((n) => !!n);
     this.retarget.sync();
@@ -655,6 +704,11 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     for (const l of this.lids) l.angle = LID * (this.asleep ? 1 : closing);
   }
 
+  /** Paint on them: `side` radians round from the front, `height` metres up. */
+  splash(side: number, height: number, color: THREE.ColorRepresentation) { splash(this.paint, side, height, color); }
+  /** And washed off again. */
+  rinse() { this.paint.n.value = 0; }
+
   /** One gesture, whether or not anything is said: a wave, a nod. */
   react(gesture: Gesture, seconds = 1.8) { this.once = { gesture, t: 0, long: seconds }; }
 
@@ -671,11 +725,23 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     if (on && g !== this.doing && this.shown < 0.12) { this.doing = g; this.doingT = 0; }
     this.shown += ((on && g === this.doing ? 1 : 0) - this.shown) * (1 - Math.exp(-dt * (on ? 7 : 5)));
     this.doingT += dt * this.manner.pace;
-    const open = now?.open ?? 0;
+    const open = now?.open ?? (g === 'laugh' && !now ? (0.55 + 0.35 * Math.sin(this.life * 13)) * this.shown : 0);
 
     // ----- the face
     if (this.jaw) this.jaw.angle += (-open * 0.17 - this.jaw.angle) * Math.min(1, dt * 22);
     for (const b of this.brows) b.angle += ((g === 'ask' || g === 'startle' ? 0.14 : g === 'spirited' || g === 'laugh' ? 0.09 : open * 0.05) - b.angle) * Math.min(1, dt * 8);
+
+    // a smile of their own, more of one in company; a start opens everything
+    const grim = this.haunt > 0.3 || this.asleep;
+    const glad = g === 'laugh' ? 1 : g === 'wave' || g === 'bow' || g === 'spirited' ? 0.8 : g === 'sad' || g === 'startle' ? 0 : g === 'no' ? 0.1
+      : 0.28 + (this.features.cheer ?? 0) * 0.2 + this.gaze.k * 0.3 + Math.max(0, Math.sin(this.life * 0.37)) * 0.15;
+    this.smile += ((grim ? 0 : glad) - this.smile) * Math.min(1, dt * 4);
+    this.wow += ((!grim && on && g === 'startle' ? 1 : !grim && g === 'ask' ? 0.3 : 0) - this.wow) * Math.min(1, dt * 9);
+    for (const m of this.faces) {
+      const at = m.morphTargetDictionary!, k = m.morphTargetInfluences!;
+      k[at.Smile] = this.smile * (1 - this.wow);
+      k[at.Wow] = this.wow;
+    }
 
     // ----- the eyes and head: to the speaker, or to the player when they are close
     const me = Avatar.me === this;
@@ -718,6 +784,21 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
     this.head.rotation.y = this.head.rotation.y * (1 - z.k) + z.yaw * z.k * 0.75;
     this.head.rotation.x += z.pitch * z.k * 0.8;
 
+    // the eyes get there before the head does, and never rest for long
+    const gl = this.glance;
+    if ((gl.next -= dt) < 0) {
+      const held = z.k > 0.5;
+      gl.next = 0.5 + Math.random() * (held ? 2.5 : 2);
+      gl.yaw = (Math.random() - 0.5) * (held ? 0.1 : 0.4);
+      gl.pitch = (Math.random() - 0.6) * (held ? 0.06 : 0.2);
+    }
+    const ahead = want ? THREE.MathUtils.clamp((yaw - z.yaw * z.k) * 0.7 + z.yaw * z.k * 0.05, -0.3, 0.3) : 0;
+    for (const eye of this.eyes) {
+      const q = Math.min(1, dt * 28);
+      eye.turn += ((grim ? 0 : ahead + gl.yaw) - eye.turn) * q;
+      eye.angle += ((grim ? 0 : gl.pitch) - eye.angle) * q;
+    }
+
     // ----- the words in the head: a dip on every stressed syllable, and what the gesture asks
     const k = this.shown * this.manner.size;
     const t = this.doingT;
@@ -733,6 +814,7 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
 
     // ----- the hands
     const hands = this.hold === 'none' && (this.work === 'none' || (this.work === 'sit' && this.lounging));
+    this.stand(dt, speed, free && !me && hands && this.work === 'none');
     const pose = hands && k > 0.01 ? GESTURES[this.doing](t, open, sec) : null;
     this.arms.forEach((a, i) => {
       const s = a.side;
@@ -740,14 +822,58 @@ if (name.startsWith('Hat')) m.visible = !!hatted;
       const w = p ? Math.min(1, this.shown * (pose.exact ? 1 : 0.6 + 0.4 * this.manner.size)) : 0;
       a.shoulder.rotation.y = 0;
       a.wrist.rotation.set(0, 0, 0);
-      if (!p || !w) return;
-      a.shoulder.rotation.x += (p[0] - a.shoulder.rotation.x) * w;
-      a.shoulder.rotation.z += (s * p[1] - a.shoulder.rotation.z) * w;
-      a.shoulder.rotation.y = s * p[2] * w;
-      a.elbow.rotation.x += (p[3] - a.elbow.rotation.x) * w;
-      a.wrist.rotation.x = (p[4] ?? 0) * w;
-      a.wrist.rotation.z = s * (p[5] ?? 0) * w;
+      const idle = this.stance.k > 0.001 ? STANCES[this.stance.now] : null;
+      if (idle) this.hold1(a, s < 0 ? idle.left : idle.right, this.stance.k);
+      if (p && w) this.hold1(a, p, w);
     });
+  }
+
+  /** Brings one arm towards a pose. */
+  private hold1(a: Arm, p: ArmPose, w: number) {
+    const s = a.side, sh = a.shoulder.rotation, wr = a.wrist.rotation;
+    sh.x += (p[0] - sh.x) * w;
+    sh.z += (s * p[1] - sh.z) * w;
+    sh.y += (s * p[2] - sh.y) * w;
+    a.elbow.rotation.x += (p[3] - a.elbow.rotation.x) * w;
+    wr.x += ((p[4] ?? 0) - wr.x) * w;
+    wr.z += (s * (p[5] ?? 0) - wr.z) * w;
+  }
+
+  /** Standing about: the weight on one leg, the arms somewhere comfortable, and a change of both before long. */
+  private stand(dt: number, speed: number, idle: boolean) {
+    const st = this.stance;
+    const still = idle && speed < 0.15;
+    st.left -= dt;
+    // one way of standing is left before the next is taken up
+    const leaving = !still || st.left < 0 || st.now < 0;
+    st.k = Math.max(0, Math.min(1, st.k + (leaving ? -dt * 1.8 : dt * 1.3)));
+    if (st.now < 0 && still) { // met already standing about
+      st.now = pickStance(this.kind, -1);
+      st.k = 1;
+      st.left = 4 + Math.random() * 11;
+      st.lean = STANCES[st.now].lean;
+    } else if (still && leaving && st.k <= 0) {
+      st.now = pickStance(this.kind, st.now);
+      st.left = 7 + Math.random() * 11;
+      if (Math.random() < 0.2 && !this.once) this.react('think', 2.6);
+    }
+    const s = STANCES[st.now];
+    const e = st.k * st.k * (3 - 2 * st.k);
+    const goal = still && s ? s.lean * (1 + 0.15 * Math.sin(this.life * 0.5)) : 0;
+    st.lean += (goal - st.lean) * Math.min(1, dt * 2.5);
+    const over = st.lean * 0.034;
+    this.body.position.x = over;
+    if (Math.abs(over) < 1e-4) { for (const l of this.legs) l.hip.rotation.z = 0; return; }
+    // the feet stay where they are, and the free knee gives
+    this.legs.forEach((l, i) => {
+      l.hip.rotation.z = -over / LEG;
+      const free = Math.max(0, (i === 0 ? 1 : -1) * st.lean);
+      l.hip.rotation.x += free * 0.12;
+      l.knee.rotation.x -= free * 0.25;
+      l.ankle.rotation.x += free * 0.13;
+    });
+    this.upper.rotation.z += over * 1.1;
+    if (s?.head) { this.head.rotation.x += s.head[0] * e; this.head.rotation.y += s.head[1] * e; this.head.rotation.z += s.head[2] * e - over * 0.7; }
   }
 
   /**

@@ -17,6 +17,13 @@ const KNOWN: [start: string, sex: Sex, age: Age, own?: Tuned][] = [
   ['ဆရာတော်', 'm', 'old', { pitch: 0.78, throat: 0.88, pace: 0.84, lilt: 0.7, breath: 0.15, age: 0.45, edge: -0.4 }],
   ['စုန်းမကြီး', 'f', 'old', { pitch: 0.74, throat: 0.98, pace: 0.8, lilt: 1.5, breath: 0.45, age: 1, edge: 0.8 }],
   ['မြမှိုင်း', 'f', 'grown', { pitch: 0.9, throat: 0.95, pace: 0.86, lilt: 0.8, breath: 0.6, edge: -0.6 }],
+  ['အဖိုးသက်ရှည်', 'm', 'old', { pitch: 1.1, throat: 0.97, pace: 0.96, lilt: 1.55, breath: 0.25, age: 0.95, edge: 0.3 }],
+  ['ခင်လေး', 'f', 'old', { pitch: 1.0, throat: 0.99, pace: 0.92, lilt: 1.3, breath: 0.25, age: 0.7, edge: 0.2 }],
+  // the four who do not believe a word of his ghost story
+  ['ငတိုး', 'm', 'young', { pitch: 1.5, throat: 1.24, pace: 1.1, lilt: 1.5, edge: 0.3 }],
+  ['ဖိုးခွား', 'm', 'young', { pitch: 1.42, throat: 1.28, pace: 0.96, lilt: 1.1, breath: 0.15 }],
+  ['နီနီ', 'f', 'young', { pitch: 1.34, throat: 1.26, pace: 1.06, lilt: 1.4 }],
+  ['မိစု', 'f', 'young', { pitch: 1.22, throat: 1.2, pace: 1.12, lilt: 0.95, edge: 0.4 }],
   ['အဘွား', 'f', 'old', { pitch: 0.86, throat: 0.96, pace: 0.82, lilt: 1.1, breath: 0.3, age: 0.9 }],
   ['ကိုယ်တိုင်', 'm', 'grown', { pitch: 1.08, throat: 1.02, pace: 1.04, lilt: 1.1 }],
   ['ကားဆရာ', 'm', 'grown', { pitch: 0.86, throat: 0.93, pace: 1.02, lilt: 0.85, edge: 0.6 }],

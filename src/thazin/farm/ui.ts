@@ -1,4 +1,5 @@
 import type { DialogView, MenuView, TripUI } from '../../trip/ui';
+import { pic } from '../../shops/pics';
 import { count, kyatText, myNum } from './logic';
 import { ITEMS, type ShopItem } from './rules';
 import type { PlayerState, Tool, VillageState } from './state';
@@ -61,6 +62,7 @@ export class FarmUI {
       button.querySelector('.my')!.textContent = ITEMS[s.item].my;
       button.querySelector('.en')!.textContent = s.ok.ok ? ITEMS[s.item].en : s.ok.message.split(' · ').pop()!;
       button.querySelector('.price')!.textContent = kyatText(s.price);
+      button.prepend(pic(s.item));
       button.addEventListener('click', () => this.onBuy(i));
       li.append(button);
       return li;

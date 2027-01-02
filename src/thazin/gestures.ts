@@ -6,8 +6,8 @@ import type { Gesture } from '../audio/acting';
 // the person favours. Burmese manners: hands together for thanks and greeting,
 // an open hand rather than a finger to point the way.
 
-type Arm = [number, number, number, number, number?, number?];
-interface Pose { one?: Arm; other?: Arm; both?: Arm; /** The shape matters: everybody makes it in full. */ exact?: true; }
+export type ArmPose = [number, number, number, number, number?, number?];
+interface Pose { one?: ArmPose; other?: ArmPose; both?: ArmPose; /** The shape matters: everybody makes it in full. */ exact?: true; }
 
 const s = Math.sin;
 /** Up quickly, held, with a small beat in it. */
@@ -46,7 +46,7 @@ export const HEADS: Partial<Record<Gesture, (t: number) => [number, number, numb
   beckon: () => [0.04, 0, 0.06],
   point: () => [0, -0.25, 0],
   ask: () => [0.06, 0, 0.17, 0.02],
-  laugh: (t) => [0.2 + s(t * 14) * 0.05, 0, 0.05, 0.1 + s(t * 14) * 0.02],
+  laugh: (t) => [0.1 + s(t * 14) * 0.05, 0, 0.05, 0.1 + s(t * 14) * 0.02],
   count: () => [-0.08, 0, 0.05],
   spirited: (t) => [s(t * 6) * 0.07, 0, s(t * 3) * 0.06, -0.06],
   think: () => [0.1, 0.18, 0.1],

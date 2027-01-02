@@ -5,6 +5,7 @@ import { PLAYER_LOOK } from '../thazin/looks';
 import { createAtmosphere } from '../sky/atmosphere';
 import { nextWeather, override, overrideFrom, pickSeason, seasonPicked, SEASONS, sky, type Season } from '../sky/state';
 import type { FarmHost } from '../thazin/farm/host';
+import './theme.css';
 import '../thazin/thazin.css';
 import '../thazin/farm/farm.css';
 import { HOUSE, START } from '../thazin/terrain';
@@ -25,6 +26,8 @@ import { DetailCuller } from '../city/detail';
 import { placeAll, rememberPlaces } from '../city/still';
 import { MIRRORED } from '../mandalay/kit';
 import './trip.css';
+import './hud.css';
+import { GameMenu } from './menu';
 import { MoodMenu } from '../mood/menu';
 import { playing } from '../mood/moods';
 import { Guide } from '../guide';
@@ -312,12 +315,14 @@ window.addEventListener('keydown', (e) => {
   sound.unlock();
   if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash') e.preventDefault();
   if (e.repeat) return;
+  if (menu.key(e.code)) return;
   if (!chapter.asleep && !moodMenu.isOpen && guide.key(e.code)) return;
   if (!chapter.asleep && moodMenu.key(e.code)) return;
   if (armed && e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
   if (armed && e.code === 'KeyF') { chapter.shooter?.sights(true); return; }
   if (chapter.key(e.code)) return;
   if (chapter.asleep) return;
+  if (e.code === 'Escape') { if (ui.bagOpen) ui.toggleBag(); else menu.open(); return; }
   if (e.code === 'KeyP') { stats = !stats; return; }
   if (e.code === 'KeyB') { ui.toggleBag(); return; }
   if (e.code === 'KeyV') { setView(view === 'first' ? 'third' : 'first'); return; }
@@ -336,11 +341,11 @@ window.addEventListener('blur', () => { keys.clear(); chapter.shooter?.trigger(f
 const muteButton = document.querySelector<HTMLButtonElement>('#mute')!;
 muteButton.addEventListener('click', () => {
   sound.unlock();
-  muteButton.textContent = sound.toggleMute() ? 'Sound off' : 'Sound on';
+  muteButton.setAttribute('aria-checked', String(!sound.toggleMute()));
   muteButton.blur();
 });
 const voicesButton = document.querySelector<HTMLButtonElement>('#voices')!;
-const showVoices = () => { voicesButton.textContent = `စကားသံ · Voices ${voices.on ? 'on' : 'off'}`; };
+const showVoices = () => { voicesButton.setAttribute('aria-checked', String(voices.on)); };
 showVoices();
 voicesButton.addEventListener('click', () => {
   sound.unlock();
@@ -352,11 +357,15 @@ const press = (id: string, fn: (b: HTMLButtonElement) => void) => {
   const b = document.querySelector<HTMLButtonElement>(id)!;
   b.addEventListener('click', () => { fn(b); b.blur(); });
 };
-press('#sleep', () => chapter.sleep());
+press('#sleep', () => { chapter.pause(false); chapter.sleep(); });
 press('#wake', () => chapter.wake());
 press('#save', () => { chapter.persist(); ui.toast(game.frozen ? 'စမ်းသပ်ဆန်နဲ့ဆို မသိမ်းဘူး · Nothing is saved while testing' : 'သိမ်းပြီးပါပြီ · Saved', !game.frozen); });
 // back to the last save: whatever happened since is dropped
 press('#load', () => { game.freeze(); location.reload(); });
+const menu = new GameMenu({
+  onOpen: () => { keys.clear(); if (caught()) document.exitPointerLock(); },
+  now: () => ({ ...chapter.seen.goal, ...ui.standing(game.money, game.minutes, game.player.timeWallet) }),
+});
 const moodMenu = new MoodMenu({
   fresh: game.fresh,
   save: () => chapter.persist(), forget: () => game.freeze(), restart: () => game.restart(),
@@ -374,8 +383,9 @@ let sure = 0;
 press('#new', (b) => {
   if (performance.now() - sure < 4000) { game.restart(); return; }
   sure = performance.now();
+  const was = b.innerHTML;
   b.textContent = 'အကုန်ဖျက်မလား · Erase and restart?';
-  setTimeout(() => { b.textContent = 'New game'; }, 4000);
+  setTimeout(() => { b.innerHTML = was; }, 4000);
 });
 
 /** Dev: lets time pass. */
@@ -665,7 +675,7 @@ function frame(now: number) {
   const dt = Math.min(raw / 1000, 0.05);
   elapsed += dt;
   wind.value = elapsed;
-  chapter.pause(moodMenu.isOpen || guide.isOpen || !boot.over);
+  chapter.pause(menu.isOpen || moodMenu.isOpen || guide.isOpen || !boot.over);
   const sx = player.x;
   const sz = player.z;
   walk(dt);
@@ -726,8 +736,10 @@ function frame(now: number) {
   if (every > 1 && ++shadowTurn >= every) { shadowTurn = 0; lighting.sun.shadow.needsUpdate = true; }
   detail.update(dt, camera.position);
   camera.updateMatrixWorld();
-  guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, moodMenu.isOpen || guide.isOpen);
+  guide.update(dt, { x: player.x, z: player.z, yaw, ...chapter.seen }, menu.isOpen || moodMenu.isOpen || guide.isOpen);
   placeAll(scene);
+  // the big map covers everything
+  if (chapter.seen.mapOpen && boot.over) return;
   if (!lite && quality.now.mirror) world.landmarks.mirror.render(renderer, scene, camera, elapsed, sky.rain);
   chapter.drive.reflect(renderer, frameAvg > 21);
   renderer.render(scene, camera);
@@ -738,7 +750,7 @@ function frame(now: number) {
   if (boot.over && elapsed > 10 && !document.hidden && quality.watch(dt, frameAvg, pixelRatio > least)) {
     requality();
     renderer.render(scene, camera);
-    ui.toast('ပိုချောအောင် ရုပ်ထွက်ကို လျှော့ထားတယ်။ အောက်ခြေက Graphics မှာ ပြောင်းလို့ရတယ် · Graphics turned down to run smoothly. Change it at the foot of the page', true);
+    ui.toast('ပိုချောအောင် ရုပ်ထွက်ကို လျှော့ထားတယ်။ Esc ထဲက ဆက်တင်မှာ ပြောင်းလို့ရတယ် · Graphics turned down to run smoothly. Change it in Settings (Esc)', true);
   }
   if (resTimer > (lite ? 1 : 2) && elapsed > 6) {
     resTimer = 0;

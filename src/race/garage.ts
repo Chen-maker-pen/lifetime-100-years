@@ -26,6 +26,7 @@ const POSTS: Record<FriendId, Post> = {
   sein: { at: { x: GARAGE.x + 1.2, z: FRONT + 0.7 }, face: { x: GARAGE.x + 1.2, z: FRONT - 8 } },
   thiha: { at: { x: GARAGE.x + 6.4, z: FRONT - 3.6 } },
   ye: { at: { x: GARAGE.x + 7.5, z: FRONT - 2.7 } },
+  thet: { at: { x: TABLE.x - 0.95, z: TABLE.z - 0.7 }, sit: true },
 };
 
 export interface Member { id: FriendId; body: Avatar; x: number; z: number; y: number; h: number; sit: boolean; here: boolean; }

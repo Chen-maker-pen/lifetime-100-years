@@ -137,7 +137,7 @@ export function createAuto(env: AutoEnv) {
     box.classList.toggle('on', on);
     document.body.classList.toggle('autofarm', on);
     box.classList.toggle('busy', on || busy);
-    my.textContent = on ? `${hurry > 1 ? '⏩ ' : ''}${line[0]}` : '▶ အလိုအလျောက် လယ်လုပ်';
+    my.textContent = on ? `${hurry > 1 ? '⏩ ' : ''}${line[0]}` : 'အလိုအလျောက် လယ်လုပ်';
     en.textContent = on ? `${line[1]} · O ရပ် / stop` : 'Auto farm: one click does it all';
     list.replaceChildren(...picks.map((q) => {
       const b = document.createElement('button');
