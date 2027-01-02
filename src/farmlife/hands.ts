@@ -89,7 +89,10 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
   yard.add(team.root);
   const rig: Rig & { mine: boolean; plot: number } = { x: 0, z: 0, h: Math.PI / 2, v: 0, mine: false, plot: -1 };
   let hitched: Body | null = null;
-  const corner = (q: Plot) => { Object.assign(rig, { x: 7.5, z: q.z - 5.4, h: Math.PI / 2, v: 0, plot: q.id }); };
+  /** Whether a plot has anything for the plough; with nothing to do they stand off the crops, beside the field. */
+  const wanted = (q: Plot) => s.land[q.id]?.some((row) => row.s === 'raw') ?? false;
+  let parked = false;
+  const corner = (q: Plot) => { parked = !wanted(q); Object.assign(rig, parked ? { x: 4.6, z: q.z - 7.6, h: 0, v: 0, plot: q.id } : { x: 7.5, z: q.z - 5.4, h: Math.PI / 2, v: 0, plot: q.id }); };
   /** Plots the player works; one kept by Grandpa's dream is not among them. */
   const mine = () => PLOTS.filter((q) => s.land[q.id] && land.patch?.plot !== q.id);
 
@@ -174,7 +177,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
     if (rig.mine) return { text: ['ထွန်ကို ထားခဲ့မယ်', 'Let go of the plough'], go: drop };
     const f = me();
     if (labour && !labour.left.some((q) => gap(q, f) < 30)) return null;
-    if (team.root.visible && gap(f, rig) < 1.7) return { text: ['ထွန်ကိုင်ပြီး လယ်ထွန်မယ်', 'Take the plough'], go: () => { hitched = o.hitch(); yokeUp(); const q = F(rig.x, rig.z); rig.mine = true; host.setPose(q.x, q.z, rig.h); p.vx = p.vz = 0; last = { x: p.x, z: p.z }; } };
+    if (team.root.visible && !parked && gap(f, rig) < 1.7) return { text: ['ထွန်ကိုင်ပြီး လယ်ထွန်မယ်', 'Take the plough'], go: () => { hitched = o.hitch(); yokeUp(); const q = F(rig.x, rig.z); rig.mine = true; host.setPose(q.x, q.z, rig.h); p.vx = p.vz = 0; last = { x: p.x, z: p.z }; } };
     const near = s.can < CAN && [ORCHARD_JAR, ...mine().map(jarAt)].some((q) => gap(f, q) < 1.25);
     if (near) return { text: ['ရေပုံးထဲ ရေဖြည့်မယ်', 'Fill the can'], go: () => { s.can = CAN; busy('bend', 0.9); show('can', 3); host.sound.pour(1.1); } };
     return null;
@@ -262,7 +265,7 @@ export function createHands(host: MoodHost, s: FarmState, land: Land, work: Work
       const f = me();
       if (!rig.mine) {
         const near = mine().sort((a, b) => Math.abs(a.z - f.z) - Math.abs(b.z - f.z))[0];
-        if (!near) rig.plot = -1; else if (near.id !== rig.plot && (rig.plot < 0 || gap(f, rig) > 14)) corner(near);
+        if (!near) rig.plot = -1; else if ((near.id !== rig.plot || parked === wanted(near)) && (rig.plot < 0 || gap(f, rig) > (near.id !== rig.plot ? 14 : 4))) corner(near);
       }
       // hired hands and the farm that works by itself bring a team of their own
       team.root.visible = rig.plot >= 0 && !host.auto.on && !work.mine;
