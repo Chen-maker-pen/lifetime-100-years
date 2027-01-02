@@ -167,9 +167,9 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
     for (const o of sheafs) o.visible = false;
     let n = 0;
     const show = (x: number, z: number, up: number, turn: number) => { const o = sheafs[n] ?? (sheafs[n] = makeSheaf()); n++; o.visible = true; put(o, x, z, up, turn); return o; };
-    sheaves.forEach((q, i) => show(q.x - 0.4, q.z, 0.02, i * 1.1));
+    sheaves.forEach((q, i) => show(q.x, q.z, 0.02, i * 1.1));
     const m = at.floor();
-    for (let i = 0; i < Math.min(5, mat); i++) show(m.x - 0.95, m.z - 0.55 + (i % 3) * 0.42, 0.06 + Math.floor(i / 3) * 0.2, 0);
+    for (let i = 0; i < Math.min(5, mat); i++) show(m.x - 0.6, m.z - 0.55 + (i % 3) * 0.42, 0.06 + Math.floor(i / 3) * 0.2, 0);
     if (hand === 'sheaf') for (let i = 0; i < load; i++) show(0, 0, 0, 0).userData.up = i + 1;
     sheafs.forEach((o, i) => { if (i < n && !(hand === 'sheaf' && i >= n - load)) o.userData.up = 0; });
     sticks.forEach((o, i) => { const q = wood[i]; o.visible = !!q || (hand === 'wood' && i >= wood.length && i < wood.length + load); if (q) put(o, q.x, q.z, 0.05, i * 1.9); else if (o.visible) yard.add(o); });
@@ -272,6 +272,7 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
     if (keep && first()) { save(); } else { kept.set(undefined); land.patch = null; }
     phase = 'off';
     moving = false;
+    host.me.lounging = false;
     words.clear();
     hint.classList.remove('on', 'here');
     bar.classList.remove('on');
@@ -372,13 +373,14 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
     if (hand === 'plough') return { text: 'နွားတွေကို မောင်းမယ်', go: () => { urged = 2.2; busy('plough', 0.2); if (++hurried > 4) { hurried = 0; tell('hurry', 60); } host.sound.squelch(); } };
     if (hand === 'seedlings') {
       const a = ahead(0.35);
-      return field.near(a.x, a.z, 0.75, PLANTED) ? { text: 'စိုက်မယ် · ဖိထားလည်း ရတယ်', go: () => { busy('bend', 0.42); planted += field.brush(a.x, a.z, 0.75, PLANTED); host.sound.squelch(); land.touch(); tell(field.patch.wet < 0.12 ? 'hardground' : 'plant'); if (planted > 60) tell('back'); } } : null;
+      if (field.near(a.x, a.z, 0.75, PLANTED)) return { text: 'စိုက်မယ် · ဖိထားလည်း ရတယ်', go: () => { busy('bend', 0.42); planted += field.brush(a.x, a.z, 0.75, PLANTED); host.sound.squelch(); land.touch(); tell(field.patch.wet < 0.12 ? 'hardground' : 'plant'); if (planted > 60) tell('back'); } };
     }
     if (hand === 'sickle') {
       const a = ahead(0.7);
-      return field.near(a.x, a.z, 0.95, CUT) ? { text: 'ရိတ်မယ် · ဖိထားလည်း ရတယ်', go: () => { busy('cut', 0.42); reap(field.brush(a.x, a.z, 0.95, CUT), f); host.sound.swish(); land.touch(); tell('reap'); } } : null;
+      if (field.near(a.x, a.z, 0.95, CUT)) return { text: 'ရိတ်မယ် · ဖိထားလည်း ရတယ်', go: () => { busy('cut', 0.42); reap(field.brush(a.x, a.z, 0.95, CUT), f); host.sound.swish(); land.touch(); tell('reap'); } };
     }
-    if (hand) return null;
+    // a sickle or a bunch of seedlings is no hindrance to the rest
+    if (hand === 'sheaf' || hand === 'wood') return null;
     if (pot.where === 'on' && pot.lit && gap(f, at.hearth()) < 1.9) return { text: 'ယပ်ခတ်မယ်', go: () => { pot.heat = Math.min(1, pot.heat + 0.12); busy('hand', 0.25); audio.play('curse.fire', hearth.root.getWorldPosition(new THREE.Vector3()), { level: 0.22 }); } };
     if (mat && gap(f, at.floor()) < 1.9) return { text: 'ကောက်စည်း ရိုက်မယ်', go: () => { busy('hammer', 0.5); host.sound.swish(); if (++beats >= 4) { beats = 0; mat--; grain++; host.pop('🌾 +1'); if (grain === 1) tell('grain'); } props(); } };
     const weed = weeds && nearest(weeds, f);
@@ -661,7 +663,7 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
 
   function carry() {
     const f = me(), y = p.y - VILLAGE.y, sx = Math.sin(p.heading), sz = Math.cos(p.heading);
-    if (hand === 'sheaf') for (const o of sheafs) if (o.visible && o.userData.up) { const k = o.userData.up - 1; o.position.set(f.x - sx * 0.42 + sz * (k - (load - 1) / 2) * 0.13, y + 1.6 + (k % 2) * 0.12, f.z - sz * 0.42 - sx * (k - (load - 1) / 2) * 0.13); o.rotation.set(0, Math.atan2(-sz, sx), 0); }
+    if (hand === 'sheaf') for (const o of sheafs) if (o.visible && o.userData.up) { const k = o.userData.up - 1; o.position.set(f.x + sz * (k - (load - 1) / 2) * 0.13, y + 1.6 + (k % 2) * 0.12, f.z - sx * (k - (load - 1) / 2) * 0.13); o.rotation.set(0, Math.atan2(-sz, sx), 0); }
     if (hand === 'wood') sticks.forEach((o, i) => { const k = i - wood.length; if (k < 0 || k >= load) return; o.position.set(f.x + sx * 0.34, y + 1.02 + k * 0.055, f.z + sz * 0.34); o.rotation.set(Math.PI / 2, 0, -p.heading + k * 0.15 + Math.PI / 2); });
   }
 
@@ -681,7 +683,7 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
     };
     if (phase === 'hello') aim('hello', [x + 3.1, g + 1.5, 1.5], [x, g + 0.35, 0.5]);
     else if (phase === 'rest') aim('rest', [x - 3, g + 2.4, 2.1], [x + 6, z + 0.8, 0.4]);
-    else aim('eat', [x + 3.3 - Math.min(1, t / 22) * 0.8, g - 1.3, 1.2], [x, g - 0.35, 0.72]);
+    else aim('eat', [x + 2.9 - Math.min(1, t / 22) * 0.5, g - 3.5, 1.45], [x, g - 0.45, 0.72]);
     host.me.root.visible = true;
     cam.position.copy(eye);
     cam.lookAt(look);
@@ -743,6 +745,7 @@ export function createRice(host: MoodHost, grandpa: Grandpa, words: Captions, fa
         if (gap(me(), { x: 15, z: plot.z }) > FAR) { leave(); host.toast(['လယ်ကို ဒီအတိုင်း ထားခဲ့တယ်။ အိပ်မက်စာအုပ်ကနေ ပြန်ဆက်လို့ရတယ်', 'The field stays as you left it. Go on with it from the notebook']); return; }
         if ((saveIn -= dt) < 0) { saveIn = 6; save(); }
       }
+      host.me.lounging = phase !== 'field';
       last = { x: p.x, z: p.z };
       if (phase !== 'eat' && phase !== 'end') tend(dt, time);
       else hearth.show(time, logs, false, 0, 0, 0);
